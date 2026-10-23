@@ -15,5 +15,5 @@ lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
 
 | Title | Status |
 |-------|--------|
-| [Keep Sleeper's depth chart on each player](./keep-sleeper-s-depth-chart-on-each.md) | pending |
+| [Keep Sleeper's depth chart on each player](./keep-sleeper-s-depth-chart-on-each.md) | completed |
 | [Sleeper player stats and projections, cached per league](./sleeper-player-stats-and-projections.md) | pending |

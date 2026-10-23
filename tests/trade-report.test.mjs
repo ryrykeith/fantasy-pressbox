@@ -29,7 +29,7 @@ const STARTING_SLOTS = ['QB', 'WR', 'WR', 'TE', 'SUPER_FLEX'];
 const players = normalizePlayers({
   qbA: { full_name: 'Quarterback A', position: 'QB', team: 'BUF' },
   qbB: { full_name: 'Quarterback B', position: 'QB', team: 'KC' },
-  wrDJ: { full_name: 'DJ Moore', position: 'WR', team: 'BUF', age: 29, injury_status: 'Questionable' },
+  wrDJ: { full_name: 'DJ Moore', position: 'WR', team: 'BUF', age: 29, injury_status: 'Questionable', depth_chart_position: 'SWR', depth_chart_order: 2 },
   wrA1: { full_name: 'Receiver A1', position: 'WR', team: 'MIA' },
   teA: { full_name: 'Tight End A', position: 'TE', team: 'LV' },
   wrB1: { full_name: 'Receiver B1', position: 'WR', team: 'CIN' },
@@ -295,7 +295,7 @@ test('each side carries its standing, its players with market values and its ros
   });
   assert.deepEqual(taco.received.players, [
     {
-      player: 'DJ Moore (WR, BUF, age 29) [Questionable]',
+      player: "DJ Moore (WR, BUF, age 29) [Questionable], SWR 2 on today's depth chart",
       startsAfter: 'WR',
       market: { value: 2097, overallRank: 100, positionRank: 'WR37', age: 29.4 },
     },
@@ -355,6 +355,11 @@ test('the market is labelled with its source, settings, fetch date and caveats',
 test('the prototype\'s unavailable entries are always present', () => {
   const ctx = context();
   for (const name of ['managerMotives', 'projections', 'injuryDetail']) assert.ok(field(ctx, name), name);
+});
+
+test('the side that gave a player up reads the same depth chart line, labelled as today', () => {
+  const ctx = context();
+  assert.match(side(ctx, 'Rebuild Szn').gaveUp.players[0].player, /SWR 2 on today's depth chart/);
 });
 
 test('without a market, no value reaches the model and the reason is stated', () => {

@@ -3,7 +3,9 @@
  *
  * A provider's normalizer builds it once per run (`openLeague` in
  * src/pipeline.mjs): `players[id] = { id, name, position, team, age, yearsExp,
- * injuryStatus, status }`. A field the provider does not supply is absent,
+ * injuryStatus, status, depthChart }`; `depthChart` is Sleeper's
+ * `{ position, order }` slot as of the player file (null when it lists none,
+ * absent from ESPN). A field the provider does not supply is absent,
  * not null. Nothing here knows which platform the record came from.
  */
 

@@ -823,6 +823,13 @@ function pickupsView(transactions, { league = null, teams, players, headToHead }
     );
 }
 
+/** "SWR 2" for a depth chart slot; null when there is no slot or it names neither position nor order. */
+function depthChartLabel(depthChart) {
+  if (!depthChart) return null;
+  const label = [depthChart.position, depthChart.order].filter((part) => part !== null && part !== undefined).join(' ');
+  return label || null;
+}
+
 /**
  * Every trade in the week, one entry per trade, in the shape a grade needs.
  *
@@ -849,6 +856,12 @@ function tradesView(
   const teamsById = new Map(teams.map((team) => [team.rosterId, team]));
   const seeds = seedsFor(league, teams);
   const describe = (id) => describePlayer(id, players[id]);
+  // The depth chart is the player file's, as downloaded: today's, not the
+  // chart when the trade was made, and the line says so.
+  const describeMoved = (id) => {
+    const slot = depthChartLabel(players[id]?.depthChart);
+    return slot ? `${describe(id)}, ${slot} on today's depth chart` : describe(id);
+  };
   const picks = (list) =>
     withPicks
       ? { picks: list.map((pick) => pickView(pick, { teamsById, seeds, headToHead, market, draftOrder, board })) }
@@ -888,7 +901,7 @@ function tradesView(
           standing: teamStandingView(teamsById.get(side.rosterId), seeds, headToHead),
           received: {
             players: side.received.players.map((player) => ({
-              player: describe(player.id),
+              player: describeMoved(player.id),
               startsAfter: startsAfter.get(player.id) ?? null,
               ...(market ? { market: playerMarket(player.id, market) } : {}),
             })),
@@ -897,7 +910,7 @@ function tradesView(
           },
           gaveUp: {
             players: side.gaveUp.players.map((player) => ({
-              player: describe(player.id),
+              player: describeMoved(player.id),
               startedBefore: startedBefore.get(player.id) ?? null,
               ...(market ? { market: playerMarket(player.id, market) } : {}),
             })),
