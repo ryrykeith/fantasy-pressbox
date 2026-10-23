@@ -24,7 +24,7 @@ import { describePlayer } from './league/players.mjs';
 import { currentSeeds, seedsByWinsThenPointsFor } from './analysis/standings.mjs';
 import { prospectBoardView } from './prospectBoard.mjs';
 import { TANK_WATCH_TASK, tankWatchPrize, tankWatchUnavailable, tankWatchView } from './tankWatch.mjs';
-import { draftProjectionView, pickProjection, tradePicksUnavailable, tradeProspectBoard } from './tradePicks.mjs';
+import { draftProjectionView, pickProjection, tradedPicksOf, tradePicksUnavailable, tradeProspectBoard } from './tradePicks.mjs';
 import { FUTURE_STOCK_TASK, futureStockUnavailable, futureStockView, refuseFutureStock } from './futureStock.mjs';
 import { ordinal } from './leagueAge.mjs';
 import { describeRankingEdition, describeWeeks, rankingGap, summarizeSkippedWeeks } from './rankingGap.mjs';
@@ -1398,10 +1398,14 @@ export function buildContext({
   // one side received is the pick the other gave up). Empty where picks are
   // no asset.
   let tradedPicks = [];
+  // The projection the traded picks are placed by, whether or not any of them
+  // is in its class. It is what tells "nothing is projected" from "something
+  // is, just not these picks"; only the context omits it when no pick is in it.
+  let tradeProjection = null;
   if (task === 'trade-report') {
     const withPicks = !eliminates && holdsFuturePicks;
     const tradeEntries = (enrichedTransactions ?? []).filter((transaction) => transaction.type === 'trade');
-    tradedPicks = withPicks ? tradeEntries.flatMap((trade) => trade.sides.flatMap((s) => s.received.picks)) : [];
+    tradedPicks = withPicks ? tradedPicksOf(tradeEntries) : [];
     // A traded pick is valued at its projected slot only where the order can
     // be projected; the board only travels for the class that order decides.
     const projectable = withPicks ? draftOrder : null;
@@ -1419,14 +1423,17 @@ export function buildContext({
     });
     if (trades.length) context.trades = trades;
     if (market) context.marketValues = marketValuesView(market);
-    if (projectable && tradedPicks.some((pick) => String(pick.season) === projectable.draftSeason)) {
-      context.draftProjection = draftProjectionView(projectable, {
+    if (projectable) {
+      tradeProjection = draftProjectionView(projectable, {
         rule: config.rookieDraft?.order,
         teamCount: teams.length,
         playoffTeams: league.playoffTeams,
         // Sleeper reports standings only as they are now.
         asOfWeek: league.lastScoredWeek ?? week,
       });
+    }
+    if (projectable && tradedPicks.some((pick) => String(pick.season) === projectable.draftSeason)) {
+      context.draftProjection = tradeProjection;
       prize = tradeProspectBoard(
         board,
         tradedPicks.map((pick) => pickProjection(pick, { draftOrder: projectable, board })).filter(Boolean),
@@ -1534,6 +1541,7 @@ export function buildContext({
     marketUnavailable: marketValues?.unavailable ?? null,
     prize,
     tradedPicks,
+    tradeProjection,
     futureStock,
     fiveYearPlan: context.fiveYearPlan ? fiveYearPlan : null,
     pickMarketUnavailable: pickCapital?.marketUnavailable ?? null,
@@ -1575,6 +1583,7 @@ function describeMissingContext({
   marketUnavailable = null,
   prize = null,
   tradedPicks = [],
+  tradeProjection = null,
   futureStock = null,
   fiveYearPlan = null,
   pickMarketUnavailable = null,
@@ -1791,7 +1800,15 @@ function describeMissingContext({
 
   if (task === 'trade-report') {
     missing.push(
-      ...describeMissingTradeContext({ context, marketUnavailable, tradedPicks, prize, capabilities, providerName }),
+      ...describeMissingTradeContext({
+        context,
+        marketUnavailable,
+        tradedPicks,
+        tradeProjection,
+        prize,
+        capabilities,
+        providerName,
+      }),
     );
   } else if (task === 'waiver-report') {
     missing.push(...describeMissingPickupContext({ providerName }));
@@ -1890,6 +1907,7 @@ function describeMissingTradeContext({
   context,
   marketUnavailable,
   tradedPicks = [],
+  tradeProjection = null,
   prize = null,
   capabilities = {},
   providerName = 'Sleeper',
@@ -1920,7 +1938,7 @@ function describeMissingTradeContext({
     missing.push(
       ...tradePicksUnavailable({
         picks: tradedPicks,
-        draftProjection: context.draftProjection ?? null,
+        draftProjection: tradeProjection,
         board: prize,
       }),
     );

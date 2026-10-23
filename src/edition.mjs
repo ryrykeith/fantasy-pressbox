@@ -47,6 +47,7 @@ import {
   buildPrompt,
   describePlayer,
 } from './promptContext.mjs';
+import { tradedPicksOf, tradedPicksProjectionNote } from './tradePicks.mjs';
 import { findJsonBlock } from './validate.mjs';
 import { gradePredictions, withMovement, movementLabel } from './rankingGrades.mjs';
 import { createTeamIdentity, attachRosterIds, presentPreviousRankings, describeUnresolved } from './teamIdentity.mjs';
@@ -643,10 +644,12 @@ export async function prepareEdition({
         draftOrder = captured.draftOrder ?? null;
         prospectBoard = draftOrder ? prospectBoardFor(draftOrder.draftSeason) : null;
         if (draftOrder) {
-          say(
-            `Traded ${draftOrder.draftSeason} picks are valued at their projected slot` +
-              (prospectBoard ? ', with the prospect board around it.' : '. No prospect board is declared for that class.'),
+          const note = tradedPicksProjectionNote(
+            tradedPicksOf(enrichedTransactions.filter((transaction) => transaction.type === 'trade')),
+            draftOrder,
+            { hasBoard: Boolean(prospectBoard) },
           );
+          if (note) say(note);
         }
       }
     } else if (isTankWatch) {
