@@ -258,6 +258,15 @@ export function scoringContext(scoring, positions) {
  * @param weeks               `[{ week, rosters }]` with WeekData rosters
  *                            (normalizeWeek), every week on disk — before
  *                            the move for its shape, after it for its history
+ * @param settledWeeks        the week numbers whose result is final
+ *                            (pipeline.mjs#isSettledSnapshot), or null for
+ *                            all. Only these weeks enter `playerHistory`: a
+ *                            week not played yet has no score (a 0 would be
+ *                            invented) and a lineup its manager may not have
+ *                            set. When a week is left out, each transaction
+ *                            carries `historyThrough` (the last week the
+ *                            history covers, or null) and `historyLeftOut`
+ *                            (the weeks on disk it leaves out).
  * @param market              `{ bids, releasedPools }`: the week's bids from
  *                            faab.mjs#weekBids (won and lost) and, in a
  *                            guillotine league, buildFaabMarket's pools. Gives
@@ -275,10 +284,15 @@ export function enrichTransactions({
   weeks = [],
   seasonTransactions = null,
   market = null,
+  settledWeeks = null,
 }) {
   const names = new Map(teams.map((team) => [team.rosterId, team.name]));
   const teamName = (rosterId) => names.get(rosterId) ?? `Roster ${rosterId}`;
   const ordered = [...weeks].sort((a, b) => a.week - b.week);
+  const settled = settledWeeks === null ? null : new Set(settledWeeks);
+  const played = settled === null ? ordered : ordered.filter(({ week }) => settled.has(week));
+  const historyThrough = played.length > 0 ? played[played.length - 1].week : null;
+  const historyLeftOut = ordered.filter(({ week }) => !played.some((p) => p.week === week)).map(({ week }) => week);
 
   // The week's own transactions are part of the season's ledger even when the
   // caller's season list was loaded before they were.
@@ -328,7 +342,8 @@ export function enrichTransactions({
         }
         return enriched;
       }),
-      playerHistory: playerHistory(transaction, ordered, teamName),
+      playerHistory: playerHistory(transaction, played, teamName),
+      ...(historyLeftOut.length > 0 ? { historyThrough, historyLeftOut } : {}),
       scoring: scoringContext(league.format?.scoring, positions),
     };
   });

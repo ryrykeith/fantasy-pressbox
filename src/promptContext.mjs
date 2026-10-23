@@ -757,6 +757,26 @@ const playerHistoryView = (history, describe) =>
   }));
 
 /**
+ * What `playerHistory` leaves out, for the model to read: a week on disk that
+ * is not settled has no score and no lineup worth citing, so a player with no
+ * line for it was not "scoreless" in it. Null when the history covers every
+ * week on disk.
+ */
+const playerHistoryNote = (transaction) => {
+  const left = transaction.historyLeftOut ?? [];
+  if (left.length === 0) return null;
+  const covers =
+    transaction.historyThrough === null || transaction.historyThrough === undefined
+      ? 'no week is settled yet'
+      : `it covers weeks through ${transaction.historyThrough}`;
+  const list = left.length === 1 ? `week ${left[0]} is` : `weeks ${left.join(', ')} are`;
+  return (
+    `${list} not played yet, so ${covers}. Never write that a player scored 0 or was benched in a week ` +
+    'that is not listed: it has not been played.'
+  );
+};
+
+/**
  * Every completed waiver claim and free-agent move in the week, one entry per
  * acquiring roster, in the shape a verdict on value needs.
  *
@@ -796,6 +816,7 @@ function pickupsView(transactions, { league = null, teams, players, headToHead }
           ...(side.market ? { market: side.market } : {}),
           roster: sideRosterView(side),
           playerHistory: playerHistoryView(transaction.playerHistory, describe),
+          ...(playerHistoryNote(transaction) ? { playerHistoryNote: playerHistoryNote(transaction) } : {}),
           scoring: transaction.scoring,
         };
       }),
@@ -888,6 +909,7 @@ function tradesView(
         };
       }),
       playerHistory: playerHistoryView(trade.playerHistory, describe),
+      ...(playerHistoryNote(trade) ? { playerHistoryNote: playerHistoryNote(trade) } : {}),
       scoring: trade.scoring,
     }));
 }

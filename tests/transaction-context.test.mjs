@@ -8,7 +8,7 @@ import {
   normalizeTransactions,
   normalizeWeekRosters,
 } from '../src/sleeper/normalize.mjs';
-import { describePlayer } from '../src/promptContext.mjs';
+import { buildContext, describePlayer } from '../src/promptContext.mjs';
 import { readTransactions } from '../src/pipeline.mjs';
 import { createStore } from '../src/store.mjs';
 import { mkdtempSync } from 'node:fs';
@@ -329,6 +329,7 @@ test('readTransactions grades a week from the raw bundles already on disk', () =
   bundle(2, preTradeRosters(3));
   bundle(3, week3AfterTrade, [rawTrade, claim('c2', 3, 3, 'teWire', 22, 23)]);
   bundle(4, week4);
+  for (const week of [1, 2, 3, 4]) store.saveSnapshot('2026', week, { week, settled: true, played: true });
 
   const read = readTransactions({
     store,
@@ -351,4 +352,64 @@ test('readTransactions grades a week from the raw bundles already on disk', () =
   );
   // 100 − 30 in week 1 − 22 now.
   assert.equal(read[1].sides[0].faab.remainingAfter, 48);
+});
+
+/* ------------------------------------- weeks not yet played are left out */
+
+/** The trade week 3 and a week 4 on disk, with each week's snapshot as given. */
+function historyFor(snapshots) {
+  const store = createStore({ dataDir: mkdtempSync(join(tmpdir(), 'pressbox-')) });
+  const bundle = (week, matchups, transactions = []) => store.saveRaw('2026', week, { week, matchups, transactions });
+  bundle(1, preTradeRosters(1));
+  bundle(2, preTradeRosters(3));
+  bundle(3, week3AfterTrade, [rawTrade]);
+  bundle(4, week4);
+  for (const [week, snapshot] of Object.entries(snapshots)) {
+    store.saveSnapshot('2026', Number(week), { week: Number(week), ...snapshot });
+  }
+  const [trade] = readTransactions({ store, league: league(), teams, players, describePlayer, week: 3, throughWeek: 4 });
+  return trade;
+}
+
+const SETTLED = { settled: true, played: true };
+const djWeeks = (trade) => trade.playerHistory.find((p) => p.id === 'wrDJ').weeks.map((w) => w.week);
+
+test('a trade week not played yet has no points and no lineup in the history', () => {
+  const trade = historyFor({ 1: SETTLED, 2: SETTLED, 3: { settled: false, played: false } });
+  assert.deepEqual(djWeeks(trade), [1, 2]);
+  assert.equal(trade.historyThrough, 2);
+  assert.deepEqual(trade.historyLeftOut, [3, 4]);
+});
+
+test('a trade week with scores but games still to play stays out until it settles', () => {
+  const trade = historyFor({ 1: SETTLED, 2: SETTLED, 3: { settled: false, played: true } });
+  assert.deepEqual(djWeeks(trade), [1, 2]);
+  assert.deepEqual(trade.historyLeftOut, [3, 4]);
+});
+
+test('a settled trade week shows its points and lineup as before', () => {
+  const trade = historyFor({ 1: SETTLED, 2: SETTLED, 3: SETTLED, 4: SETTLED });
+  assert.deepEqual(djWeeks(trade), [1, 2, 3, 4]);
+  assert.ok(!('historyLeftOut' in trade));
+  assert.ok(trade.playerHistory.find((p) => p.id === 'wrDJ').weeks.every((w) => 'started' in w));
+});
+
+test('the trade report context says which weeks the history leaves out', () => {
+  const trade = historyFor({ 1: SETTLED, 2: SETTLED });
+  const context = buildContext({
+    task: 'trade-report',
+    config: {
+      leagueDisplayName: null,
+      editorial: { tone: 'dry', roast_intensity: 'medium', ranking_emoji: {}, output: { sleeper_max_chars: 900 }, banned_phrases: [], awards: {} },
+      rankings: { weekly: {} },
+    },
+    league: league(),
+    teams: teams.map((t) => ({ ...t, record: { wins: 1, losses: 1, ties: 0 }, seasonPointsFor: 200, seasonPointsAgainst: 190 })),
+    players,
+    week: 3,
+    transactions: [],
+    enrichedTransactions: [trade],
+  });
+  assert.match(context.trades[0].playerHistoryNote, /weeks 3, 4 are not played yet, so it covers weeks through 2/);
+  assert.doesNotMatch(JSON.stringify(context.trades[0].playerHistory), /week 3/);
 });

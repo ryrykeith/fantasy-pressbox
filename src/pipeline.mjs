@@ -320,7 +320,8 @@ export function readFaabMarket({ store, assets, league, teams, config = null, th
  * One week's completed transactions with the context a grade needs
  * (src/analysis/transactions.mjs): each side's roster before and after, the
  * cost of a claim against what the claimant had left, and each moved player's
- * points week by week. Fetches nothing — every week it reads is a raw bundle
+ * points week by week, for the weeks already settled (isSettledSnapshot) —
+ * a week not played yet has no score and no lineup worth reporting. Fetches nothing — every week it reads is a raw bundle
  * captureWeek already saved, through `throughWeek` (which defaults to `week`;
  * pass a later week to follow the players past the move).
  *
@@ -348,6 +349,9 @@ export function readTransactions({ store, assets, league, teams, players, descri
     teams,
     players,
     weeks: weeks.map((weekData) => ({ week: weekData.week, rosters: weekData.rosters })),
+    settledWeeks: weeks
+      .map((weekData) => weekData.week)
+      .filter((weekNumber) => isSettledSnapshot(store.loadSnapshot(league.season, weekNumber), league)),
   });
 }
 
