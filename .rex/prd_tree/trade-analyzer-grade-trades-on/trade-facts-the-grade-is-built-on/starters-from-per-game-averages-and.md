@@ -2,9 +2,14 @@
 id: "3506983f-cdeb-426a-bf0e-1a5c8ea7d162"
 level: "task"
 title: "Starters from per-game averages and this week's projection"
-status: "pending"
+status: "completed"
 priority: "high"
 source: "operator review session 2026-10-22"
+startedAt: "2026-10-24T21:21:35.981Z"
+completedAt: "2026-10-24T21:30:56.583Z"
+endedAt: "2026-10-24T21:30:56.583Z"
+resolutionType: "code-change"
+resolutionDetail: "Solver ranks on configured blend of per-game average (games played only) and this week's projection; fallbacks marked in starter lines and valueBasis."
 acceptanceCriteria:
   - "The solver ranks on the configured blend of per-game average and this week's projection"
   - "A player who missed games is not dragged down by zeros for those weeks"
@@ -12,6 +17,6 @@ acceptanceCriteria:
   - "Without projections the basis falls back and valueBasis says so"
   - "Changing the literal Sleeper lineup does not change startsAfter or startedBefore"
 description: "Builds on 'Sleeper player stats and projections, cached per league' and 'Availability: games played and snap share over two seasons'. Whether a moved player starts (startsAfter, startedBefore, startersBefore/After) comes from the lineup solver over points per rostered game (positionalShape and sideRoster, src/analysis/transactions.mjs). That is right not to use the literal Sleeper lineup, which managers often set only on Saturday or Sunday, but its value per player counts missed games as 0 and ignores the coming week. WHAT TO CHANGE: the value the solver ranks on blends this season's points per game played with the player's projection for the week the trade lands in (the next unplayed week), with the blend set in config (a trade block in config/rankings.yml, for example per_game_weight and projection_weight, defaulting to equal) and named in valueBasis. A player on a bye or projected not to play that week is ranked on his per-game average and marked as such. Each starter line shows both numbers (for example 'TE <name> 9.6/g, proj 9.3'). Without projections (ESPN, or a failed fetch) it falls back to per-game average and says so. The literal lineup is never used for starts."
-lastModified: "2026-10-22T20:34:43.204Z"
+lastModified: "2026-10-24T21:30:56.610Z"
 lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
 ---

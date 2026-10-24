@@ -313,6 +313,39 @@ test('each side carries its standing, its players with market values and its ros
   assert.deepEqual(rebuildSzn.gaveUp.players[0].startedBefore, 'WR');
 });
 
+test('starter lines show the per-game average beside this week\'s projection, and the basis names the blend', () => {
+  const l = league();
+  const values = (extra = {}) => ({
+    blend: { perGameWeight: 1, projectionWeight: 1 },
+    perGame: { wrDJ: { pointsPerGame: 9.2, gamesPlayed: 2 } },
+    perGameThrough: 2,
+    projections: { wrDJ: [{ week: 3, gamesPlayed: 1, points: 11.4 }] },
+    ...extra,
+  });
+  const lines = (starterValues) => {
+    const transactions = enrichTransactions({
+      transactions: normalizeTransactions([rawTrade], { teamsByRosterId, players, describePlayer, league: l }),
+      league: l,
+      teams,
+      players,
+      weeks,
+      starterValues,
+    });
+    return side(context({ l, transactions }), 'Taco Tuesday').roster;
+  };
+
+  const blended = lines(values());
+  assert.ok(blended.startersAfter.includes('WR DJ Moore 9.2/g, proj 11.4'));
+  assert.match(blended.valueBasis, /blend of points per game played, weeks 1–2/);
+
+  assert.ok(lines(values({ onBye: ['wrDJ'] })).startersAfter.includes('WR DJ Moore 9.2/g, bye'));
+  assert.ok(lines(values({ projections: { wrDJ: [] } })).startersAfter.includes('WR DJ Moore 9.2/g, no projection'));
+
+  const fallback = lines(values({ projections: null, projectionsUnavailable: 'ESPN does not report projections' }));
+  assert.ok(fallback.startersAfter.includes('WR DJ Moore 9.2'));
+  assert.match(fallback.valueBasis, /projections are not used \(ESPN does not report projections\)/);
+});
+
 test('a dynasty pick carries its original team\'s facts and market range, never a tier', () => {
   const ctx = context();
   const [pick] = side(ctx, 'Rebuild Szn').received.picks;

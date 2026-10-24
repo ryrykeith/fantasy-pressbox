@@ -932,6 +932,14 @@ recaps alike.
   editorial judgement, written out with their reasoning in the file. Your
   league's file can change them: ages are whole numbers from 15 to 50 that
   rise from `peak` to `cliff`, and there is no curve for a defense.
+- `trade` — `per_game_weight` and `projection_weight` (both `1` by default):
+  how the trade report decides who would start for a side. It ranks every
+  rostered player on a blend of his points per game *played* this season (a
+  game he missed is not a 0) and Sleeper's projection for the week the trade
+  lands in, never on the lineup a manager happened to set. Only the ratio
+  matters; `1` and `0` ignores projections. A player on a bye, or projected not
+  to play, is ranked on his per-game average and marked. A league without
+  projections (ESPN) falls back to per-game averages, and says so.
 
 ### The strength rating
 

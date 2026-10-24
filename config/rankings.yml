@@ -267,6 +267,18 @@ age_curves:
     decline: 30
     cliff: 33
 
+trade:
+  # Who starts for a side of a trade (the trade report's startersBefore and
+  # startersAfter). The lineup solver ranks every rostered player on a blend
+  # of his points per game PLAYED this season (a missed game is not a 0) and
+  # Sleeper's projection for the week the trade lands in. The literal Sleeper
+  # lineup is never used: managers often set it only on game day.
+  # Weights, not shares: only their ratio matters, so 1 and 1 is an even blend
+  # and 1 and 0 ignores the projection. A player on a bye, or projected not to
+  # play, that week is ranked on his per-game average alone and marked.
+  per_game_weight: 1
+  projection_weight: 1
+
 weekly:
   # How far a team should normally move in one week. One Sunday is a very
   # small sample and the rankings should act like it.

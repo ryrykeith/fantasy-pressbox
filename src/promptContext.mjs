@@ -648,10 +648,22 @@ function teamStandingView(team, seeds, headToHead) {
 /** Current seeds where the league seeds by wins then points for, else null (the seed is not known). */
 const seedsFor = (league, teams) => (seedsByWinsThenPointsFor(league) ? currentSeeds(teams) : null);
 
-/** A projected lineup as lines: "WR DJ Moore 14.1", or "WR EMPTY" for a hole. */
+/**
+ * What a starter was ranked on. Ranked on points per rostered game (no
+ * `projection` key): "14.1". Ranked on per-game average and projection:
+ * "14.1/g, proj 13.2"; a player with no projection to blend says why
+ * ("9.6/g, bye") and is ranked on his average alone.
+ */
+function starterValueText(starter) {
+  if (!('projection' in starter)) return `${starter.pointsPerGame ?? 'unscored'}`;
+  const average = starter.pointsPerGame === null ? 'no games' : `${starter.pointsPerGame}/g`;
+  return `${average}, ${starter.projection === null ? starter.projectionNote : `proj ${starter.projection}`}`;
+}
+
+/** A projected lineup as lines: "WR DJ Moore 14.1/g, proj 13.2", or "WR EMPTY" for a hole. */
 const starterLines = (shape) =>
   shape.projectedStarters.map((starter) =>
-    starter.id ? `${starter.slot} ${starter.name} ${starter.pointsPerGame ?? 'unscored'}` : `${starter.slot} EMPTY`,
+    starter.id ? `${starter.slot} ${starter.name} ${starterValueText(starter)}` : `${starter.slot} EMPTY`,
   );
 
 /** "QB 2, RB 4, WR 5, TE 2" — how deep the roster is at each startable position. */

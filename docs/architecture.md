@@ -961,9 +961,16 @@ on disk and fetches nothing.
   removes what the side received and restores what it gave up, so it comes out
   the same whether the entry was saved before the move cleared or after. Each
   shape counts rostered players against the dedicated starting slots for each
-  position. It also solves the best lineup on points per rostered game from
-  the weeks before the move, which yields `startsAfter` / `startedBefore`: the
-  difference between filling a hole and adding depth. A week that is not on
+  position. It also solves the best lineup, which yields `startsAfter` /
+  `startedBefore`: the difference between filling a hole and adding depth. The
+  trade report ranks on `starterValue.mjs`'s blend (config `trade`) of each
+  player's points per game *played* before the trade's week and Sleeper's
+  projection for that week (`pipeline.mjs#readStarterValues`, every rostered
+  player on either side); a bye or no projection leaves the per-game average,
+  marked on the starter line, and a provider without projections falls back to
+  it with `valueBasis` saying so. The literal Sleeper lineup is never read. The
+  other transaction editions, and a provider without player stats, rank on
+  points per rostered game from the weeks before the move. A week that is not on
   disk produces `roster: null` with a note, never a guess.
 - **Claim cost.** A waiver side gets `faab`: the bid, plus its share of the
   league budget and of what the claimant had left. The amount left is

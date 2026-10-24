@@ -13,7 +13,7 @@ import { analyzeWeek } from './analysis/week.mjs';
 import { buildEliminationLedger } from './analysis/elimination.mjs';
 import { buildDangerBoard } from './analysis/danger.mjs';
 import { buildFaabMarket, weekBids } from './analysis/faab.mjs';
-import { enrichTransactions } from './analysis/transactions.mjs';
+import { enrichTransactions, sideRosterIds } from './analysis/transactions.mjs';
 import { buildRosterWindow } from './analysis/rosterWindow.mjs';
 import { buildPickCapital, pickCapitalSeasons } from './analysis/pickCapital.mjs';
 import { byeWeekTableSource, upcomingByeExposure } from './analysis/byeExposure.mjs';
@@ -329,8 +329,21 @@ export function readFaabMarket({ store, assets, league, teams, config = null, th
  *
  * `describePlayer` is the same formatter prepareEdition hands normalizeTransactions,
  * so the readable `moves` match the ones every edition already prints.
+ *
+ * `starterValues` (readStarterValues) sets what each side's lineup solver
+ * ranks on; omitted, it ranks on points per rostered game.
  */
-export function readTransactions({ store, assets, league, teams, players, describePlayer, week, throughWeek = week }) {
+export function readTransactions({
+  store,
+  assets,
+  league,
+  teams,
+  players,
+  describePlayer,
+  week,
+  throughWeek = week,
+  starterValues = null,
+}) {
   const weeks = savedWeeks({ store, assets, league, teams, players, describePlayer, throughWeek });
   const teamsByRosterId = new Map(teams.map((team) => [team.rosterId, team]));
 
@@ -347,6 +360,7 @@ export function readTransactions({ store, assets, league, teams, players, descri
     },
     transactions: seasonTransactions.filter((transaction) => transaction.week === week),
     seasonTransactions,
+    starterValues,
     league,
     teams,
     players,
@@ -697,6 +711,85 @@ export async function readPlayerProjections({
   }
   if (changed) store.savePlayerProjections(season, week, snapshot);
   return result;
+}
+
+/**
+ * What the trade report's lineup solver ranks every rostered player on
+ * (src/analysis/starterValue.mjs): points per game played this season before
+ * `week`, and Sleeper's projection for `week`, the week the trades land in.
+ *
+ * Covers every player on a side of a trade that week, before or after it, not
+ * only the ones who moved: the question is whether a moved player would start,
+ * and that depends on who he would start over. Reads through readPlayerStats
+ * and readPlayerProjections, so each player is fetched once and read from disk
+ * after, and nothing is fetched for a week with no trade.
+ *
+ * Per-game averages never use the literal Sleeper lineup, which a manager may
+ * not set until game day, and a week a player sat out is no game and no 0
+ * (seasonAvailability's pointsPerGamePlayed).
+ *
+ * A provider without player stats returns `{ unavailable }` and contacts
+ * nothing; the caller then lets the solver fall back to points per rostered
+ * game. A provider or fetch without projections still returns the averages,
+ * with `projections: null` and the reason, so the basis says it fell back.
+ */
+export async function readStarterValues({
+  store,
+  assets = null,
+  league,
+  teams,
+  players,
+  describePlayer,
+  provider = null,
+  client = null,
+  config = null,
+  blend,
+  week,
+  refresh = false,
+}) {
+  const source = providerOf(league);
+  if (!source.capabilities.playerStats) {
+    return { unavailable: `${capabilityGap('playerStats', { capabilities: source.capabilities, provider: source.displayName })}.` };
+  }
+  const weeks = savedWeeks({ store, assets, league, teams, players, describePlayer, throughWeek: week });
+  const rosterWeeks = weeks.map(({ week: number, rosters }) => ({ week: number, rosters }));
+  const trades = (weeks.find((entry) => entry.week === week)?.transactions ?? []).filter((t) => t.type === 'trade');
+  const playerIds = [
+    ...new Set(trades.flatMap((trade) => trade.sides.flatMap((side) => sideRosterIds({ side, week, weeks: rosterWeeks })))),
+  ];
+
+  // Games before the trade's week, and no later than the last week that is final.
+  const through = Number.isInteger(league.lastScoredWeek) ? Math.min(week - 1, league.lastScoredWeek) : week - 1;
+  const shared = { store, league, provider, client, config, playerIds };
+  const stats = await readPlayerStats({ ...shared, assets, players, season: league.season, settledThrough: through, refresh });
+  const perGame = Object.fromEntries(
+    Object.entries(stats.players).map(([id, playerWeeks]) => {
+      const { pointsPerGamePlayed, pointsGames } = seasonAvailability(playerWeeks, { current: true });
+      return [id, { pointsPerGame: pointsPerGamePlayed, gamesPlayed: pointsGames }];
+    }),
+  );
+
+  // A string `unavailable` is the provider having no projections at all; the
+  // object form lists the players whose projection could not be read.
+  const projected = await readPlayerProjections({ ...shared, week, refresh });
+  // When not one player's could be read the fetch failed as a whole, and the
+  // solver falls back instead of marking every player.
+  const noProjections =
+    typeof projected.unavailable === 'string'
+      ? projected.unavailable
+      : playerIds.length > 0 && Object.keys(projected.players).length === 0
+        ? `none could be read: ${Object.values(projected.unavailable)[0]}`
+        : null;
+  const byes = optionalByeTable(assets, league.season);
+  return {
+    blend,
+    perGame,
+    perGameThrough: stats.settledThrough,
+    unreadable: Object.keys(stats.unavailable),
+    projections: noProjections ? null : projected.players,
+    projectionsUnavailable: noProjections,
+    onBye: byes ? playerIds.filter((id) => byes.has(players?.[id]?.team) && byes.get(players[id].team) === week) : [],
+  };
 }
 
 /**

@@ -28,6 +28,7 @@ import {
   readMarketValues,
   readPickCapital,
   readRosterWindow,
+  readStarterValues,
   readStrength,
   readTransactions,
   resolveWeek,
@@ -59,7 +60,7 @@ import { headToHead, readSavedSeasons } from './analysis/rivalry.mjs';
 import { missingWeeksIn } from './analysis/weekCoverage.mjs';
 import { TANK_WATCH_TASK, refuseTankWatch, resolveTankWatchStartWeek } from './tankWatch.mjs';
 import { OPTIONS, editionNamed, optionNamed, quotedValues } from './options.mjs';
-import { ESPN_ROUTE_KEY, resolveAgeCurves, withRankEmojiMode } from './settings.mjs';
+import { ESPN_ROUTE_KEY, resolveAgeCurves, resolveTradeBlend, withRankEmojiMode } from './settings.mjs';
 
 /** How a refusal names a command to run instead. The CLI passes its own, with the program in front. */
 const bareCommand = (name) => name;
@@ -641,6 +642,33 @@ export async function prepareEdition({
         warn(`Trade values could not be fetched (${marketValues.unavailable}). Grades will not quote a market.`);
       }
       if (task === 'trade-report') {
+        // Who would start for each side is solved over every rostered player's
+        // points per game played and this week's projection, not the literal
+        // lineup. Without player stats (ESPN) the solver keeps points per
+        // rostered game; without projections it keeps the per-game average.
+        const starterValues = await readStarterValues({
+          store,
+          assets,
+          league,
+          teams,
+          players,
+          describePlayer,
+          provider: ctx.provider,
+          config,
+          blend: resolveTradeBlend(config.rankings),
+          week,
+        });
+        if (starterValues.unavailable) {
+          warn(`Who would start is ranked on points per rostered game (${starterValues.unavailable}).`);
+        } else {
+          if (!starterValues.projections) {
+            warn(`Who would start is ranked on points per game alone (${starterValues.projectionsUnavailable}).`);
+          }
+          if (starterValues.unreadable.length) {
+            warn(`Stats could not be read for ${starterValues.unreadable.length} rostered player(s); they are unscored when solving who starts.`);
+          }
+          enrichedTransactions = readTransactions({ store, assets, league, teams, players, describePlayer, week, starterValues });
+        }
         // Games played, started and missed for every moved player, this season
         // and last. Each season is fetched once per player and saved; a
         // provider without player stats contacts nothing and says so.

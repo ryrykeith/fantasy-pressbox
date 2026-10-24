@@ -23,7 +23,12 @@ the team that got him.
   at all — follow that instruction instead.
 - **Fit.** `roster` shows each side's projected starters and depth before and
   after the trade, as of the week it was made. `startsAfter` says whether a
-  player received would start; `startedBefore` whether one given up did. A
+  player received would start; `startedBefore` whether one given up did. Both
+  come from ranking the roster on `valueBasis`, not from any lineup a manager
+  set: a starter line reads `9.6/g, proj 9.3` (points per game played, and this
+  week's projection), and a `bye` or `no projection` there means he was ranked
+  on his average alone. If `valueBasis` says projections are not used, say
+  nothing about this week's outlook. A
   player who fills an `EMPTY` slot is a different move from the same player
   sitting on a bench.
 - **Window.** `standing` is each team's season so far. A win-now move by a

@@ -204,6 +204,14 @@ const DEFAULT_AGE_CURVES = {
   TE: { peak: 25, decline: 30, cliff: 33 },
 };
 
+/**
+ * How the trade report decides who starts (src/analysis/starterValue.mjs): the
+ * value its lineup solver ranks a player on is this blend of his points per
+ * game played and his projection for the week the trade lands in. Weights, not
+ * shares: only their ratio matters.
+ */
+const DEFAULT_TRADE = { per_game_weight: 1, projection_weight: 1 };
+
 /** The ages an age curve has, in the order they must rise. */
 export const AGE_CURVE_KEYS = Object.freeze(['peak', 'decline', 'cliff']);
 
@@ -213,6 +221,7 @@ export const DEFAULT_RANKINGS = {
   strength: DEFAULT_STRENGTH_WEIGHTS,
   strength_inputs: DEFAULT_STRENGTH_INPUTS,
   age_curves: DEFAULT_AGE_CURVES,
+  trade: DEFAULT_TRADE,
   weekly: { max_normal_movement: 3, allow_exceptional_movement: true },
 };
 
@@ -622,6 +631,39 @@ function validateAgeCurves(rankings) {
   }
 }
 
+/** Checks `trade` at load: a table of two weights, each zero or more, not both zero. */
+function validateTradeSettings(rankings) {
+  const trade = rankings.trade ?? {};
+  if (!isTable(trade)) throw new Error('trade in config/rankings.yml must be a table');
+  const unknown = Object.keys(trade).filter((key) => !(key in DEFAULT_TRADE));
+  if (unknown.length) {
+    throw new Error(
+      `trade in config/rankings.yml has ${shownText(unknown.join(', '))}, which it does not read. ` +
+        `It reads: ${Object.keys(DEFAULT_TRADE).join(', ')}.`,
+    );
+  }
+  const weights = { ...DEFAULT_TRADE, ...trade };
+  for (const [key, value] of Object.entries(weights)) {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+      throw new Error(`trade.${key} in config/rankings.yml is ${JSON.stringify(value)}, not a number of 0 or more.`);
+    }
+  }
+  if (weights.per_game_weight + weights.projection_weight <= 0) {
+    throw new Error(
+      'trade.per_game_weight and trade.projection_weight in config/rankings.yml are both 0, so nothing would rank a starter.',
+    );
+  }
+}
+
+/**
+ * The blend the trade report ranks starters on: `{ perGameWeight,
+ * projectionWeight }`, checked at load (validateTradeSettings).
+ */
+export function resolveTradeBlend(rankings) {
+  const trade = { ...DEFAULT_TRADE, ...(rankings?.trade ?? {}) };
+  return { perGameWeight: trade.per_game_weight, projectionWeight: trade.projection_weight };
+}
+
 /**
  * The age curves the five-year plan places players on, by position:
  * `{ QB: { peak, decline, cliff }, ... }`. Checked at load (validateAgeCurves).
@@ -860,6 +902,7 @@ export function resolveSettings({ defaults = {}, league = {}, overrides = {}, so
   validateRankingPresets(rankings);
   validateStrengthSettings(rankings);
   validateAgeCurves(rankings);
+  validateTradeSettings(rankings);
 
   // Checked even for a league that is not guillotine: a typo in a ledger nobody
   // is running today is still a typo, found before any command runs.
