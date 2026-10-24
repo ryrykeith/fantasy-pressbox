@@ -208,9 +208,11 @@ const DEFAULT_AGE_CURVES = {
  * How the trade report decides who starts (src/analysis/starterValue.mjs): the
  * value its lineup solver ranks a player on is this blend of his points per
  * game played and his projection for the week the trade lands in. Weights, not
- * shares: only their ratio matters.
+ * shares: only their ratio matters. `projection_split_share` is how much a
+ * moved player's weekly projection must change by for the rest of his season
+ * to be reported in two figures (src/analysis/projectedRole.mjs).
  */
-const DEFAULT_TRADE = { per_game_weight: 1, projection_weight: 1 };
+const DEFAULT_TRADE = { per_game_weight: 1, projection_weight: 1, projection_split_share: 0.3 };
 
 /** The ages an age curve has, in the order they must rise. */
 export const AGE_CURVE_KEYS = Object.freeze(['peak', 'decline', 'cliff']);
@@ -631,7 +633,10 @@ function validateAgeCurves(rankings) {
   }
 }
 
-/** Checks `trade` at load: a table of two weights, each zero or more, not both zero. */
+/**
+ * Checks `trade` at load: a table of two weights, each zero or more, not both
+ * zero, and a split share above 0 and no more than 1.
+ */
 function validateTradeSettings(rankings) {
   const trade = rankings.trade ?? {};
   if (!isTable(trade)) throw new Error('trade in config/rankings.yml must be a table');
@@ -653,6 +658,12 @@ function validateTradeSettings(rankings) {
       'trade.per_game_weight and trade.projection_weight in config/rankings.yml are both 0, so nothing would rank a starter.',
     );
   }
+  if (weights.projection_split_share <= 0 || weights.projection_split_share > 1) {
+    throw new Error(
+      `trade.projection_split_share in config/rankings.yml is ${weights.projection_split_share}, not a share above 0 ` +
+        'and no more than 1 (0.3 splits a projection that moves by more than 30%).',
+    );
+  }
 }
 
 /**
@@ -662,6 +673,15 @@ function validateTradeSettings(rankings) {
 export function resolveTradeBlend(rankings) {
   const trade = { ...DEFAULT_TRADE, ...(rankings?.trade ?? {}) };
   return { perGameWeight: trade.per_game_weight, projectionWeight: trade.projection_weight };
+}
+
+/**
+ * How much a moved player's weekly projection must change by for the trade
+ * report to split his rest of season (src/analysis/projectedRole.mjs),
+ * checked at load (validateTradeSettings).
+ */
+export function resolveProjectionSplitShare(rankings) {
+  return { ...DEFAULT_TRADE, ...(rankings?.trade ?? {}) }.projection_split_share;
 }
 
 /**

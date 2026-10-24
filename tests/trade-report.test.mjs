@@ -8,6 +8,7 @@ import { marketValueQuery, normalizeMarketValues } from '../src/fantasycalc/clie
 import { currentSeeds } from '../src/analysis/standings.mjs';
 import { enrichTransactions } from '../src/analysis/transactions.mjs';
 import { seasonAvailability } from '../src/analysis/availability.mjs';
+import { restOfSeasonProjection } from '../src/analysis/projectedRole.mjs';
 import {
   deriveScoringProfile,
   normalizePlayers,
@@ -168,9 +169,16 @@ const marketSnapshot = (l = league()) => {
   };
 };
 
-function context({ l = league(), marketValues = marketSnapshot(l), transactions = enriched(l), availability = null } = {}) {
+function context({
+  l = league(),
+  marketValues = marketSnapshot(l),
+  transactions = enriched(l),
+  availability = null,
+  projectedRoles = null,
+} = {}) {
   return buildContext({
     availability,
+    projectedRoles,
     task: 'trade-report',
     config: CONFIG,
     league: l,
@@ -507,6 +515,91 @@ test('the prompt keeps any injury read the model\'s own, never a fact', () => {
   const prompt = buildPrompt({ task: 'trade-report', context: context({ availability: availabilityFor(STARTER_WEEKS) }), assets });
   assert.match(prompt, /injury-prone, durable or fragile is your read/);
   assert.match(prompt, /`didNotPlay` are not missed games/);
+});
+
+/* ------------------------------------------------------------ role ahead */
+
+/** readProjectedRoles' result for the trade, with DJ Moore's entry. */
+const rolesFor = (entry, extra = {}) => ({
+  source: 'Sleeper',
+  season: '2026',
+  fromWeek: 3,
+  throughWeek: 18,
+  share: 0.3,
+  points: 'half-PPR',
+  caveats: [],
+  players: { wrDJ: { depthChart: { position: 'SWR', order: 2 }, ...entry } },
+  unavailable: {},
+  ...extra,
+});
+const rest = (segments, { notProjectedWeeks = [], byeWeek = null } = {}) =>
+  restOfSeasonProjection(
+    segments.flatMap(([from, through, points]) =>
+      Array.from({ length: through - from + 1 }, (_, i) => ({ week: from + i, gamesPlayed: 1, points })),
+    ).filter((row) => !notProjectedWeeks.includes(row.week)),
+    { fromWeek: 3, throughWeek: 18, byeWeek },
+  );
+const roleAhead = (ctx) => side(ctx, 'Taco Tuesday').received.players[0].roleAhead;
+
+test('a projection that halves shows the split and the week, as an expectation in figures', () => {
+  const ctx = context({ projectedRoles: rolesFor({ restOfSeason: rest([[3, 8, 8.2], [9, 18, 4]], { byeWeek: 7 }), role: null }) });
+  const view = roleAhead(ctx);
+  assert.equal(view.restOfSeason, 'about 8.2 a week through week 8, about 4.0 a week from week 9');
+  assert.deepEqual(view.restOfSeasonLevels, [
+    { weeks: 'weeks 3–8', pointsPerGame: 8.2, projectedGames: 5 },
+    { weeks: 'weeks 9–18', pointsPerGame: 4, projectedGames: 10 },
+  ]);
+  assert.equal(view.byeWeek, 7);
+  // The same player is described the same way on the side that gave him up.
+  assert.deepEqual(side(ctx, 'Rebuild Szn').gaveUp.players[0].roleAhead, view);
+  assert.deepEqual(ctx.restOfSeason, { source: 'Sleeper', weeks: 'weeks 3–18', points: 'half-PPR', splitWhenLevelChangesBy: '30%' });
+  assert.equal(field(ctx, 'projections'), undefined);
+});
+
+test('a steady projection shows one rest-of-season figure', () => {
+  const view = roleAhead(context({ projectedRoles: rolesFor({ restOfSeason: rest([[3, 18, 8.2]], { notProjectedWeeks: [12] }) }) }));
+  assert.equal(view.restOfSeason, 'about 8.2 a week (weeks 3–18)');
+  assert.equal('restOfSeasonLevels' in view, false);
+  assert.deepEqual(view.notProjectedWeeks, [12]);
+});
+
+test('the prompt says projections are expectations and forbids inventing why one changes', () => {
+  const prompt = buildPrompt({ task: 'trade-report', context: context({ projectedRoles: rolesFor({ restOfSeason: rest([[3, 18, 8]]) }) }), assets });
+  assert.match(prompt, /A projection is\s+the projector's expectation, not a fact/);
+  assert.match(prompt, /Nothing here says why a projection changes\. Do not invent a\s+reason/);
+});
+
+test("a contingent backup names his fill-in weeks, and his fill-in average is never his expected output", () => {
+  const role = { above: ['qbA'], startWeeks: [1, 2], contingent: true, fillIns: [{ week: 1, outAbove: ['qbA'] }, { week: 2, outAbove: ['qbA'] }], fillInPointsPerGame: 14.3, unknown: null };
+  const ctx = context({ projectedRoles: rolesFor({ restOfSeason: rest([]), role }) });
+  const view = roleAhead(ctx);
+  assert.equal(view.role, 'contingent backup');
+  assert.deepEqual(view.startsThisSeason, [1, 2]);
+  assert.deepEqual(view.fillIn.weeks, [1, 2]);
+  assert.match(view.fillIn.why, /week 1: Quarterback A .* out; week 2: Quarterback A .* out/);
+  assert.equal(view.fillIn.pointsPerGame, 14.3);
+  assert.match(view.fillIn.note, /not his expected weekly output/);
+  assert.equal(view.restOfSeason, 'no projection for weeks 3–18');
+  const prompt = buildPrompt({ task: 'trade-report', context: ctx, assets });
+  assert.match(prompt, /never as what he\s+is expected to score/);
+});
+
+test('a player whose starts were his own says so, and an unchecked one says why', () => {
+  const own = roleAhead(context({ projectedRoles: rolesFor({ restOfSeason: rest([[3, 18, 8]]), role: { above: ['qbA'], startWeeks: [1], contingent: false, fillIns: [], fillInPointsPerGame: null, unknown: null } }) }));
+  assert.equal(own.startsWereFillIns, false);
+  const unread = roleAhead(context({ projectedRoles: rolesFor({ restOfSeason: rest([[3, 18, 8]]), contingentUnknown: 'Sleeper answered 503.' }) }));
+  assert.equal(unread.fillInCheck, 'Not known: Sleeper answered 503.');
+});
+
+test('without projections (an ESPN league), no player carries a role ahead and the entry says why', () => {
+  for (const projectedRoles of [null, { unavailable: 'ESPN player projections are not read in this version.' }]) {
+    const ctx = context({ projectedRoles });
+    assert.equal('roleAhead' in side(ctx, 'Taco Tuesday').received.players[0], false);
+    assert.equal(ctx.restOfSeason, undefined);
+    assert.match(field(ctx, 'projections').instruction, /do not say\s+his role is growing or shrinking/);
+  }
+  const unchecked = context({ projectedRoles: rolesFor({ restOfSeason: rest([[3, 18, 8]]) }, { contingentUnavailable: 'no stats.' }) });
+  assert.match(field(unchecked, 'fillInStarts').instruction, /Do not call any player a fill-in/);
 });
 
 test('without a market, no value reaches the model and the reason is stated', () => {

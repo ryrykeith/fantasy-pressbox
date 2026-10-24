@@ -16,6 +16,11 @@
  * and is ranked on his per-game average alone, and says so. A player with no
  * game played yet is ranked on his projection alone.
  *
+ * A contingent backup (src/analysis/projectedRole.mjs: every start came while
+ * a player above him on today's depth chart was out) is ranked on his
+ * projection alone, none counting as 0: his games so far were a fill-in, not
+ * his role, and his average from them is never his value here.
+ *
  * Pure: the numbers are read by src/pipeline.mjs#readStarterValues.
  */
 
@@ -41,8 +46,10 @@ export const PROJECTION_NOTES = Object.freeze({
  *                     no projections were read at all
  * @param projectionsUnavailable  why `projections` is null, for the basis
  * @param onBye        ids whose NFL team is on a bye in `week`
+ * @param contingent   ids of contingent backups: ranked on the projection
+ *                     alone (none: 0), with no per-game average
  * @returns {{
- *   valueOf: (id: string) => { value: number|null, pointsPerGame: number|null, projection?: number|null, projectionNote?: string|null },
+ *   valueOf: (id: string) => { value: number|null, pointsPerGame: number|null, projection?: number|null, projectionNote?: string|null, contingent?: true },
  *   basis: string,
  *   usesProjections: boolean,
  * }}
@@ -60,9 +67,11 @@ export function starterValueSource({
   projections = null,
   projectionsUnavailable = null,
   onBye = [],
+  contingent = [],
 }) {
   const unread = new Set(unreadable.map(String));
   const bye = new Set(onBye.map(String));
+  const fillIn = new Set(contingent.map(String));
 
   const projectionFor = (id) => {
     if (bye.has(id)) return { projection: null, note: PROJECTION_NOTES.bye };
@@ -79,6 +88,11 @@ export function starterValueSource({
 
   const valueOf = (rawId) => {
     const id = String(rawId);
+    if (fillIn.has(id)) {
+      if (!projections) return { value: 0, pointsPerGame: null, contingent: true };
+      const { projection, note } = projectionFor(id);
+      return { value: projection ?? 0, pointsPerGame: null, projection, projectionNote: note, contingent: true };
+    }
     const average = unread.has(id) ? null : (perGame[id]?.pointsPerGame ?? null);
     if (!projections) return { value: average, pointsPerGame: average };
     const { projection, note } = projectionFor(id);
@@ -101,6 +115,10 @@ export function starterValueSource({
     ? `blend of ${perGameText} (weight ${blend.perGameWeight}) and Sleeper's week ${week} projection ` +
       `(weight ${blend.projectionWeight}); a player on a bye or projected not to play that week is ranked on his per-game average alone${unreadText}`
     : `${perGameText}; projections are not used (${projectionsUnavailable ?? 'none were read'}), so a player is ranked on his per-game average alone${unreadText}`;
+  const contingentText = fillIn.size
+    ? `; a contingent backup (his starts all came while a player above him on today's depth chart was out) is ranked on ` +
+      `${projections ? `his week ${week} projection alone, none counting as 0` : '0, having no projection'}, never on his fill-in games`
+    : '';
 
-  return { valueOf, basis, usesProjections: Boolean(projections) };
+  return { valueOf, basis: basis + contingentText, usesProjections: Boolean(projections) };
 }

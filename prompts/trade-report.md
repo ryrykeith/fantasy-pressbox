@@ -27,8 +27,10 @@ the team that got him.
   come from ranking the roster on `valueBasis`, not from any lineup a manager
   set: a starter line reads `9.6/g, proj 9.3` (points per game played, and this
   week's projection), and a `bye` or `no projection` there means he was ranked
-  on his average alone. If `valueBasis` says projections are not used, say
-  nothing about this week's outlook. A
+  on his average alone. A line reading `fill-in games not counted` is a
+  contingent backup (see **Role ahead**), ranked on his projection alone. If
+  `valueBasis` says projections are not used, say nothing about this week's
+  outlook. A
   player who fills an `EMPTY` slot is a different move from the same player
   sitting on a bench.
 - **Window.** `standing` is each team's season so far. A win-now move by a
@@ -46,6 +48,26 @@ the team that got him.
   either way. These are counts, not diagnoses: nothing here says why a game was
   missed. Calling a player injury-prone, durable or fragile is your read, to be
   framed as your read, never stated as a fact.
+- **Role ahead.** A moved player's `roleAhead.restOfSeason` is his projected
+  points a week for the rest of the regular season (`restOfSeason` names the
+  source and weeks), split where the weekly projection changes level, e.g.
+  `about 8.2 a week through week 8, about 4.0 a week from week 9`. Weeks in
+  `notProjectedWeeks` are weeks he is not projected to play. A projection is
+  the projector's expectation, not a fact: write it as what the projection
+  expects ("projected to drop to about 4 a week from week 9"), never as what
+  will happen. Nothing here says why a projection changes. Do not invent a
+  reason — no injury, returning teammate, benching or scheme change — unless
+  another fact in the context states it. His depth chart slot is in his player
+  line, and it is today's.
+- **Fill-in starts.** `startsThisSeason` lists the weeks he started. A player
+  whose `roleAhead.role` is `contingent backup` made every one of those starts
+  while a player listed above him on today's depth chart did not play
+  (`fillIn.why` names them and the weeks). His `fillIn.pointsPerGame` is a
+  fill-in figure: quote it only as what he scored filling in, never as what he
+  is expected to score, and never grade him as a starter on it. His
+  `availability` points per game include those starts and carry the same
+  warning. The players named in `fillIn` may be named only to say who he was
+  filling in for.
 - **What has happened since.** `playerHistory` is each moved player's points
   week by week and which team banked them. A game or two after a trade is a
   small sample: mention it, do not grade on it.
@@ -128,7 +150,8 @@ A trade with more than two teams gets one grade post per team.
 ## Rules for this edition
 
 - Cite only players, picks and teams that appear in `trades`. Do not bring in
-  any other player for comparison.
+  any other player for comparison. A player named only in a `fillIn` is named
+  only as the one a fill-in starter stood in for.
 - Every number you print — a value, a point total, a record, a seed — must be
   in the context exactly as written.
 - If the context has `marketCredit`, any post that quotes a market value ends

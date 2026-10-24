@@ -192,6 +192,23 @@ test('without projections the solver falls back to per-game averages and valueBa
   assert.equal('projection' in roster.after.projectedStarters[0], false);
 });
 
+test('a contingent backup is ranked on his projection, none as 0, never on his fill-in average', () => {
+  // A 40-a-game fill-in average would start him; with no projection he is ranked on 0 and sits.
+  const fillIn = (contingent) =>
+    enrich({
+      literalStarters: LITERAL,
+      starterValues: VALUES(EVEN, {
+        perGame: { ...VALUES(EVEN).perGame, wrDJ: { pointsPerGame: 40, gamesPlayed: 2 } },
+        projections: { ...VALUES(EVEN).projections, wrDJ: [] },
+        contingent,
+      }),
+    });
+  assert.equal(fillIn([]).received[0].startsAfter, 'WR');
+  const contingent = fillIn(['wrDJ']);
+  assert.equal(contingent.received[0].startsAfter, null);
+  assert.match(contingent.valueBasis, /contingent backup/);
+});
+
 test('changing the literal Sleeper lineup changes neither startsAfter nor startedBefore', () => {
   const sets = [
     LITERAL,

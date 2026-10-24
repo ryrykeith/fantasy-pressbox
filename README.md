@@ -48,7 +48,7 @@ Every edition is built from your league's real data:
 | **Weekly previews** | One post per matchup, with a called shot on the winner and the score. |
 | **Weekly recaps** | The autopsy: who won, who left points on the bench, who got exposed. Plus awards. |
 | **Weekly power rankings** | A fresh 1-to-N with movement arrows against last week. |
-| **Trade report** | A grade for every trade completed in the week, with the trade market's values, each moved player's availability this season and last (games played and started, missed weeks, snap share; Sleeper leagues), and, in dynasty leagues, where each traded pick is projected to land. |
+| **Trade report** | A grade for every trade completed in the week, with the trade market's values, each moved player's availability this season and last (games played and started, missed weeks, snap share; Sleeper leagues), his projected role for the rest of the regular season and whether his starts were fill-ins (Sleeper leagues), and, in dynasty leagues, where each traded pick is projected to land. |
 | **Survival preview, chop recap, survival rankings** | The guillotine league versions of the three weekly editions: who is near the chop line, who got chopped, who is safest. |
 | **Tank watch** | Dynasty leagues, second half of the season: the race for next year's top rookie picks and who owns them. |
 | **Future stock** | Dynasty leagues: every team ranked on the next three seasons rather than this week. |
@@ -939,7 +939,18 @@ recaps alike.
   lands in, never on the lineup a manager happened to set. Only the ratio
   matters; `1` and `0` ignores projections. A player on a bye, or projected not
   to play, is ranked on his per-game average and marked. A league without
-  projections (ESPN) falls back to per-game averages, and says so.
+  projections (ESPN) falls back to per-game averages, and says so. A
+  contingent backup (below) is ranked on his projection alone, none counting
+  as 0.
+  `projection_split_share` (`0.3` by default, above 0 and no more than 1):
+  each moved player's projected points a week for the rest of the regular
+  season are shown as one figure, or split where Sleeper's weekly projection
+  changes level by more than this share for two weeks or more ("about 8.2 a
+  week through week 8, about 4.0 a week from week 9"). The report also lists
+  the weeks he started, and calls him a contingent backup when every one came
+  while a player above him on today's depth chart did not play; his points
+  from those games are shown as a fill-in figure, never as his expected
+  output.
 
 ### The strength rating
 

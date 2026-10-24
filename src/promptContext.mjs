@@ -652,9 +652,15 @@ const seedsFor = (league, teams) => (seedsByWinsThenPointsFor(league) ? currentS
  * What a starter was ranked on. Ranked on points per rostered game (no
  * `projection` key): "14.1". Ranked on per-game average and projection:
  * "14.1/g, proj 13.2"; a player with no projection to blend says why
- * ("9.6/g, bye") and is ranked on his average alone.
+ * ("9.6/g, bye") and is ranked on his average alone. A contingent backup
+ * reads "fill-in games not counted, proj 3.1" (or "no projection: 0"): he is
+ * ranked on his projection alone.
  */
 function starterValueText(starter) {
+  if (starter.contingent) {
+    const projection = !('projection' in starter) || starter.projection === null ? 'no projection: 0' : `proj ${starter.projection}`;
+    return `fill-in games not counted, ${projection}`;
+  }
   if (!('projection' in starter)) return `${starter.pointsPerGame ?? 'unscored'}`;
   const average = starter.pointsPerGame === null ? 'no games' : `${starter.pointsPerGame}/g`;
   return `${average}, ${starter.projection === null ? starter.projectionNote : `proj ${starter.projection}`}`;
@@ -862,7 +868,9 @@ function availabilitySeasonView(season, id) {
       facts.role === 'starter'
         ? `regular starter (${facts.roleFrom.map((from) => (from === 'starts' ? 'started most of the games he played' : "top of his position on today's depth chart")).join('; ')})`
         : facts.role === 'backup'
-          ? 'backup'
+          ? facts.fillInStarts
+            ? 'backup (his starts this season were fill-ins: see roleAhead)'
+            : 'backup'
           : 'role not known',
     gamesPlayed: facts.gamesPlayed,
     ...(facts.teamGames !== null ? { teamGames: facts.teamGames } : {}),
@@ -887,7 +895,155 @@ function availabilitySeasonView(season, id) {
     view.snapShareGames = facts.snapShareGames;
   }
   view.pointsPerGamePlayed = facts.pointsPerGamePlayed;
+  if (facts.fillInStarts) view.pointsPerGamePlayedNote = 'Includes his fill-in starts: not his expected weekly output.';
   return view;
+}
+
+/** "weeks 7–18", or "week 7" for one week. */
+const weekSpan = (from, through) => (from === through ? `week ${from}` : `weeks ${from}–${through}`);
+
+/**
+ * A rest-of-season projection (src/analysis/projectedRole.mjs) in words:
+ * "about 8.2 a week (weeks 7–18)" when it is steady, "about 8.2 a week
+ * through week 8, about 4.0 from week 9" where it changes level.
+ */
+function restOfSeasonText(segments) {
+  const about = (segment) => `about ${segment.pointsPerGame.toFixed(1)} a week`;
+  if (segments.length === 1) {
+    const [only] = segments;
+    return `${about(only)} (${weekSpan(only.fromWeek, only.throughWeek)})`;
+  }
+  return segments
+    .map((segment, index) => {
+      const when =
+        index === 0
+          ? `through week ${segment.throughWeek}`
+          : index === segments.length - 1
+            ? `from week ${segment.fromWeek}`
+            : `in ${weekSpan(segment.fromWeek, segment.throughWeek)}`;
+      return `${about(segment)} ${when}`;
+    })
+    .join(', ');
+}
+
+/**
+ * Whether a moved player's starts were fill-ins, as facts: the weeks he
+ * started and, for a contingent backup, who was out above him each of those
+ * weeks and his average from those games, labelled as a fill-in figure.
+ */
+function fillInView(entry, describeAbove) {
+  if (entry.contingentUnknown) return { fillInCheck: `Not known: ${entry.contingentUnknown}` };
+  const role = entry.role;
+  if (!role) return {};
+  const view = { startsThisSeason: role.startWeeks };
+  if (role.contingent) {
+    const out = [...new Set(role.fillIns.flatMap((fillIn) => fillIn.outAbove))];
+    return {
+      ...view,
+      role: 'contingent backup',
+      fillIn: {
+        weeks: role.fillIns.map((fillIn) => fillIn.week),
+        why:
+          `every start came in a week a player listed above him on today's depth chart did not play ` +
+          `(${role.fillIns.map((fillIn) => `week ${fillIn.week}: ${fillIn.outAbove.map(describeAbove).join(', ')} out`).join('; ')})`,
+        above: out.map(describeAbove),
+        pointsPerGame: role.fillInPointsPerGame,
+        note: 'A fill-in figure from those starts, not his expected weekly output.',
+      },
+    };
+  }
+  if (!role.startWeeks.length) return view;
+  if (role.unknown) return { ...view, fillInCheck: `Not known: ${role.unknown}` };
+  if (!entry.depthChart) {
+    return { ...view, fillInCheck: 'Not known: he has no slot on today\'s depth chart.' };
+  }
+  return { ...view, startsWereFillIns: false };
+}
+
+/**
+ * A moved player's role ahead (src/pipeline.mjs#readProjectedRoles): his
+ * projected points a week for the rest of the regular season, split where the
+ * projection changes level, the weeks it does not project him to play, and
+ * whether his starts were fill-ins. Null when none was read at all.
+ */
+function roleAheadView(roles, id, describeAbove) {
+  if (!roles || typeof roles.unavailable === 'string') return null;
+  if (roles.restOfSeasonOver) return null;
+  const entry = roles.players[id];
+  if (!entry) return null;
+  const projection = entry.restOfSeason;
+  if (!projection) return { unavailable: roles.unavailable[id], ...fillInView(entry, describeAbove) };
+  const view = {
+    restOfSeason: projection.segments.length
+      ? restOfSeasonText(projection.segments)
+      : `no projection for ${weekSpan(projection.fromWeek, projection.throughWeek)}`,
+  };
+  if (projection.segments.length > 1) {
+    view.restOfSeasonLevels = projection.segments.map((segment) => ({
+      weeks: weekSpan(segment.fromWeek, segment.throughWeek),
+      pointsPerGame: segment.pointsPerGame,
+      projectedGames: segment.weeks,
+    }));
+  }
+  if (projection.segments.length && projection.notProjectedWeeks.length) view.notProjectedWeeks = projection.notProjectedWeeks;
+  if (projection.byeWeek !== null) view.byeWeek = projection.byeWeek;
+  return { ...view, ...fillInView(entry, describeAbove) };
+}
+
+/**
+ * Where the moved players' rest-of-season projections come from, and the
+ * share a projection must change by to be split.
+ */
+function projectedRolesMetaView(roles) {
+  return {
+    source: roles.source,
+    weeks: weekSpan(roles.fromWeek, roles.throughWeek),
+    points: roles.points,
+    splitWhenLevelChangesBy: `${Math.round(roles.share * 100)}%`,
+    ...(roles.caveats?.length ? { pointsCaveats: roles.caveats } : {}),
+  };
+}
+
+/**
+ * The `unavailable` entries for the role ahead: no rest-of-season projections
+ * (none read, or the regular season over), or no way to check fill-in starts.
+ */
+function projectedRolesUnavailable(roles) {
+  if (!roles || typeof roles.unavailable === 'string') {
+    return [
+      {
+        field: 'projections',
+        why:
+          (roles?.unavailable
+            ? `Rest-of-season projections are not reported for this league: ${roles.unavailable}`
+            : 'Rest-of-season projections were not read for this edition.') +
+          ' A player traded recently has played only a few games for his new team.',
+        instruction:
+          'Do not state, estimate or recall any player\'s projection for the rest of the season, and do not say ' +
+          'his role is growing or shrinking. Do not call any player a fill-in starter. Treat a game or two of ' +
+          'post-trade production in `playerHistory` as a small sample, not evidence.',
+      },
+    ];
+  }
+  if (roles.restOfSeasonOver) {
+    return [
+      {
+        field: 'projections',
+        why: `The regular season ends in week ${roles.throughWeek}, so no regular-season week is left to project.`,
+        instruction: 'Say nothing about any player\'s projected role for the rest of this regular season.',
+      },
+    ];
+  }
+  if (roles.contingentUnavailable) {
+    return [
+      {
+        field: 'fillInStarts',
+        why: `Whether a player's starts were fill-ins is not checked: ${roles.contingentUnavailable}`,
+        instruction: 'Do not call any player a fill-in or contingent starter, and do not say his starts were his role.',
+      },
+    ];
+  }
+  return [];
 }
 
 /** A moved player's availability, this season first, one entry per season; null when none was read. */
@@ -971,20 +1127,22 @@ function tradesView(
     board = null,
     rivalriesBetween = () => [],
     availability = null,
+    projectedRoles = null,
   },
 ) {
   const teamsById = new Map(teams.map((team) => [team.rosterId, team]));
   const seeds = seedsFor(league, teams);
   const describe = (id) => describePlayer(id, players[id]);
-  const available = (id) => {
-    const seasons = availabilityView(availability, id);
-    return seasons ? { availability: seasons } : {};
-  };
   // The depth chart is the player file's, as downloaded: today's, not the
   // chart when the trade was made, and the line says so.
   const describeMoved = (id) => {
     const slot = depthChartLabel(players[id]?.depthChart);
     return slot ? `${describe(id)}, ${slot} on today's depth chart` : describe(id);
+  };
+  const available = (id) => {
+    const seasons = availabilityView(availability, id);
+    const roleAhead = roleAheadView(projectedRoles, id, describeMoved);
+    return { ...(seasons ? { availability: seasons } : {}), ...(roleAhead ? { roleAhead } : {}) };
   };
   const picks = (list) =>
     withPicks
@@ -1306,6 +1464,7 @@ export function buildContext({
   enrichedTransactions = null,
   marketValues = null,
   availability = null,
+  projectedRoles = null,
   draftOrder = null,
   previousTankWatch = null,
   prospectBoard = null,
@@ -1583,10 +1742,14 @@ export function buildContext({
       board,
       rivalriesBetween,
       availability,
+      projectedRoles,
     });
     if (trades.length) context.trades = trades;
     if (trades.length && availability && !availability.unavailable) {
       context.availability = availabilityMetaView(availability);
+    }
+    if (trades.length && projectedRoles && typeof projectedRoles.unavailable !== 'string' && !projectedRoles.restOfSeasonOver) {
+      context.restOfSeason = projectedRolesMetaView(projectedRoles);
     }
     if (market) context.marketValues = marketValuesView(market);
     if (projectable) {
@@ -1706,6 +1869,7 @@ export function buildContext({
     week,
     marketUnavailable: marketValues?.unavailable ?? null,
     availability,
+    projectedRoles,
     prize,
     tradedPicks,
     tradeProjection,
@@ -1749,6 +1913,7 @@ function describeMissingContext({
   week,
   marketUnavailable = null,
   availability = null,
+  projectedRoles = null,
   prize = null,
   tradedPicks = [],
   tradeProjection = null,
@@ -1977,6 +2142,7 @@ function describeMissingContext({
         capabilities,
         providerName,
         availability,
+        projectedRoles,
       }),
     );
   } else if (task === 'waiver-report') {
@@ -2081,11 +2247,13 @@ function describeMissingTradeContext({
   capabilities = {},
   providerName = 'Sleeper',
   availability = null,
+  projectedRoles = null,
 }) {
   const missing = [];
   const formatType = context.league.format?.type;
 
   missing.push(...availabilityUnavailable(availability, context));
+  missing.push(...projectedRolesUnavailable(projectedRoles));
 
   if (!context.marketValues) {
     missing.push({
@@ -2141,13 +2309,6 @@ function describeMissingTradeContext({
       instruction:
         'Do not state a motive as fact. Inferring a plan from roster and standing is fine if it is ' +
         'clearly framed as your read.',
-    },
-    {
-      field: 'projections',
-      why: 'No player projections are included, and a player traded recently has played only a few games for his new team.',
-      instruction:
-        'Do not cite projected points. Treat a game or two of post-trade production in `playerHistory` as ' +
-        'a small sample, not evidence.',
     },
     injuryDetailUnavailable(providerName),
   );

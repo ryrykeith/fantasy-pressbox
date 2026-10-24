@@ -53,6 +53,9 @@ const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.
  * @param current     true for the league's own season: only then does
  *                    today's depth chart say anything about his role
  * @param depthChart  the player's `{ position, order }` today (src/sleeper/normalize.mjs), or null
+ * @param fillInStarts  true when this season's starts were all fill-ins
+ *                    (a contingent backup): they do not make him a regular
+ *                    starter, and `fillInStarts` is set on the result
  * @returns {{
  *   throughWeek: number,
  *   onRecord: boolean,
@@ -80,14 +83,17 @@ const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.
  * `snapShare` is a share from 0 to 1, null for anyone but a regular starter
  * or when no game played carries both snap counts.
  */
-export function seasonAvailability(weeks, { current = false, depthChart = null } = {}) {
+export function seasonAvailability(weeks, { current = false, depthChart = null, fillInStarts = false } = {}) {
   const played = weeks.filter((week) => week.status === 'played');
   const weeksOf = (status) => weeks.filter((week) => week.status === status).map((week) => week.week);
   const onRecord = weeks.some((week) => week.gamesPlayed !== null);
 
   const startsKnown = played.filter((week) => week.gamesStarted !== null);
   const gamesStarted = startsKnown.length ? startsKnown.filter((week) => week.gamesStarted > 0).length : null;
-  const startedMost = gamesStarted !== null && played.length > 0 && gamesStarted * 2 > played.length;
+  // A contingent backup's starts were fill-ins (src/analysis/projectedRole.mjs):
+  // they do not make him a regular starter, so a week he sat is not a missed game.
+  const fillIns = current && fillInStarts;
+  const startedMost = !fillIns && gamesStarted !== null && played.length > 0 && gamesStarted * 2 > played.length;
   const chartKnown = current && Number.isInteger(depthChart?.order);
   const topOfChart = chartKnown && depthChart.order === 1;
 
@@ -114,6 +120,7 @@ export function seasonAvailability(weeks, { current = false, depthChart = null }
     onRecord,
     role,
     roleFrom,
+    ...(fillIns ? { fillInStarts: true } : {}),
     gamesPlayed: played.length,
     gamesStarted,
     startsUnknown: played.length - startsKnown.length,

@@ -21,12 +21,14 @@ import { hasFutureDraftCapital, refuseEditionWithoutCapability } from './format.
 import {
   captureEarlierWeeks,
   captureWeek,
+  contingentBackups,
   openLeague,
   readAvailability,
   readByeExposure,
   readLeagueHistory,
   readMarketValues,
   readPickCapital,
+  readProjectedRoles,
   readRosterWindow,
   readStarterValues,
   readStrength,
@@ -60,7 +62,13 @@ import { headToHead, readSavedSeasons } from './analysis/rivalry.mjs';
 import { missingWeeksIn } from './analysis/weekCoverage.mjs';
 import { TANK_WATCH_TASK, refuseTankWatch, resolveTankWatchStartWeek } from './tankWatch.mjs';
 import { OPTIONS, editionNamed, optionNamed, quotedValues } from './options.mjs';
-import { ESPN_ROUTE_KEY, resolveAgeCurves, resolveTradeBlend, withRankEmojiMode } from './settings.mjs';
+import {
+  ESPN_ROUTE_KEY,
+  resolveAgeCurves,
+  resolveProjectionSplitShare,
+  resolveTradeBlend,
+  withRankEmojiMode,
+} from './settings.mjs';
 
 /** How a refusal names a command to run instead. The CLI passes its own, with the program in front. */
 const bareCommand = (name) => name;
@@ -565,6 +573,7 @@ export async function prepareEdition({
   let enrichedTransactions = null;
   let marketValues = null;
   let availability = null;
+  let projectedRoles = null;
   let draftOrder = null;
   let previousTankWatch = null;
   let prospectBoard = null;
@@ -642,6 +651,32 @@ export async function prepareEdition({
         warn(`Trade values could not be fetched (${marketValues.unavailable}). Grades will not quote a market.`);
       }
       if (task === 'trade-report') {
+        const movedIds = movedPlayerIds(enrichedTransactions.filter((transaction) => transaction.type === 'trade'));
+        // Each moved player's projected rest of season, and whether his starts
+        // were fill-ins for the player above him on today's depth chart. Read
+        // first: a contingent backup is ranked on his projection alone below.
+        projectedRoles = await readProjectedRoles({
+          store,
+          assets,
+          league,
+          provider: ctx.provider,
+          config,
+          players,
+          playerIds: movedIds,
+          week,
+          share: resolveProjectionSplitShare(config.rankings),
+        });
+        if (typeof projectedRoles.unavailable === 'string') {
+          warn(`Rest-of-season projections are not reported (${projectedRoles.unavailable}).`);
+        } else {
+          if (Object.keys(projectedRoles.unavailable).length) {
+            warn(`Projections could not be read for ${Object.keys(projectedRoles.unavailable).length} moved player(s); their entries say why.`);
+          }
+          if (projectedRoles.contingentUnavailable) {
+            warn(`Fill-in starts are not checked (${projectedRoles.contingentUnavailable}).`);
+          }
+        }
+        const contingent = contingentBackups(projectedRoles);
         // Who would start for each side is solved over every rostered player's
         // points per game played and this week's projection, not the literal
         // lineup. Without player stats (ESPN) the solver keeps points per
@@ -657,6 +692,7 @@ export async function prepareEdition({
           config,
           blend: resolveTradeBlend(config.rankings),
           week,
+          contingent,
         });
         if (starterValues.unavailable) {
           warn(`Who would start is ranked on points per rostered game (${starterValues.unavailable}).`);
@@ -679,8 +715,9 @@ export async function prepareEdition({
           provider: ctx.provider,
           config,
           players,
-          playerIds: movedPlayerIds(enrichedTransactions.filter((transaction) => transaction.type === 'trade')),
+          playerIds: movedIds,
           week,
+          contingent,
         });
         if (availability.unavailable) {
           warn(`Player availability is not reported (${availability.unavailable}).`);
@@ -908,6 +945,7 @@ export async function prepareEdition({
     enrichedTransactions,
     marketValues,
     availability,
+    projectedRoles,
     futureDraftCapital,
     eliminationLedger,
     faabMarket,

@@ -245,6 +245,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/analysis/danger.mjs` | The chop line, survival margin and rolling floor for a guillotine league |
 | `src/analysis/faab.mjs` | Remaining FAAB per survivor and the player pool each chop released, for a guillotine league |
 | `src/analysis/transactions.mjs` | A transaction's grading context: each side's roster shape before and after, a claim's cost against budget, moved players' weekly points |
+| `src/analysis/projectedRole.mjs` | A moved player's role ahead: his rest-of-season projection split where it changes level (`restOfSeasonProjection`), the players above him on today's depth chart (`depthChartAbove`), and whether his starts were all fill-ins (`contingentRole`). No `node:` imports |
 | `src/analysis/rosterWindow.mjs` | Per-position age summaries, starter age, and season points by age band, for a dynasty roster |
 | `src/analysis/pickCapital.mjs` | Future pick capital across the tradeable drafts: each held pick priced (projected Early/Mid/Late tier for the draft the standings decide, generic round value otherwise, unpriced when the market lists none), per season and summed, net against each team's own picks |
 | `src/analysis/strength.mjs` | The team strength rating, 0 to 100 and relative to the league: `lineup`, `depth`, `market_value`, `age_window` and `draft_capital`, each ranked across the teams that have it and scored by rank, then weighted by `strength.<format>` in `config/rankings.yml` (set by the preset). A component the league cannot supply is in `unavailable` with its reason and the other weights are rescaled; nothing missing counts as 0. `src/pipeline.mjs#readStrength` feeds it saved weeks, the market and pick capital, and the editions in `STRENGTH_TASKS` carry it. Formula in `docs/editorial-model.md`. No `node:` imports |
@@ -968,10 +969,26 @@ on disk and fetches nothing.
   projection for that week (`pipeline.mjs#readStarterValues`, every rostered
   player on either side); a bye or no projection leaves the per-game average,
   marked on the starter line, and a provider without projections falls back to
-  it with `valueBasis` saying so. The literal Sleeper lineup is never read. The
+  it with `valueBasis` saying so. A moved player who is a contingent backup
+  (below) is ranked on his projection alone, none counting as 0, never on his
+  fill-in games. The literal Sleeper lineup is never read. The
   other transaction editions, and a provider without player stats, rank on
   points per rostered game from the weeks before the move. A week that is not on
   disk produces `roster: null` with a note, never a guess.
+- **Role ahead (trade report).** `src/analysis/projectedRole.mjs`, read by
+  `pipeline.mjs#readProjectedRoles` for each moved player: Sleeper's weekly
+  projections from the trade's week to the end of the regular season, averaged
+  per projected game and split where the level changes by more than
+  `trade.projection_split_share` (a level holds for two projected weeks or
+  more, so one matchup is not a role change). A week he is not projected to
+  play is listed, never averaged in as a 0; his bye is left out. Alongside it,
+  the weeks he started this season, and whether every one came while a player
+  listed above him on today's depth chart (same team and chart position) did
+  not play: if so he is a contingent backup, his average from those games is a
+  fill-in figure, and his availability does not count those starts as making
+  him a regular starter. The prompt treats a projection as an expectation and
+  forbids inventing why one changes. A provider without projections (ESPN)
+  contacts nothing and gets the `projections` entry.
 - **Claim cost.** A waiver side gets `faab`: the bid, plus its share of the
   league budget and of what the claimant had left. The amount left is
   replayed from every earlier transaction this season: bids spend it, and

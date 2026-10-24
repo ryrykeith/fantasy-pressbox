@@ -19,6 +19,7 @@ import { buildPickCapital, pickCapitalSeasons } from './analysis/pickCapital.mjs
 import { byeWeekTableSource, upcomingByeExposure } from './analysis/byeExposure.mjs';
 import { buildStrength } from './analysis/strength.mjs';
 import { seasonAvailability } from './analysis/availability.mjs';
+import { contingentRole, depthChartAbove, restOfSeasonProjection } from './analysis/projectedRole.mjs';
 import { LEAGUE_FIRST_SEASON_KEY, resolveStrengthChoice } from './settings.mjs';
 import {
   MARKET_ID_SPACES,
@@ -602,7 +603,9 @@ export async function readPlayerStats({
  * the reason.
  *
  * `week` is capped at the league's last scored week: an unsettled week has
- * no availability yet.
+ * no availability yet. `contingent` lists the contingent backups
+ * (readProjectedRoles): their starts this season were fill-ins, so they do not
+ * make him a regular starter.
  */
 export async function readAvailability({
   store,
@@ -614,12 +617,14 @@ export async function readAvailability({
   players = {},
   playerIds,
   week,
+  contingent = [],
   refresh = false,
 }) {
   const source = providerOf(league);
   if (!source.capabilities.playerStats) {
     return { unavailable: `${capabilityGap('playerStats', { capabilities: source.capabilities, provider: source.displayName })}.` };
   }
+  const fillIns = new Set(contingent.map(String));
   const leagueSeason = Number(league.season);
   const settled = Number.isInteger(league.lastScoredWeek) ? Math.min(week, league.lastScoredWeek) : week;
   const ids = [...new Set(playerIds.map(String))];
@@ -637,7 +642,7 @@ export async function readAvailability({
       players: Object.fromEntries(
         Object.entries(stats.players).map(([id, weeks]) => [
           id,
-          seasonAvailability(weeks, { current, depthChart: players?.[id]?.depthChart ?? null }),
+          seasonAvailability(weeks, { current, depthChart: players?.[id]?.depthChart ?? null, fillInStarts: fillIns.has(id) }),
         ]),
       ),
       unavailable: stats.unavailable,
@@ -745,6 +750,7 @@ export async function readStarterValues({
   config = null,
   blend,
   week,
+  contingent = [],
   refresh = false,
 }) {
   const source = providerOf(league);
@@ -789,7 +795,113 @@ export async function readStarterValues({
     projections: noProjections ? null : projected.players,
     projectionsUnavailable: noProjections,
     onBye: byes ? playerIds.filter((id) => byes.has(players?.[id]?.team) && byes.get(players[id].team) === week) : [],
+    contingent: contingent.map(String),
   };
+}
+
+/**
+ * Each moved player's role ahead (src/analysis/projectedRole.mjs): his
+ * projected points per game for the rest of the regular season from `week`,
+ * split where the weekly projection changes level by more than `share`, and
+ * whether his starts this season were all fill-ins for a player above him on
+ * today's depth chart (a contingent backup).
+ *
+ * Projections come through readPlayerProjections (saved per week, so a re-run
+ * reads the same numbers); stats through readPlayerStats, for the moved
+ * players and for each player listed above one of them on today's chart,
+ * through the last settled week no later than `week`.
+ *
+ * A provider without projections returns `{ unavailable }` and contacts
+ * nothing. One without player stats (or a chart) leaves the contingent check
+ * out, and `contingentUnavailable` says why. A player whose numbers cannot be
+ * read is in `unavailable`, with the reason: never zeros.
+ */
+export async function readProjectedRoles({
+  store,
+  assets = null,
+  league,
+  provider = null,
+  client = null,
+  config = null,
+  players = {},
+  playerIds,
+  week,
+  share,
+  refresh = false,
+}) {
+  const source = providerOf(league);
+  if (!source.capabilities.playerProjections) {
+    return {
+      unavailable: `${capabilityGap('playerProjections', { capabilities: source.capabilities, provider: source.displayName })}.`,
+    };
+  }
+  const ids = [...new Set(playerIds.map(String))];
+  const shared = { store, league, provider, client, config, refresh };
+  const throughWeek = regularSeasonWeeks(league.season);
+  const result = {
+    source: source.displayName,
+    season: String(league.season),
+    fromWeek: week,
+    throughWeek,
+    share,
+    players: {},
+    unavailable: {},
+  };
+  if (week > throughWeek) return { ...result, restOfSeasonOver: true };
+
+  const projected = await readPlayerProjections({ ...shared, playerIds: ids, week });
+  result.points = projected.points;
+  result.caveats = projected.caveats;
+  const byes = optionalByeTable(assets, league.season);
+  // A projection that cannot be read leaves his rest of season unavailable,
+  // never 0, and his fill-in check still runs: it reads stats, not projections.
+  for (const id of ids) {
+    const team = players?.[id]?.team ?? null;
+    if (projected.unavailable[id]) result.unavailable[id] = projected.unavailable[id];
+    result.players[id] = {
+      depthChart: players?.[id]?.depthChart ?? null,
+      restOfSeason: projected.unavailable[id]
+        ? null
+        : restOfSeasonProjection(projected.players[id], {
+            fromWeek: week,
+            throughWeek,
+            share,
+            byeWeek: byes && team && byes.has(team) ? byes.get(team) : null,
+          }),
+    };
+  }
+
+  if (!source.capabilities.playerStats) {
+    result.contingentUnavailable = `${capabilityGap('playerStats', { capabilities: source.capabilities, provider: source.displayName })}.`;
+    return result;
+  }
+  const settled = Number.isInteger(league.lastScoredWeek) ? Math.min(week, league.lastScoredWeek) : week;
+  const above = Object.fromEntries(ids.map((id) => [id, depthChartAbove(players, id)]));
+  const stats = await readPlayerStats({
+    ...shared,
+    assets,
+    players,
+    playerIds: [...new Set([...ids, ...Object.values(above).flat()])],
+    season: league.season,
+    settledThrough: settled,
+  });
+  for (const id of ids) {
+    if (!stats.players[id]) {
+      result.players[id].contingentUnknown = stats.unavailable[id] ?? 'His stats could not be read.';
+      continue;
+    }
+    const aboveWeeks = Object.fromEntries(above[id].filter((other) => stats.players[other]).map((other) => [other, stats.players[other]]));
+    result.players[id].role = { above: above[id], ...contingentRole({ weeks: stats.players[id], above: above[id], aboveWeeks }) };
+  }
+  return result;
+}
+
+/** The moved players readProjectedRoles found to be contingent backups. */
+export function contingentBackups(roles) {
+  if (!roles || typeof roles.unavailable === 'string') return [];
+  return Object.entries(roles.players ?? {})
+    .filter(([, entry]) => entry.role?.contingent)
+    .map(([id]) => id);
 }
 
 /**

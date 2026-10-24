@@ -19,6 +19,6 @@ lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
 | [Availability: games played and snap share over two seasons](./availability-games-played-and-snap.md) | completed |
 | [Best single asset beside the market totals](./best-single-asset-beside-the-market.md) | pending |
 | [Leave unplayed weeks out of a trade's player history](./leave-unplayed-weeks-out-of-a-trade-s.md) | completed |
-| [Rest-of-season role from projections](./rest-of-season-role-from-projections.md) | pending |
+| [Rest-of-season role from projections](./rest-of-season-role-from-projections.md) | completed |
 | [Starters from per-game averages and this week's projection](./starters-from-per-game-averages-and.md) | completed |
 | [Tank signals for each side of a trade](./tank-signals-for-each-side-of-a-trade.md) | pending |
