@@ -129,6 +129,8 @@ test('the registry knows Sleeper, with every capability', () => {
       playerAge: true,
       managerNames: true,
       scoringDefaults: true,
+      playerStats: true,
+      playerProjections: true,
     },
   );
   // A League from before leagues were tagged is Sleeper's.
@@ -152,6 +154,8 @@ test('the registry knows ESPN: experimental, with no future picks, taxi or guill
       playerAge: false,
       managerNames: false,
       scoringDefaults: false,
+      playerStats: false,
+      playerProjections: false,
     },
   );
   assert.equal(providerOf({ provider: 'espn' }).name, 'espn');

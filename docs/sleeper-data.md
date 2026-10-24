@@ -21,6 +21,9 @@ GET /state/nfl                              the current NFL week
 GET /players/nfl                            every NFL player (~15 MB)
 ```
 
+Two more, outside `/v1` and outside Sleeper's documented API, are listed under
+[Observed, not documented](#observed-not-documented-player-stats-and-projections).
+
 ## Field notes
 
 ### Working out the week
@@ -137,6 +140,73 @@ ran a 30-round startup and has since switched to a 5-round rookie draft reports
 `roster.taxi` and `roster.reserve` hold IDs also present in `roster.players`.
 They are separated in the roster view so a taxi stash is not mistaken for
 active depth.
+
+## Observed, not documented: player stats and projections
+
+Sleeper serves per-player NFL stats and projections that the league endpoints
+do not carry. **None of these endpoints is in Sleeper's documented API.**
+Everything below is what was observed when they were probed on 2026-10-22, not
+a contract: Sleeper can change or remove them without notice.
+
+```
+GET https://api.sleeper.app/stats/nfl/player/{player_id}?season_type=regular&season={season}&grouping=week
+GET https://api.sleeper.app/projections/nfl/player/{player_id}?season_type=regular&season={season}&grouping=week
+```
+
+These two are what `src/sleeper/client.mjs` calls (`playerStats`,
+`playerProjections`): one player's whole regular season, back through earlier
+seasons. Two league-wide forms were observed as well and are **not read**:
+`/v1/stats/nfl/regular/{season}/{week}` and
+`/v1/projections/nfl/regular/{season}/{week}` (every player, one week).
+
+**Observed shape.** An object keyed by week number (`"1"`, `"2"`, …). A week
+the player has no stats for (a bye, a missed game) is `null` or absent. A week
+with stats is an object; the fields read are:
+
+| Field | Read as | Notes |
+|---|---|---|
+| `stats.gp` | `gamesPlayed` | **required** in every non-null week |
+| `stats.gs` | `gamesStarted` | null when absent |
+| `stats.off_snp` | `offensiveSnaps` | null when absent |
+| `stats.tm_off_snp` | `teamOffensiveSnaps` | null when absent |
+| `stats.pts_std`, `stats.pts_half_ppr`, `stats.pts_ppr` | `points` | the one matching the league's reception scoring; null when absent |
+| `team` | the player's NFL team that week | used to place a bye; optional |
+| `week` | — | checked to match its key when present |
+
+Projections have the same shape with projected values; `stats.gp` and the
+points fields are read.
+
+**Shape check.** `src/sleeper/playerStats.mjs` checks every field above before
+anything is read, as `src/espn/shape.mjs` does for ESPN. A missing `gp`, a
+wrong type, a week key that is not a week number, or a 404 throws
+`SleeperShapeError` naming the field path (`3.stats.gp is missing`), and the
+player is reported unavailable with that message. A missing number is never
+read as 0.
+
+**Points.** Sleeper publishes standard, half-PPR and full PPR points only. The
+league's rate picks the nearest of the three, the same rule FantasyCalc's
+values use (`src/receptionScoring.mjs`). A league paying anything else, one
+whose rate is unknown, and a TE-premium league each get a caveat
+(`playerPointsScoring` in `src/pipeline.mjs`).
+
+**Byes.** A week with no game is a bye only when the season's bye-week table
+(`config/bye-weeks.<season>.yml`, built by `scripts/fetch-bye-weeks.mjs` from
+the nflverse schedule) has the player's team off that week; otherwise it is a
+missed game. A season with no table shipped leaves such a week `unaccounted`,
+never missed, and says which command generates the table.
+
+**Cached per league** (`src/pipeline.mjs`, `readPlayerStats` and
+`readPlayerProjections`):
+
+- `data/player-stats/<season>/<player id>.json`: the settled weeks only.
+  A settled week is fixed, so a player's season is fetched once, and again
+  only when a later week has settled; weeks already saved stay as they were.
+- `data/player-projections/<season>/week-<n>.json`: projections as fetched
+  for that week, by player. Like the trade-value market, the first fetch for a
+  week is the one a re-run reads.
+
+The `playerStats` and `playerProjections` provider capabilities gate both. ESPN
+reports them unavailable.
 
 ## Verifying changes
 

@@ -33,6 +33,9 @@ const RAW_SLEEPER_FIELDS = [
   'fpts_decimal',
   'waiver_bid',
   'last_scored_leg',
+  // Player stats and projections (src/sleeper/playerStats.mjs).
+  'pts_half_ppr',
+  'tm_off_snp',
 ];
 
 /**

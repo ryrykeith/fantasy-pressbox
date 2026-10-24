@@ -1202,6 +1202,8 @@ the prompt for any other format. Keep those lines intact in your copy.
 │   ├── market/        the trade values each week was graded against
 │   ├── editions/      the whole reply behind each edition you recorded
 │   ├── league-history/ how many seasons the league has run (safe to delete; asked again)
+│   ├── player-stats/  each player's settled NFL weeks (safe to delete; asked again)
+│   ├── player-projections/ the projections each week read
 │   └── cache/         the NFL player list (safe to delete; re-downloaded)
 └── output/          the files you paste into a chat, and the finished posts
 

@@ -28,6 +28,7 @@ import {
   snapshotIdSpace,
 } from './fantasycalc/client.mjs';
 import { capabilityGap, hasEliminations, hasFutureDraftCapital } from './format.mjs';
+import { nearestReceptionRate, receptionRateLabel } from './receptionScoring.mjs';
 
 /**
  * The season's bye-week table from the loaded assets. A step reads it only
@@ -404,6 +405,232 @@ export async function readMarketValues({ store, league, teams, week, refresh = f
     if (!(error instanceof MarketValuesError)) throw error;
     return { unavailable: error.message };
   }
+}
+
+/** The NFL regular season's length: 18 weeks since 2021, 17 before. */
+export function regularSeasonWeeks(season) {
+  return Number(season) >= 2021 ? 18 : 17;
+}
+
+/**
+ * Which published points (standard, half-PPR or full PPR) stand in for the
+ * league's reception scoring in player stats and projections, and a caveat for
+ * every way the league's scoring differs from them. The caveats are
+ * fact-and-instruction pairs, like the market's (src/fantasycalc/client.mjs).
+ */
+export function playerPointsScoring(format, providerName) {
+  const scoring = format?.scoring ?? null;
+  const { rate, reception, known } = nearestReceptionRate(scoring);
+  const label = receptionRateLabel(rate);
+  const caveats = [];
+  if (!known) {
+    caveats.push({
+      factor: 'receptionScoring',
+      why:
+        "This league's provider did not report a per-reception rate, so it is unknown. " +
+        `These player points assume ${rate} per reception (${label}), which is a default, not a fact about the league.`,
+      instruction: "Treat pass catchers' points as approximate, and do not state the league's per-catch value.",
+    });
+  } else if (rate !== reception) {
+    caveats.push({
+      factor: 'receptionScoring',
+      why:
+        `This league pays ${reception} per reception; ${providerName} reports player points for standard, ` +
+        `half-PPR and full PPR only, so these are ${label} points.`,
+      instruction:
+        "Treat pass catchers' points as approximate, and lean on the league's own weekly scores where the two disagree.",
+    });
+  }
+  if ((scoring?.reception?.premiumPositions ?? []).includes('TE')) {
+    caveats.push({
+      factor: 'tightEndPremium',
+      why: `This league pays a tight end more per catch than other positions; ${providerName}'s player points do not.`,
+      instruction: "Tight end points here understate what a tight end scores in this league. Do not quote them as his league score.",
+    });
+  }
+  return { receptionRate: rate, label, caveats };
+}
+
+/**
+ * The season's bye-week table when the package ships one, else null: an
+ * earlier season's table is optional (a missing one leaves a week without a
+ * game unaccounted, never counted as missed), unlike the current season's,
+ * which byeTable refuses without.
+ */
+function optionalByeTable(assets, season) {
+  if (!assets || assets.text(`config/bye-weeks.${season}.yml`) === null) return null;
+  return assets.byeWeekTable(season);
+}
+
+/**
+ * Week-by-week NFL facts for each player in `playerIds` over one regular
+ * season (the provider's normalizePlayerStats): games played and started,
+ * offensive snaps and his team's, and points in the league's reception
+ * scoring (playerPointsScoring), with each week marked played, bye, missed or
+ * unaccounted.
+ *
+ * Only settled weeks are read: through `settledThrough` (default: the
+ * league's last scored week) for the league's own season, every week for an
+ * earlier one. A settled week is fixed, so each player's season is fetched
+ * once and read from disk after (data/player-stats/), and fetched again only
+ * when a later week has settled since; the weeks already saved are kept as
+ * they were. `refresh` fetches again anyway, and replaces them.
+ *
+ * Byes come from the season's bye-week table (config/bye-weeks.<season>.yml,
+ * from the same nflverse schedule scripts/fetch-bye-weeks.mjs reads), so a bye
+ * is never counted as a missed game. With no table for the season, a week
+ * without a game is 'unaccounted' and `byeWeeksUnavailable` says why.
+ *
+ * A provider without the playerStats capability returns `{ unavailable }` and
+ * contacts nothing. A player whose stats cannot be read (no connection, a
+ * response that fails the shape check) is listed in `unavailable` with the
+ * reason, field named, and nothing is saved for him: never zeros.
+ *
+ * `provider` is openLeague's instance; a caller holding only a `client` gets
+ * the league's provider wrapped around it. Neither is touched when every
+ * player is already on disk.
+ */
+export async function readPlayerStats({
+  store,
+  assets = null,
+  league,
+  provider = null,
+  client = null,
+  config = null,
+  players = null,
+  playerIds,
+  season = league.season,
+  settledThrough = null,
+  refresh = false,
+}) {
+  const source = providerOf(league);
+  if (!source.capabilities.playerStats) {
+    return { unavailable: `${capabilityGap('playerStats', { capabilities: source.capabilities, provider: source.displayName })}.` };
+  }
+  const seasonNumber = Number(season);
+  const leagueSeason = Number(league.season);
+  if (!Number.isInteger(seasonNumber) || seasonNumber > leagueSeason) {
+    throw new Error(`Player stats are read for the league's season (${league.season}) or an earlier one, not ${season}.`);
+  }
+  const current = seasonNumber === leagueSeason;
+  const settled = current ? (settledThrough ?? league.lastScoredWeek) : regularSeasonWeeks(seasonNumber);
+  if (!Number.isInteger(settled) || settled < 0) {
+    throw new Error('Player stats need the last settled week: pass settledThrough when the league reports none.');
+  }
+
+  const { receptionRate, label, caveats } = playerPointsScoring(league.format, source.displayName);
+  const byeWeeks = optionalByeTable(assets, seasonNumber);
+  let fetcher = null;
+  const result = {
+    source: source.displayName,
+    season: String(seasonNumber),
+    settledThrough: settled,
+    receptionRate,
+    points: label,
+    caveats,
+    byeWeeks: byeWeeks ? byeWeekTableSource(seasonNumber) : null,
+    ...(byeWeeks
+      ? {}
+      : {
+          byeWeeksUnavailable:
+            `No bye-week table for ${seasonNumber} (${byeWeekTableSource(seasonNumber)}), so a week without a game ` +
+            `cannot be told apart as a bye or a missed game. Generate it with: node scripts/fetch-bye-weeks.mjs ${seasonNumber}`,
+        }),
+    players: {},
+    unavailable: {},
+  };
+
+  for (const id of [...new Set(playerIds.map(String))]) {
+    let record = store.loadPlayerStats(seasonNumber, id);
+    if (record && record.provider !== source.name) record = null;
+    const fresh = record && !refresh && record.settledThrough >= settled;
+    if (!fresh && settled > 0) {
+      fetcher ??= providerInstance({ provider, client, league, config });
+      const fetched = await fetcher.fetchPlayerStats(id, seasonNumber);
+      if (fetched.unavailable) {
+        result.unavailable[id] = fetched.unavailable;
+        continue;
+      }
+      const weeks = Object.fromEntries(Object.entries(fetched.weeks).filter(([week]) => Number(week) <= settled));
+      record = {
+        provider: source.name,
+        playerId: id,
+        season: String(seasonNumber),
+        fetchedAt: new Date().toISOString(),
+        settledThrough: settled,
+        // A week saved earlier was settled when it was saved: it stays as it was, unless refreshed.
+        weeks: refresh || !record ? weeks : { ...weeks, ...record.weeks },
+      };
+      store.savePlayerStats(seasonNumber, id, record);
+    }
+    result.players[id] = source.normalizePlayerStats(record ?? { weeks: {} }, {
+      receptionRate,
+      throughWeek: settled,
+      byeWeeks,
+      currentTeam: current ? (players?.[id]?.team ?? null) : null,
+    });
+  }
+  return result;
+}
+
+/**
+ * Each player's projections for week `week` and every regular-season week
+ * after it (the provider's normalizePlayerProjections): projected games played
+ * and points in the league's reception scoring.
+ *
+ * Projections are as of their fetch. Like the market, the first fetch for a
+ * week is saved (data/player-projections/<season>/week-<n>.json) and a re-run
+ * reads it back, so a report is built from the same numbers; a player not
+ * saved yet is fetched and added. `refresh` fetches every player again.
+ *
+ * The capability gate and the unavailable rules are readPlayerStats'.
+ */
+export async function readPlayerProjections({
+  store,
+  league,
+  provider = null,
+  client = null,
+  config = null,
+  playerIds,
+  week,
+  refresh = false,
+}) {
+  const source = providerOf(league);
+  if (!source.capabilities.playerProjections) {
+    return {
+      unavailable: `${capabilityGap('playerProjections', { capabilities: source.capabilities, provider: source.displayName })}.`,
+    };
+  }
+  if (!Number.isInteger(week) || week < 1) throw new Error(`Player projections need a week, not ${week}.`);
+  const season = league.season;
+  const { receptionRate, label, caveats } = playerPointsScoring(league.format, source.displayName);
+
+  const saved = store.loadPlayerProjections(season, week);
+  const snapshot =
+    saved && saved.provider === source.name ? saved : { provider: source.name, season: String(season), week, players: {} };
+  let fetcher = null;
+  let changed = false;
+  const result = { source: source.displayName, season: String(season), week, receptionRate, points: label, caveats, players: {}, fetchedAt: {}, unavailable: {} };
+
+  for (const id of [...new Set(playerIds.map(String))]) {
+    if (refresh || !snapshot.players[id]) {
+      fetcher ??= providerInstance({ provider, client, league, config });
+      const fetched = await fetcher.fetchPlayerProjections(id, season);
+      if (fetched.unavailable) {
+        result.unavailable[id] = fetched.unavailable;
+        continue;
+      }
+      snapshot.players[id] = {
+        fetchedAt: new Date().toISOString(),
+        weeks: Object.fromEntries(Object.entries(fetched.weeks).filter(([key]) => Number(key) >= week)),
+      };
+      changed = true;
+    }
+    result.players[id] = source.normalizePlayerProjections(snapshot.players[id], { receptionRate, fromWeek: week });
+    result.fetchedAt[id] = snapshot.players[id].fetchedAt;
+  }
+  if (changed) store.savePlayerProjections(season, week, snapshot);
+  return result;
 }
 
 /**

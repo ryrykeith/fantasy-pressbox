@@ -126,6 +126,9 @@ const CAPABILITY_GAPS = {
   futurePicks: (provider) =>
     `${provider} traded picks are not read in this version, so who holds which future draft pick is not known`,
   guillotine: (provider) => `guillotine leagues are not supported on ${provider} in this version (v1)`,
+  playerStats: (provider) =>
+    `${provider} player stats (games played, games started, snaps, weekly points) are not read in this version`,
+  playerProjections: (provider) => `${provider} player projections are not read in this version`,
 };
 
 /** The reason a provider lacks `capability`, or null when it has it (or the capability is not one of the gaps). */

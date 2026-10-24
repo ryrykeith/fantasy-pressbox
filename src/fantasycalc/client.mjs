@@ -15,10 +15,9 @@
  * and saves the snapshot, so a re-run grades against the same numbers.
  */
 
-const BASE = 'https://api.fantasycalc.com/values/current';
+import { nearestReceptionRate, receptionRateLabel } from '../receptionScoring.mjs';
 
-/** The reception scorings FantasyCalc prices. Anything else is approximated. */
-const PRICED_PPR = [0, 0.5, 1];
+const BASE = 'https://api.fantasycalc.com/values/current';
 
 class MarketValuesError extends Error {}
 
@@ -34,18 +33,15 @@ class MarketValuesError extends Error {}
 export function marketValueQuery({ format, teamCount }) {
   const scoring = format?.scoring ?? null;
   const superflex = Boolean(scoring?.superflex);
-  const receptionKnown = scoring?.reception?.base !== null;
-  const reception = scoring?.reception?.base ?? 0;
-  const ppr = PRICED_PPR.reduce((best, option) =>
-    Math.abs(option - reception) < Math.abs(best - reception) ? option : best,
-  );
+  // FantasyCalc prices standard, half-PPR and full PPR; anything else is the nearest of them.
+  const { rate: ppr, reception, known: receptionKnown } = nearestReceptionRate(scoring);
   const isDynasty = format?.type === 'dynasty';
 
   const params = { isDynasty, numQbs: superflex ? 2 : 1, numTeams: teamCount, ppr };
   const caveats = [];
 
   if (!receptionKnown) {
-    const assumed = ppr === 0 ? 'standard' : ppr === 0.5 ? 'half-PPR' : 'full PPR';
+    const assumed = receptionRateLabel(ppr);
     caveats.push({
       factor: 'receptionScoring',
       why:
@@ -80,7 +76,7 @@ export function marketValueQuery({ format, teamCount }) {
     isDynasty ? 'dynasty' : 'redraft',
     superflex ? 'superflex' : 'one quarterback',
     `${teamCount} teams`,
-    ppr === 0 ? 'standard' : ppr === 0.5 ? 'half-PPR' : 'full PPR',
+    receptionRateLabel(ppr),
   ].join(', ');
 
   const search = new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)]));
