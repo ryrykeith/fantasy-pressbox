@@ -1,0 +1,61 @@
+# ============================================================================
+# NFL bye weeks for the 2025 season.
+#
+# GENERATED — do not edit by hand. Rebuild with:
+#   node scripts/fetch-bye-weeks.mjs 2025
+#
+# A bye week is the absence of a game, not a field anyone publishes. Sleeper
+# has no bye or schedule endpoint at all, so this table is derived from the
+# NFL schedule: for each week, the teams with no game are on bye.
+#
+# Source: nflverse schedule data (games.csv, nflverse-data 'schedules'
+#   release), CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+# Changes: reduced to each team's bye week, team codes mapped to this
+#   project's (LA to LAR).
+#
+# Team codes are SLEEPER's, so they match what normalizePlayer returns.
+#
+# Static once the schedule is released. Regenerate when the 2026
+# schedule is published, and commit the result.
+# ============================================================================
+
+season: 2025
+
+bye_weeks:
+  ARI: 8
+  ATL: 5
+  BAL: 7
+  BUF: 7
+  CAR: 14
+  CHI: 5
+  CIN: 10
+  CLE: 9
+  DAL: 10
+  DEN: 12
+  DET: 8
+  GB: 5
+  HOU: 6
+  IND: 11
+  JAX: 8
+  KC: 10
+  LAC: 12
+  LAR: 8
+  LV: 8
+  MIA: 12
+  MIN: 6
+  NE: 14
+  NO: 11
+  NYG: 14
+  NYJ: 9
+  PHI: 9
+  PIT: 5
+  SEA: 8
+  SF: 14
+  TB: 9
+  TEN: 10
+  WAS: 12
+
+# Abbreviations Sleeper still reports that no longer field a team. Resolved to
+# the franchise's current code so a stale player id cannot fail an edition.
+aliases:
+  OAK: LV

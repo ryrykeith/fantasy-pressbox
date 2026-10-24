@@ -48,7 +48,7 @@ Every edition is built from your league's real data:
 | **Weekly previews** | One post per matchup, with a called shot on the winner and the score. |
 | **Weekly recaps** | The autopsy: who won, who left points on the bench, who got exposed. Plus awards. |
 | **Weekly power rankings** | A fresh 1-to-N with movement arrows against last week. |
-| **Trade report** | A grade for every trade completed in the week, with the trade market's values and, in dynasty leagues, where each traded pick is projected to land. |
+| **Trade report** | A grade for every trade completed in the week, with the trade market's values, each moved player's availability this season and last (games played and started, missed weeks, snap share; Sleeper leagues), and, in dynasty leagues, where each traded pick is projected to land. |
 | **Survival preview, chop recap, survival rankings** | The guillotine league versions of the three weekly editions: who is near the chop line, who got chopped, who is safest. |
 | **Tank watch** | Dynasty leagues, second half of the season: the race for next year's top rookie picks and who owns them. |
 | **Future stock** | Dynasty leagues: every team ranked on the next three seasons rather than this week. |

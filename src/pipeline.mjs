@@ -18,6 +18,7 @@ import { buildRosterWindow } from './analysis/rosterWindow.mjs';
 import { buildPickCapital, pickCapitalSeasons } from './analysis/pickCapital.mjs';
 import { byeWeekTableSource, upcomingByeExposure } from './analysis/byeExposure.mjs';
 import { buildStrength } from './analysis/strength.mjs';
+import { seasonAvailability } from './analysis/availability.mjs';
 import { LEAGUE_FIRST_SEASON_KEY, resolveStrengthChoice } from './settings.mjs';
 import {
   MARKET_ID_SPACES,
@@ -571,6 +572,71 @@ export async function readPlayerStats({
     });
   }
   return result;
+}
+
+/**
+ * Each player's availability (src/analysis/availability.mjs) for this season
+ * through `week` and for all of last season, the two reported separately,
+ * this season first: games played and started out of his team's games,
+ * missed weeks (a regular starter's only), snap share and points per game
+ * played.
+ *
+ * Read through readPlayerStats, so each season is fetched once per player and
+ * read from disk after, and every unavailable rule is its own: a provider
+ * without player stats returns `{ unavailable }` and contacts nothing; a
+ * player whose stats cannot be read is in that season's `unavailable`, with
+ * the reason.
+ *
+ * `week` is capped at the league's last scored week: an unsettled week has
+ * no availability yet.
+ */
+export async function readAvailability({
+  store,
+  assets = null,
+  league,
+  provider = null,
+  client = null,
+  config = null,
+  players = {},
+  playerIds,
+  week,
+  refresh = false,
+}) {
+  const source = providerOf(league);
+  if (!source.capabilities.playerStats) {
+    return { unavailable: `${capabilityGap('playerStats', { capabilities: source.capabilities, provider: source.displayName })}.` };
+  }
+  const leagueSeason = Number(league.season);
+  const settled = Number.isInteger(league.lastScoredWeek) ? Math.min(week, league.lastScoredWeek) : week;
+  const ids = [...new Set(playerIds.map(String))];
+  const shared = { store, assets, league, provider, client, config, players, playerIds: ids, refresh };
+  const seasons = [];
+  for (const season of [leagueSeason, leagueSeason - 1]) {
+    const current = season === leagueSeason;
+    const stats = await readPlayerStats({ ...shared, season, ...(current ? { settledThrough: settled } : {}) });
+    seasons.push({
+      season: stats.season,
+      current,
+      throughWeek: stats.settledThrough,
+      byeWeeks: stats.byeWeeks,
+      ...(stats.byeWeeksUnavailable ? { byeWeeksUnavailable: stats.byeWeeksUnavailable } : {}),
+      players: Object.fromEntries(
+        Object.entries(stats.players).map(([id, weeks]) => [
+          id,
+          seasonAvailability(weeks, { current, depthChart: players?.[id]?.depthChart ?? null }),
+        ]),
+      ),
+      unavailable: stats.unavailable,
+      points: stats.points,
+      caveats: stats.caveats,
+    });
+  }
+  return {
+    source: source.displayName,
+    points: seasons[0].points,
+    caveats: seasons[0].caveats,
+    seasons: seasons.map(({ points, caveats, ...season }) => season),
+  };
 }
 
 /**

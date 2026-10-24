@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { marketValueQuery, normalizeMarketValues } from '../src/fantasycalc/client.mjs';
 import { currentSeeds } from '../src/analysis/standings.mjs';
 import { enrichTransactions } from '../src/analysis/transactions.mjs';
+import { seasonAvailability } from '../src/analysis/availability.mjs';
 import {
   deriveScoringProfile,
   normalizePlayers,
@@ -167,8 +168,9 @@ const marketSnapshot = (l = league()) => {
   };
 };
 
-function context({ l = league(), marketValues = marketSnapshot(l), transactions = enriched(l) } = {}) {
+function context({ l = league(), marketValues = marketSnapshot(l), transactions = enriched(l), availability = null } = {}) {
   return buildContext({
+    availability,
     task: 'trade-report',
     config: CONFIG,
     league: l,
@@ -360,6 +362,118 @@ test('the prototype\'s unavailable entries are always present', () => {
 test('the side that gave a player up reads the same depth chart line, labelled as today', () => {
   const ctx = context();
   assert.match(side(ctx, 'Rebuild Szn').gaveUp.players[0].player, /SWR 2 on today's depth chart/);
+});
+
+/* ----------------------------------------------------------- availability */
+
+/** One season's weeks as normalizePlayerStats reports them, from compact rows. */
+const seasonWeeks = (rows) =>
+  rows.map(([week, status, { gs = 1, snaps = 50, points = 10 } = {}]) => ({
+    week,
+    status,
+    team: 'BUF',
+    gamesPlayed: status === 'played' ? 1 : null,
+    gamesStarted: status === 'played' ? gs : null,
+    offensiveSnaps: status === 'played' ? snaps : null,
+    teamOffensiveSnaps: status === 'played' ? 64 : null,
+    points: status === 'played' ? points : null,
+  }));
+
+/**
+ * readAvailability's result for the trade, with DJ Moore (the one moved
+ * player) given this season's `weeks`; last season could not be read unless
+ * `lastSeasonUnavailable` is false.
+ */
+function availabilityFor(weeks, { current = true, depthChart = null, lastSeasonUnavailable = true } = {}) {
+  return {
+    source: 'Sleeper',
+    points: 'half-PPR',
+    caveats: [],
+    seasons: [
+      {
+        season: '2026',
+        current,
+        throughWeek: 3,
+        byeWeeks: 'config/bye-weeks.2026.yml',
+        players: { wrDJ: seasonAvailability(seasonWeeks(weeks), { current, depthChart }) },
+        unavailable: {},
+      },
+      {
+        season: '2025',
+        current: false,
+        throughWeek: 18,
+        byeWeeks: null,
+        byeWeeksUnavailable: 'No bye-week table for 2025.',
+        players: {},
+        unavailable: lastSeasonUnavailable ? { wrDJ: 'Sleeper answered 503.' } : {},
+      },
+    ],
+  };
+}
+
+const STARTER_WEEKS = [[1, 'played', { snaps: 48 }], [2, 'missed'], [3, 'played', { snaps: 56, points: 0 }]];
+
+test('each moved player carries his availability per season, this season first, as facts', () => {
+  const ctx = context({ availability: availabilityFor(STARTER_WEEKS) });
+  const [now, before] = side(ctx, 'Taco Tuesday').received.players[0].availability;
+  assert.deepEqual(now, {
+    season: '2026',
+    through: 'week 3',
+    role: 'regular starter (started most of the games he played)',
+    gamesPlayed: 2,
+    teamGames: 3,
+    gamesStarted: 2,
+    missedWeeks: [2],
+    offensiveSnapShare: '81%',
+    snapShareGames: 2,
+    pointsPerGamePlayed: 5,
+  });
+  assert.deepEqual(before, { season: '2025', through: 'week 18', unavailable: 'Sleeper answered 503.' });
+  // The side that gave him up reads the same facts.
+  assert.deepEqual(side(ctx, 'Rebuild Szn').gaveUp.players[0].availability, [now, before]);
+  assert.deepEqual(ctx.availability, {
+    source: 'Sleeper',
+    seasons: [{ season: '2026', through: 'week 3' }, { season: '2025', through: 'week 18' }],
+    points: 'half-PPR',
+  });
+  assert.equal(field(ctx, 'availability'), undefined);
+});
+
+test('a backup who did not play reads "did not play (backup)", with no missed weeks and no snap share', () => {
+  const weeks = [[1, 'played', { gs: 0, snaps: 5 }], [2, 'missed'], [3, 'missed']];
+  const ctx = context({ availability: availabilityFor(weeks, { depthChart: { position: 'WR', order: 4 } }) });
+  const [now] = side(ctx, 'Taco Tuesday').received.players[0].availability;
+  assert.equal(now.role, 'backup');
+  assert.equal(now.gamesStarted, 0);
+  assert.equal('missedWeeks' in now, false);
+  assert.deepEqual(now.didNotPlay.weeks, [2, 3]);
+  assert.match(now.didNotPlay.why, /did not play \(backup\)/);
+  assert.equal('offensiveSnapShare' in now, false);
+});
+
+test('a week whose bye cannot be told is listed as such, with the entry naming the missing table', () => {
+  const availability = availabilityFor([], { lastSeasonUnavailable: false });
+  availability.seasons[1].players.wrDJ = seasonAvailability(seasonWeeks([[1, 'played'], [2, 'unaccounted'], [3, 'played']]));
+  const ctx = context({ availability });
+  const [, before] = side(ctx, 'Taco Tuesday').received.players[0].availability;
+  assert.deepEqual(before.weeksWithoutAGameByeUnknown, [2]);
+  assert.equal('teamGames' in before, false);
+  assert.match(field(ctx, 'availabilityByeWeeks').why, /No bye-week table for 2025/);
+});
+
+test('without player stats (an ESPN league), no player carries availability and the entry says why', () => {
+  const ctx = context({ availability: { unavailable: 'ESPN player stats are not read in this version.' } });
+  assert.equal('availability' in side(ctx, 'Taco Tuesday').received.players[0], false);
+  assert.equal(ctx.availability, undefined);
+  const entry = field(ctx, 'availability');
+  assert.match(entry.why, /ESPN player stats are not read/);
+  assert.match(entry.instruction, /do not call any player durable or fragile/);
+});
+
+test('the prompt keeps any injury read the model\'s own, never a fact', () => {
+  const prompt = buildPrompt({ task: 'trade-report', context: context({ availability: availabilityFor(STARTER_WEEKS) }), assets });
+  assert.match(prompt, /injury-prone, durable or fragile is your read/);
+  assert.match(prompt, /`didNotPlay` are not missed games/);
 });
 
 test('without a market, no value reaches the model and the reason is stated', () => {

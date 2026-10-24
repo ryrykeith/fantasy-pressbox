@@ -30,6 +30,17 @@ the team that got him.
   contender and the same move by a team going nowhere are not the same trade.
   Judge each side against its own situation, and frame any read of its plan
   as your read.
+- **Availability.** A moved player's `availability` lists his seasons, this
+  one first, each with its `season` and `through` week: `gamesPlayed` out of
+  `teamGames` (his team's games, byes left out), `gamesStarted`, the
+  `missedWeeks`, his `offensiveSnapShare` in the games he played, and
+  `pointsPerGamePlayed`. Quote a figure with its season, never one season's
+  figure as the other's. Weeks under `didNotPlay` are not missed games: a
+  backup who sat was in his role, so do not count them against his health. A
+  season marked `unavailable` or `noStatsOnRecord` says nothing about him
+  either way. These are counts, not diagnoses: nothing here says why a game was
+  missed. Calling a player injury-prone, durable or fragile is your read, to be
+  framed as your read, never stated as a fact.
 - **What has happened since.** `playerHistory` is each moved player's points
   week by week and which team banked them. A game or two after a trade is a
   small sample: mention it, do not grade on it.

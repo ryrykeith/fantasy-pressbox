@@ -22,6 +22,7 @@ import {
   captureEarlierWeeks,
   captureWeek,
   openLeague,
+  readAvailability,
   readByeExposure,
   readLeagueHistory,
   readMarketValues,
@@ -35,6 +36,7 @@ import {
 import { FUTURE_STOCK_TASK, refuseFutureStock } from './futureStock.mjs';
 import { FIVE_YEAR_PLAN_TASK, refuseFiveYearPlan, refuseWithoutTeam, resolvePlanTeam } from './fiveYearPlan.mjs';
 import { buildFiveYearPlan } from './analysis/fiveYearPlan.mjs';
+import { movedPlayerIds } from './analysis/availability.mjs';
 import { normalizeFutureDraftCapital } from './league/draftCapital.mjs';
 import {
   TASKS,
@@ -561,6 +563,7 @@ export async function prepareEdition({
   let byeExposure = null;
   let enrichedTransactions = null;
   let marketValues = null;
+  let availability = null;
   let draftOrder = null;
   let previousTankWatch = null;
   let prospectBoard = null;
@@ -638,6 +641,27 @@ export async function prepareEdition({
         warn(`Trade values could not be fetched (${marketValues.unavailable}). Grades will not quote a market.`);
       }
       if (task === 'trade-report') {
+        // Games played, started and missed for every moved player, this season
+        // and last. Each season is fetched once per player and saved; a
+        // provider without player stats contacts nothing and says so.
+        availability = await readAvailability({
+          store,
+          assets,
+          league,
+          provider: ctx.provider,
+          config,
+          players,
+          playerIds: movedPlayerIds(enrichedTransactions.filter((transaction) => transaction.type === 'trade')),
+          week,
+        });
+        if (availability.unavailable) {
+          warn(`Player availability is not reported (${availability.unavailable}).`);
+        } else {
+          const missing = availability.seasons.flatMap((season) => Object.keys(season.unavailable));
+          if (missing.length) {
+            warn(`Availability could not be read for ${new Set(missing).size} moved player(s); their entries say why.`);
+          }
+        }
         // Traded picks are valued at their projected slot when the league
         // declares its draft order; without one they keep the refusal to name
         // a slot, and the edition still runs.
@@ -855,6 +879,7 @@ export async function prepareEdition({
     transactionsUnavailable,
     enrichedTransactions,
     marketValues,
+    availability,
     futureDraftCapital,
     eliminationLedger,
     faabMarket,

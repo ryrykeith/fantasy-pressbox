@@ -831,6 +831,113 @@ function depthChartLabel(depthChart) {
 }
 
 /**
+ * One season of a moved player's availability (src/analysis/availability.mjs)
+ * as facts with their season. Only what is known travels: a missed week is a
+ * regular starter's alone; a backup's weeks without a game say he did not
+ * play, and his snap share is left out, because it measures his role.
+ */
+function availabilitySeasonView(season, id) {
+  const base = { season: season.season, through: `week ${season.throughWeek}` };
+  if (season.unavailable?.[id]) return { ...base, unavailable: season.unavailable[id] };
+  const facts = season.players?.[id];
+  if (!facts) return null;
+  if (!facts.onRecord && !facts.missedWeeks.length) {
+    return { ...base, noStatsOnRecord: `No NFL game or stats row on record for him in ${season.season}.` };
+  }
+  const view = {
+    ...base,
+    role:
+      facts.role === 'starter'
+        ? `regular starter (${facts.roleFrom.map((from) => (from === 'starts' ? 'started most of the games he played' : "top of his position on today's depth chart")).join('; ')})`
+        : facts.role === 'backup'
+          ? 'backup'
+          : 'role not known',
+    gamesPlayed: facts.gamesPlayed,
+    ...(facts.teamGames !== null ? { teamGames: facts.teamGames } : {}),
+    gamesStarted: facts.gamesStarted,
+  };
+  if (facts.gamesStarted === null) view.gamesStartedUnknown = 'Starts were not reported for these games.';
+  else if (facts.startsUnknown) view.gamesStartedUnknown = `Starts were not reported for ${facts.startsUnknown} of the games played.`;
+  if (facts.role === 'starter') view.missedWeeks = facts.missedWeeks;
+  if (facts.didNotPlayWeeks.length) {
+    view.didNotPlay = {
+      weeks: facts.didNotPlayWeeks,
+      why:
+        facts.role === 'backup'
+          ? 'did not play (backup): his team played, he was not its regular starter'
+          : 'did not play: whether he was a regular starter is not known',
+    };
+  }
+  if (facts.unaccountedWeeks.length) view.weeksWithoutAGameByeUnknown = facts.unaccountedWeeks;
+  if (facts.byeWeeks.length) view.byeWeeks = facts.byeWeeks;
+  if (facts.snapShare !== null) {
+    view.offensiveSnapShare = `${Math.round(facts.snapShare * 100)}%`;
+    view.snapShareGames = facts.snapShareGames;
+  }
+  view.pointsPerGamePlayed = facts.pointsPerGamePlayed;
+  return view;
+}
+
+/** A moved player's availability, this season first, one entry per season; null when none was read. */
+function availabilityView(availability, id) {
+  if (!availability || availability.unavailable) return null;
+  return availability.seasons.map((season) => availabilitySeasonView(season, id)).filter(Boolean);
+}
+
+/**
+ * Where the moved players' availability comes from: the source, the seasons
+ * and weeks it covers, and the points it reports, with every way those points
+ * differ from the league's own scoring (src/pipeline.mjs#playerPointsScoring).
+ */
+function availabilityMetaView(availability) {
+  return {
+    source: availability.source,
+    seasons: availability.seasons.map((season) => ({ season: season.season, through: `week ${season.throughWeek}` })),
+    points: availability.points,
+    ...(availability.caveats.length ? { pointsCaveats: availability.caveats } : {}),
+  };
+}
+
+/** The `unavailable` entries for availability: none read at all, or a season's byes unknown. */
+function availabilityUnavailable(availability, context) {
+  if (!availability || availability.unavailable) {
+    return [
+      {
+        field: 'availability',
+        why: availability?.unavailable
+          ? `Games played, started and missed are not reported for this league: ${availability.unavailable}`
+          : 'Games played, started and missed were not read for this edition.',
+        instruction:
+          'Do not state, estimate or recall how many games any player has played, started or missed, or his snap ' +
+          'share, and do not call any player durable or fragile. Grade on the other facts, and say once that ' +
+          'availability was not available.',
+      },
+    ];
+  }
+  const unaccounted = new Set();
+  for (const trade of context.trades ?? []) {
+    for (const side of trade.sides ?? []) {
+      for (const player of [...side.received.players, ...side.gaveUp.players]) {
+        for (const season of player.availability ?? []) {
+          if (season.weeksWithoutAGameByeUnknown) unaccounted.add(season.season);
+        }
+      }
+    }
+  }
+  const seasons = availability.seasons.filter((season) => season.byeWeeksUnavailable && unaccounted.has(season.season));
+  if (!seasons.length) return [];
+  return [
+    {
+      field: 'availabilityByeWeeks',
+      why: seasons.map((season) => season.byeWeeksUnavailable).join(' '),
+      instruction:
+        'A week in `weeksWithoutAGameByeUnknown` may have been his bye: do not call it a missed game, and quote no ' +
+        'number of team games where `teamGames` is not given.',
+    },
+  ];
+}
+
+/**
  * Every trade in the week, one entry per trade, in the shape a grade needs.
  *
  * Built from src/analysis/transactions.mjs#enrichTransactions — ids become
@@ -851,11 +958,16 @@ function tradesView(
     draftOrder = null,
     board = null,
     rivalriesBetween = () => [],
+    availability = null,
   },
 ) {
   const teamsById = new Map(teams.map((team) => [team.rosterId, team]));
   const seeds = seedsFor(league, teams);
   const describe = (id) => describePlayer(id, players[id]);
+  const available = (id) => {
+    const seasons = availabilityView(availability, id);
+    return seasons ? { availability: seasons } : {};
+  };
   // The depth chart is the player file's, as downloaded: today's, not the
   // chart when the trade was made, and the line says so.
   const describeMoved = (id) => {
@@ -904,6 +1016,7 @@ function tradesView(
               player: describeMoved(player.id),
               startsAfter: startsAfter.get(player.id) ?? null,
               ...(market ? { market: playerMarket(player.id, market) } : {}),
+              ...available(player.id),
             })),
             ...picks(side.received.picks),
             ...(side.received.faab ? { faab: side.received.faab } : {}),
@@ -913,6 +1026,7 @@ function tradesView(
               player: describeMoved(player.id),
               startedBefore: startedBefore.get(player.id) ?? null,
               ...(market ? { market: playerMarket(player.id, market) } : {}),
+              ...available(player.id),
             })),
             ...picks(side.gaveUp.picks),
             ...(side.gaveUp.faab ? { faab: side.gaveUp.faab } : {}),
@@ -1179,6 +1293,7 @@ export function buildContext({
   byeExposure = null,
   enrichedTransactions = null,
   marketValues = null,
+  availability = null,
   draftOrder = null,
   previousTankWatch = null,
   prospectBoard = null,
@@ -1455,8 +1570,12 @@ export function buildContext({
       draftOrder: projectable,
       board,
       rivalriesBetween,
+      availability,
     });
     if (trades.length) context.trades = trades;
+    if (trades.length && availability && !availability.unavailable) {
+      context.availability = availabilityMetaView(availability);
+    }
     if (market) context.marketValues = marketValuesView(market);
     if (projectable) {
       tradeProjection = draftProjectionView(projectable, {
@@ -1574,6 +1693,7 @@ export function buildContext({
     context: shown,
     week,
     marketUnavailable: marketValues?.unavailable ?? null,
+    availability,
     prize,
     tradedPicks,
     tradeProjection,
@@ -1616,6 +1736,7 @@ function describeMissingContext({
   context,
   week,
   marketUnavailable = null,
+  availability = null,
   prize = null,
   tradedPicks = [],
   tradeProjection = null,
@@ -1843,6 +1964,7 @@ function describeMissingContext({
         prize,
         capabilities,
         providerName,
+        availability,
       }),
     );
   } else if (task === 'waiver-report') {
@@ -1946,9 +2068,12 @@ function describeMissingTradeContext({
   prize = null,
   capabilities = {},
   providerName = 'Sleeper',
+  availability = null,
 }) {
   const missing = [];
   const formatType = context.league.format?.type;
+
+  missing.push(...availabilityUnavailable(availability, context));
 
   if (!context.marketValues) {
     missing.push({
