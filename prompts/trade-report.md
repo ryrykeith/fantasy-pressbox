@@ -90,8 +90,14 @@ the team that got him.
     it, and not as where the pick will land.
   - A pick without a `projection` follows the `projectedDraftSlot` entry in
     `unavailable` exactly: do not put it in a tier or name a slot.
-- **Age.** Ages are in the player lines. Use them for the seasons after this
-  one, as opinion, not as a fact about any player's future.
+- **Age.** Ages are in the player lines. Each moved player also carries an
+  `ageCurve`: his stage on his position's curve (`stage`, with `text` such as
+  "declining, last season before the cliff"), `seasonsUntilDecline` and
+  `seasonsUntilCliff`. Each side's `ageCurveSummary` counts the stages it
+  `received` and `gaveUp`. The curve is the house model of a typical player at
+  that position, not a forecast for this one: use it as opinion for the seasons
+  after this one, never as a fact about any player's future. An `ageCurve`
+  with `unavailable` has no stage: do not guess one.
 <!-- end format -->
 <!-- format: redraft -->
 - **This season only.** Rosters are re-drafted every year, so a trade is won

@@ -15,6 +15,8 @@ import {
   normalizeTransactions,
   normalizeWeekRosters,
 } from '../src/sleeper/normalize.mjs';
+import { ageStageSummary, ageStageText, playerAgeStage } from '../src/analysis/fiveYearPlan.mjs';
+import { resolveAgeCurves } from '../src/settings.mjs';
 import { TASKS, buildContext, buildPrompt, describePlayer } from '../src/promptContext.mjs';
 import { readMarketValues } from '../src/pipeline.mjs';
 import { createStore } from '../src/store.mjs';
@@ -307,6 +309,12 @@ test('each side carries its standing, its players with market values and its ros
     {
       player: "DJ Moore (WR, BUF, age 29) [Questionable], SWR 2 on today's depth chart",
       startsAfter: 'WR',
+      ageCurve: {
+        stage: 'declining',
+        seasonsUntilDecline: 0,
+        seasonsUntilCliff: 3,
+        text: 'declining, 3 seasons before the cliff',
+      },
       market: { value: 2097, overallRank: 100, positionRank: 'WR37', age: 29.4 },
     },
   ]);
@@ -674,4 +682,42 @@ test('an edition in the requested four-post shape passes the Sleeper length chec
   const result = checkPosts(edition, { maxChars: max });
   assert.equal(result.count, 4);
   assert.ok(result.allOk);
+});
+
+/* ------------------------------------------------------------- age curve */
+
+const CURVES = resolveAgeCurves({});
+
+test('a 29-year-old RB is on his last season before the cliff; a 26-year-old WR is at peak, before decline', () => {
+  const rb = playerAgeStage({ position: 'RB', age: 29 }, CURVES);
+  assert.deepEqual(rb, { stage: 'declining', seasonsUntilDecline: 0, seasonsUntilCliff: 1 });
+  assert.equal(ageStageText(rb), 'declining, last season before the cliff');
+  const wr = playerAgeStage({ position: 'WR', age: 26 }, CURVES);
+  assert.equal(wr.stage, 'peak');
+  assert.equal(wr.seasonsUntilDecline, 3);
+  assert.equal(ageStageText(wr), 'at peak, 3 seasons before decline');
+  assert.equal(playerAgeStage({ position: 'TE', age: 33 }, CURVES).stage, 'cliff');
+});
+
+test('a player with no age or no curve is unstaged, never guessed', () => {
+  assert.match(playerAgeStage({ position: 'WR' }, CURVES).unavailable.reason, /no age/);
+  assert.match(playerAgeStage({ position: 'K', age: 30 }, CURVES).unavailable.reason, /no curve for K/);
+  assert.match(playerAgeStage(undefined, CURVES).unavailable.reason, /not in the player dictionary/);
+});
+
+test('a dynasty side carries a summary of the stages it received and gave up', () => {
+  const ctx = context();
+  assert.deepEqual(side(ctx, 'Taco Tuesday').ageCurveSummary, { received: '1 declining', gaveUp: 'no players' });
+  assert.equal(ageStageSummary([{ stage: 'peak' }, { stage: 'peak' }, { stage: 'cliff' }, { unavailable: {} }]),
+    '2 at peak, 1 past the cliff, 1 with no stage');
+});
+
+test('redraft and guillotine trade reports carry no stages', () => {
+  for (const type of ['redraft', 'guillotine']) {
+    const ctx = context({ l: league(type) });
+    for (const s of ctx.trades[0].sides) {
+      assert.equal(s.ageCurveSummary, undefined);
+      for (const p of [...s.received.players, ...s.gaveUp.players]) assert.equal(p.ageCurve, undefined);
+    }
+  }
 });

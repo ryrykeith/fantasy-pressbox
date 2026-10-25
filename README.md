@@ -48,7 +48,7 @@ Every edition is built from your league's real data:
 | **Weekly previews** | One post per matchup, with a called shot on the winner and the score. |
 | **Weekly recaps** | The autopsy: who won, who left points on the bench, who got exposed. Plus awards. |
 | **Weekly power rankings** | A fresh 1-to-N with movement arrows against last week. |
-| **Trade report** | A grade for every trade completed in the week, with the trade market's values, each moved player's availability this season and last (games played and started, missed weeks, snap share; Sleeper leagues), his projected role for the rest of the regular season and whether his starts were fill-ins (Sleeper leagues), and, in dynasty leagues, where each traded pick is projected to land. |
+| **Trade report** | A grade for every trade completed in the week, with the trade market's values, each moved player's availability this season and last (games played and started, missed weeks, snap share; Sleeper leagues), his projected role for the rest of the regular season and whether his starts were fill-ins (Sleeper leagues), and, in dynasty leagues, each moved player's stage on his position's age curve (with a one-line summary per side) and where each traded pick is projected to land. |
 | **Survival preview, chop recap, survival rankings** | The guillotine league versions of the three weekly editions: who is near the chop line, who got chopped, who is safest. |
 | **Tank watch** | Dynasty leagues, second half of the season: the race for next year's top rookie picks and who owns them. |
 | **Future stock** | Dynasty leagues: every team ranked on the next three seasons rather than this week. |
@@ -931,7 +931,8 @@ recaps alike.
   of each stage; the stage before `peak` is `rising`). The shipped curves are
   editorial judgement, written out with their reasoning in the file. Your
   league's file can change them: ages are whole numbers from 15 to 50 that
-  rise from `peak` to `cliff`, and there is no curve for a defense.
+  rise from `peak` to `cliff`, and there is no curve for a defense. The
+  five-year plan and the dynasty trade report both read them.
 - `trade` — `per_game_weight` and `projection_weight` (both `1` by default):
   how the trade report decides who would start for a side. It ranks every
   rostered player on a blend of his points per game *played* this season (a

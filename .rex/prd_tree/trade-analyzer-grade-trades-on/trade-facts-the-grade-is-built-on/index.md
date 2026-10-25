@@ -15,7 +15,7 @@ lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
 
 | Title | Status |
 |-------|--------|
-| [Age-curve stage for each moved player](./age-curve-stage-for-each-moved-player.md) | pending |
+| [Age-curve stage for each moved player](./age-curve-stage-for-each-moved-player.md) | completed |
 | [Availability: games played and snap share over two seasons](./availability-games-played-and-snap.md) | completed |
 | [Best single asset beside the market totals](./best-single-asset-beside-the-market.md) | pending |
 | [Leave unplayed weeks out of a trade's player history](./leave-unplayed-weeks-out-of-a-trade-s.md) | completed |

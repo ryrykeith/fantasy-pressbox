@@ -10,7 +10,8 @@
  * business printing that number. Keeping facts in structured form rather than
  * prose is what makes that rule enforceable.
  */
-import { rankEmojiOf, resolveFutureStockWeights, resolveRankingChoice } from './settings.mjs';
+import { ageStageSummary, ageStageText, playerAgeStage } from './analysis/fiveYearPlan.mjs';
+import { rankEmojiOf, resolveAgeCurves, resolveFutureStockWeights, resolveRankingChoice } from './settings.mjs';
 import {
   capabilityGap,
   hasMatchups,
@@ -1128,6 +1129,7 @@ function tradesView(
     rivalriesBetween = () => [],
     availability = null,
     projectedRoles = null,
+    ageCurves = null,
   },
 ) {
   const teamsById = new Map(teams.map((team) => [team.rosterId, team]));
@@ -1139,10 +1141,26 @@ function tradesView(
     const slot = depthChartLabel(players[id]?.depthChart);
     return slot ? `${describe(id)}, ${slot} on today's depth chart` : describe(id);
   };
+  // Dynasty only: a redraft or guillotine league passes no curves, so no stage.
+  const stageOf = (id) => playerAgeStage(players[id], ageCurves);
+  const ageStage = (id) => {
+    if (!ageCurves) return {};
+    const result = stageOf(id);
+    return { ageCurve: result.stage ? { ...result, text: ageStageText(result) } : result };
+  };
+  const stageSummary = (side) =>
+    ageCurves
+      ? {
+          ageCurveSummary: {
+            received: ageStageSummary(side.received.players.map((player) => stageOf(player.id))),
+            gaveUp: ageStageSummary(side.gaveUp.players.map((player) => stageOf(player.id))),
+          },
+        }
+      : {};
   const available = (id) => {
     const seasons = availabilityView(availability, id);
     const roleAhead = roleAheadView(projectedRoles, id, describeMoved);
-    return { ...(seasons ? { availability: seasons } : {}), ...(roleAhead ? { roleAhead } : {}) };
+    return { ...ageStage(id), ...(seasons ? { availability: seasons } : {}), ...(roleAhead ? { roleAhead } : {}) };
   };
   const picks = (list) =>
     withPicks
@@ -1202,6 +1220,7 @@ function tradesView(
             ...(side.gaveUp.faab ? { faab: side.gaveUp.faab } : {}),
           },
           ...(market ? { receivedMarketTotal: receivedTotal(side.received, market, { withPicks }) } : {}),
+          ...stageSummary(side),
           roster: sideRosterView(side),
         };
       }),
@@ -1743,6 +1762,7 @@ export function buildContext({
       rivalriesBetween,
       availability,
       projectedRoles,
+      ageCurves: league.format?.type === 'dynasty' && !eliminates ? resolveAgeCurves(config.rankings) : null,
     });
     if (trades.length) context.trades = trades;
     if (trades.length && availability && !availability.unavailable) {

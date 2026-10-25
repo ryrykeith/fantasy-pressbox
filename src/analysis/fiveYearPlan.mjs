@@ -60,6 +60,61 @@ export function ageCurveStage(age, curve) {
   return 'cliff';
 }
 
+/**
+ * One player's stage on his position's curve at his age today, with the
+ * seasons left before the curve's decline and cliff ages (0 once reached).
+ * The plan's stage logic (`ageCurveStage`, `stageGap`) for a single player, so
+ * a trade report and the plan cannot place the same player differently.
+ * A player with no age or no curve for his position is `{ unavailable }`,
+ * never staged on a guess.
+ */
+export function playerAgeStage(player, ageCurves) {
+  const position = player?.position ?? null;
+  if (isAgeless(position)) return { unavailable: { field: 'stage', reason: 'a team defense has no age' } };
+  if (!Number.isFinite(player?.age)) {
+    return {
+      unavailable: { field: 'stage', reason: player ? 'his player record has no age' : 'he is not in the player dictionary' },
+    };
+  }
+  const noStage = stageGap(position, ageCurves);
+  if (noStage) return { unavailable: { field: 'stage', reason: noStage } };
+  const curve = ageCurves[position];
+  return {
+    stage: ageCurveStage(player.age, curve),
+    seasonsUntilDecline: Math.max(0, curve.decline - player.age),
+    seasonsUntilCliff: Math.max(0, curve.cliff - player.age),
+  };
+}
+
+const seasonsText = (n) => `${n} season${n === 1 ? '' : 's'}`;
+
+/** A staged player's place on the curve as a phrase: "declining, last season before the cliff". */
+export function ageStageText({ stage, seasonsUntilDecline, seasonsUntilCliff }) {
+  if (stage === 'cliff') return 'past the cliff';
+  if (stage === 'declining') {
+    return `declining, ${seasonsUntilCliff === 1 ? 'last season' : seasonsText(seasonsUntilCliff)} before the cliff`;
+  }
+  const lead = stage === 'rising' ? 'before peak' : 'at peak';
+  return `${lead}, ${seasonsUntilDecline === 1 ? 'last season' : seasonsText(seasonsUntilDecline)} before decline`;
+}
+
+const STAGE_LABELS = [
+  ['rising', 'before peak'],
+  ['peak', 'at peak'],
+  ['declining', 'declining'],
+  ['cliff', 'past the cliff'],
+];
+
+/** "1 declining, 2 at peak" for a list of `playerAgeStage` results; unstaged ones are counted apart. */
+export function ageStageSummary(stages) {
+  const parts = STAGE_LABELS.map(([stage, label]) => [stages.filter((entry) => entry.stage === stage).length, label])
+    .filter(([count]) => count > 0)
+    .map(([count, label]) => `${count} ${label}`);
+  const unstaged = stages.filter((entry) => !entry.stage).length;
+  if (unstaged) parts.push(`${unstaged} with no stage`);
+  return parts.length ? parts.join(', ') : 'no players';
+}
+
 /** Seasons S to S+4, as strings. */
 export function planSeasons(season) {
   const first = Number(season);
