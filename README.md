@@ -1173,6 +1173,18 @@ whatever the market says that afternoon. `--refresh-market` fetches them
 again. If FantasyCalc can't be reached the edition still runs, and the model
 is told not to quote any value.
 
+The market is one input to a grade, not the grade. Each side's total is quoted
+with the single most valuable thing in it, and the model weighs fit first for
+a contender: a trade that changes none of its projected starters is graded as
+a depth move, on how often the starters it backs up have missed games, not on
+the total. Availability and age-curve stage count against the side taking on
+the older or less available players, a side flagged as a possible tank is
+graded on its draft position, and a dynasty league's declared ranking preset
+(`win-now` or `rebuild`, see `config/rankings.yml`) tilts the close calls. The
+gap between the two grades has to match how close the verdict calls the trade.
+A backup quarterback who starts only when the player above him is out counts
+as insurance, not superflex depth.
+
 FantasyCalc's data is for **non-commercial use only**, and its
 [terms of use](https://fantasycalc.com/terms-of-usage) require its name and a
 link to FantasyCalc.com beside its values. Fantasy Pressbox adds that credit: an

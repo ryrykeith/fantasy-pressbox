@@ -40,6 +40,7 @@ import { FUTURE_STOCK_TASK, refuseFutureStock } from './futureStock.mjs';
 import { FIVE_YEAR_PLAN_TASK, refuseFiveYearPlan, refuseWithoutTeam, resolvePlanTeam } from './fiveYearPlan.mjs';
 import { buildFiveYearPlan } from './analysis/fiveYearPlan.mjs';
 import { movedPlayerIds } from './analysis/availability.mjs';
+import { backedUpStarterIds } from './tradeFit.mjs';
 import { normalizeFutureDraftCapital } from './league/draftCapital.mjs';
 import {
   TASKS,
@@ -706,8 +707,10 @@ export async function prepareEdition({
           enrichedTransactions = readTransactions({ store, assets, league, teams, players, describePlayer, week, starterValues });
         }
         // Games played, started and missed for every moved player, this season
-        // and last. Each season is fetched once per player and saved; a
+        // and last, and for every starter a depth move backs up (what that
+        // depth covers). Each season is fetched once per player and saved; a
         // provider without player stats contacts nothing and says so.
+        const trades = enrichedTransactions.filter((transaction) => transaction.type === 'trade');
         availability = await readAvailability({
           store,
           assets,
@@ -715,7 +718,7 @@ export async function prepareEdition({
           provider: ctx.provider,
           config,
           players,
-          playerIds: movedIds,
+          playerIds: [...new Set([...movedIds, ...backedUpStarterIds(trades, players)])],
           week,
           contingent,
         });
@@ -724,7 +727,7 @@ export async function prepareEdition({
         } else {
           const missing = availability.seasons.flatMap((season) => Object.keys(season.unavailable));
           if (missing.length) {
-            warn(`Availability could not be read for ${new Set(missing).size} moved player(s); their entries say why.`);
+            warn(`Availability could not be read for ${new Set(missing).size} player(s); their entries say why.`);
           }
         }
         // Traded picks are valued at their projected slot when the league

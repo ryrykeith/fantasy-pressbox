@@ -32,6 +32,7 @@ import {
   startingLineupPoints,
   tankSignalsUnavailable,
 } from './tradeDraftPosition.mjs';
+import { lineupEffect } from './tradeFit.mjs';
 import { FUTURE_STOCK_TASK, futureStockUnavailable, futureStockView, refuseFutureStock } from './futureStock.mjs';
 import { ordinal } from './leagueAge.mjs';
 import { describeRankingEdition, describeWeeks, rankingGap, summarizeSkippedWeeks } from './rankingGap.mjs';
@@ -315,7 +316,11 @@ function describePositionalValue(scoring) {
       instruction:
         'Treat quarterback quality as worth more than the raw ranking weight suggests — the ' +
         'scarcity compounds. A team starting two quarterbacks it trusts holds a structural ' +
-        'advantage over one streaming the second, even when the rest of the rosters look level.',
+        'advantage over one streaming the second, even when the rest of the rosters look level. The ' +
+        'scarcity is in quarterbacks who start. A backup who starts only when the quarterback above him ' +
+        'is out (a contingent backup) is insurance, worth a line at most and only for the chance he starts ' +
+        'again: never weigh him as a starter, as meaningful superflex depth, or as a meaningful cost to the ' +
+        'team that gives him up.',
     });
   }
 
@@ -424,6 +429,13 @@ function editorialView(config, format, task) {
     // `win-now`, `rebuild`), so a ranking can say so; null when the league
     // wrote its own weights. The prompts never print the numbers.
     ...(RANKING_TASKS.includes(task) ? rankingChoiceView(config.rankings, formatType) : {}),
+    // A dynasty trade report follows the preset a league declares (win-now
+    // or rebuild) when it weighs this season against the ones after it. Only
+    // a declared preset travels, never the weights, and resolving it refuses
+    // one this format does not have, as a ranking would.
+    ...(task === 'trade-report' && formatType === 'dynasty' && config.rankings?.preset
+      ? { rankingPreset: resolveRankingChoice(config.rankings, formatType).preset }
+      : {}),
     // The future stock edition has its own set rather than its league
     // format's: the dynasty set has no age factor and weighs this week's form
     // far more than a forward-looking ranking should.
@@ -727,23 +739,39 @@ function pickView(pick, { teamsById, seeds, headToHead, market, draftOrder, boar
  * generic (untiered) value. Summed here so the model compares two numbers
  * rather than doing arithmetic, and anything unpriced is named rather than
  * counted as zero.
+ *
+ * `bestAsset` is the single most valuable item in the total, so a total built
+ * from several middling pieces is never read as one premium piece: a market
+ * pays more for one star than for the same value spread across three players.
+ * Null when nothing received is priced.
  */
-function receivedTotal(received, market, { withPicks }) {
+function receivedTotal(received, market, { withPicks, nameOf }) {
   let value = 0;
+  let bestAsset = null;
   const unpriced = [];
+  const count = (item, worth) => {
+    value += worth;
+    if (!bestAsset || worth > bestAsset.value) bestAsset = { item, value: worth };
+  };
   for (const player of received.players) {
     const entry = market.players[player.id];
-    if (entry) value += entry.value;
-    else unpriced.push(player.name);
+    if (entry) count(nameOf(player), entry.value);
+    else unpriced.push(nameOf(player));
   }
   if (withPicks) {
     for (const pick of received.picks) {
       const generic = market.picks[`${pick.season}-${pick.round}`]?.generic;
-      if (Number.isFinite(generic)) value += generic;
-      else unpriced.push(`${pick.season} round ${pick.round} pick`);
+      const item = `${pick.season} round ${pick.round} pick`;
+      if (Number.isFinite(generic)) count(item, generic);
+      else unpriced.push(item);
     }
   }
-  return { value, basis: withPicks ? 'players plus picks at their generic value' : 'players only', unpriced };
+  return {
+    value,
+    basis: withPicks ? 'players plus picks at their generic value' : 'players only',
+    bestAsset,
+    unpriced,
+  };
 }
 
 /**
@@ -1092,7 +1120,8 @@ function availabilityUnavailable(availability, context) {
   const unaccounted = new Set();
   for (const trade of context.trades ?? []) {
     for (const side of trade.sides ?? []) {
-      for (const player of [...side.received.players, ...side.gaveUp.players]) {
+      const backedUp = (side.lineupEffect?.depthMove?.depth ?? []).flatMap((entry) => entry.backsUp);
+      for (const player of [...side.received.players, ...side.gaveUp.players, ...backedUp]) {
         for (const season of player.availability ?? []) {
           if (season.weeksWithoutAGameByeUnknown) unaccounted.add(season.season);
         }
@@ -1146,11 +1175,44 @@ function tradesView(
   const lineupAndDraft = (side) => {
     const lineup = startingLineupPoints(side.roster);
     const position = draftOrder ? sideDraftPosition({ side, lineup, draftOrder, rule: draftRule, nameOf }) : null;
+    const effect = lineupEffectView(side);
     return {
       roster: { ...sideRosterView(side), ...(lineup ? { startingLineupPoints: lineup } : {}) },
+      ...(effect ? { lineupEffect: effect } : {}),
       ...(position ?? {}),
     };
   };
+  // Which projected starters the trade changes; where it changes none, the
+  // depth it added and the starters that depth backs up, with how often they
+  // have played (src/tradeFit.mjs).
+  const lineupEffectView = (side) => {
+    const effect = lineupEffect(side.roster, players);
+    if (!effect) return null;
+    const view = {
+      startersChanged: effect.startersChanged,
+      entered: effect.entered.map(describe),
+      left: effect.left.map(describe),
+    };
+    if (!effect.depthMove) return view;
+    return {
+      ...view,
+      depthMove: {
+        read:
+          'No projected starter changes: nothing this side received enters its projected lineup, and nothing it ' +
+          'gave up was in it. This is a depth move. It is worth what that depth covers — how often the starters ' +
+          'it backs up have missed games — not the market total it took back.',
+        depth: effect.depthMove.map((entry) => ({
+          player: describe(entry.id),
+          backsUp: entry.backsUp.map((id) => {
+            const seasons = availabilityView(availability, id);
+            return { starter: describe(id), ...(seasons?.length ? { availability: seasons } : {}) };
+          }),
+          ...(entry.backsUp.length ? {} : { note: 'No projected starter plays his position: he backs up no one directly.' }),
+        })),
+      },
+    };
+  };
+  const playerName = (player) => players[player.id]?.name ?? player.name ?? `Player ${player.id}`;
   const seeds = seedsFor(league, teams);
   const describe = (id) => describePlayer(id, players[id]);
   // The depth chart is the player file's, as downloaded: today's, not the
@@ -1237,7 +1299,7 @@ function tradesView(
             ...picks(side.gaveUp.picks),
             ...(side.gaveUp.faab ? { faab: side.gaveUp.faab } : {}),
           },
-          ...(market ? { receivedMarketTotal: receivedTotal(side.received, market, { withPicks }) } : {}),
+          ...(market ? { receivedMarketTotal: receivedTotal(side.received, market, { withPicks, nameOf: playerName }) } : {}),
           ...stageSummary(side),
           ...lineupAndDraft(side),
         };

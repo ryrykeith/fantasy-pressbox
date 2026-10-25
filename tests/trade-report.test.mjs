@@ -389,9 +389,11 @@ test('each side\'s received total is summed for the model, with picks at their g
   assert.deepEqual(side(ctx, 'Taco Tuesday').receivedMarketTotal, {
     value: 2097 + 1500,
     basis: 'players plus picks at their generic value',
+    bestAsset: { item: 'DJ Moore', value: 2097 },
     unpriced: [],
   });
   assert.equal(side(ctx, 'Rebuild Szn').receivedMarketTotal.value, 3116);
+  assert.deepEqual(side(ctx, 'Rebuild Szn').receivedMarketTotal.bestAsset, { item: '2027 round 1 pick', value: 3116 });
 });
 
 test('the market is labelled with its source, settings, fetch date and caveats', () => {
