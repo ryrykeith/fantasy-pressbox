@@ -126,6 +126,12 @@ test('each side quotes its market total with its best single asset', () => {
   const rebuild = side(ctx, REBUILD_NAME).receivedMarketTotal;
   assert.equal(rebuild.value, 2200 + 2000 + 900 + 2600);
   assert.deepEqual(rebuild.bestAsset, { item: '2028 round 1 pick', value: 2600 });
+  // What a side gave up is the other side's received list, with its own best asset and count.
+  assert.deepEqual(side(ctx, HAMMERS_NAME).gaveUpMarketTotal.bestAsset, rebuild.bestAsset);
+  assert.equal(side(ctx, HAMMERS_NAME).gaveUpMarketTotal.value, rebuild.value);
+  assert.deepEqual(side(ctx, REBUILD_NAME).gaveUpMarketTotal.bestAsset, hammers.bestAsset);
+  assert.equal(hammers.count, 3);
+  assert.equal(rebuild.count, 4);
   // The contender's total is the larger one, which is why the market alone graded it up.
   assert.ok(hammers.value > rebuild.value);
 });
@@ -142,6 +148,8 @@ test('the prompt no longer calls the market the anchor, and ranks fit, availabil
   assert.deepEqual([...at].sort((a, b) => a - b), at);
   assert.match(text, /call the trade a\s+depth move/);
   assert.match(text, /`bestAsset`/);
+  assert.match(text, /favours the side receiving more pieces/);
+  assert.match(text, /`gaveUpMarketTotal`/);
 });
 
 test('the prompt ties the letter gap to the verdict, and the verdict names what decided it', () => {

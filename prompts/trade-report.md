@@ -63,7 +63,10 @@ into a lineup upgrade, and never makes a tank signal a cost.
   total beside its `bestAsset`, the single most valuable item in it: several
   middling pieces adding up to one star's value are not that star, and the
   side holding the best single asset often won the value even when its total
-  is lower. Apply every entry in `marketValues.caveats`. A `market` of null
+  is lower. A summed total favours the side receiving more pieces (compare
+  each `count`), so it is not by itself who won: read `receivedMarketTotal`
+  against `gaveUpMarketTotal`, each with its `bestAsset`, and say when one side
+  took the best single asset. Apply every entry in `marketValues.caveats`. A `market` of null
   means the item is not priced: give it no value. If `unavailable` names
   `marketValues`, there is no market at all — follow that instruction
   instead.

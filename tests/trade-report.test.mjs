@@ -390,6 +390,7 @@ test('each side\'s received total is summed for the model, with picks at their g
     value: 2097 + 1500,
     basis: 'players plus picks at their generic value',
     bestAsset: { item: 'DJ Moore', value: 2097 },
+    count: 2,
     unpriced: [],
   });
   assert.equal(side(ctx, 'Rebuild Szn').receivedMarketTotal.value, 3116);

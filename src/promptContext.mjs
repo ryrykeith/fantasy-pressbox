@@ -743,26 +743,29 @@ function pickView(pick, { teamsById, seeds, headToHead, market, draftOrder, boar
  * `bestAsset` is the single most valuable item in the total, so a total built
  * from several middling pieces is never read as one premium piece: a market
  * pays more for one star than for the same value spread across three players.
- * Null when nothing received is priced.
+ * Null when nothing is priced. `count` is every item on the list, priced or
+ * not, so the model can say a sum is built from more pieces.
+ *
+ * Used for what a side received and for what it gave up.
  */
-function receivedTotal(received, market, { withPicks, nameOf }) {
+function marketTotal(received, market, { withPicks, nameOf }) {
   let value = 0;
   let bestAsset = null;
   const unpriced = [];
-  const count = (item, worth) => {
+  const add = (item, worth) => {
     value += worth;
     if (!bestAsset || worth > bestAsset.value) bestAsset = { item, value: worth };
   };
   for (const player of received.players) {
     const entry = market.players[player.id];
-    if (entry) count(nameOf(player), entry.value);
+    if (entry) add(nameOf(player), entry.value);
     else unpriced.push(nameOf(player));
   }
   if (withPicks) {
     for (const pick of received.picks) {
       const generic = market.picks[`${pick.season}-${pick.round}`]?.generic;
       const item = `${pick.season} round ${pick.round} pick`;
-      if (Number.isFinite(generic)) count(item, generic);
+      if (Number.isFinite(generic)) add(item, generic);
       else unpriced.push(item);
     }
   }
@@ -770,6 +773,7 @@ function receivedTotal(received, market, { withPicks, nameOf }) {
     value,
     basis: withPicks ? 'players plus picks at their generic value' : 'players only',
     bestAsset,
+    count: received.players.length + (withPicks ? received.picks.length : 0),
     unpriced,
   };
 }
@@ -1299,7 +1303,12 @@ function tradesView(
             ...picks(side.gaveUp.picks),
             ...(side.gaveUp.faab ? { faab: side.gaveUp.faab } : {}),
           },
-          ...(market ? { receivedMarketTotal: receivedTotal(side.received, market, { withPicks, nameOf: playerName }) } : {}),
+          ...(market
+            ? {
+                receivedMarketTotal: marketTotal(side.received, market, { withPicks, nameOf: playerName }),
+                gaveUpMarketTotal: marketTotal(side.gaveUp, market, { withPicks, nameOf: playerName }),
+              }
+            : {}),
           ...stageSummary(side),
           ...lineupAndDraft(side),
         };
