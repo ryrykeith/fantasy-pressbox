@@ -3,7 +3,8 @@
  *
  * Built from one season's weeks as a provider's normalizePlayerStats reports
  * them (src/sleeper/playerStats.mjs): each week `played`, `bye`, `missed` (no
- * game, his team was not on a bye) or `unaccounted` (no game, and whether it
+ * game, his team was not on a bye), `active, did not play` (on the active
+ * list, no snap; counted as `missed`) or `unaccounted` (no game, and whether it
  * was his bye cannot be told).
  *
  * Points per rostered game (src/analysis/transactions.mjs) counts a week he
@@ -106,7 +107,10 @@ export function seasonAvailability(weeks, { current = false, depthChart = null, 
 
   // A week his team played without him: a missed game for a regular starter,
   // a week he did not play for anyone else (a backup, or a role not known).
-  const noGame = weeksOf('missed');
+  // 'active, did not play' is Sleeper's active-list week with no snap: his team played without him.
+  const noGame = weeks
+    .filter((week) => week.status === 'missed' || week.status === 'active, did not play')
+    .map((week) => week.week);
   const unaccountedWeeks = weeksOf('unaccounted');
 
   const snapGames =

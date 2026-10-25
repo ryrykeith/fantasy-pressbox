@@ -165,7 +165,8 @@ with stats is an object; the fields read are:
 
 | Field | Read as | Notes |
 |---|---|---|
-| `stats.gp` | `gamesPlayed` | **required** in every non-null week |
+| `stats.gp` | `gamesPlayed` | **required** in every non-null week, unless the week is an active week with no game (below) |
+| `stats.gms_active` | — | read only to recognise an active week with no game (below); a number when present |
 | `stats.gs` | `gamesStarted` | null when absent |
 | `stats.off_snp` | `offensiveSnaps` | null when absent |
 | `stats.tm_off_snp` | `teamOffensiveSnaps` | null when absent |
@@ -176,8 +177,23 @@ with stats is an object; the fields read are:
 Projections have the same shape with projected values; `stats.gp` and the
 points fields are read.
 
+**Active week with no game (observed 2026-10-24).** Besides a `null` week,
+Sleeper sends a week where the player was on the active list and took no snap.
+Its `stats` has `gms_active: 1`, the team's snap counts (`tm_off_snp`,
+`tm_def_snp`, `tm_st_snp`) and `pos_rank_*` fields, and **no** `gp`, `gs`,
+`off_snp` or `pts_*`. A third-string quarterback had 13 such weeks in 2025 and
+3 in 2026; a receiver had 3 in 2025 (weeks 16-18). It is read as a week with
+no game played, status `active, did not play`: `gamesPlayed` 0, `gamesStarted`
+0, and points, offensive snaps and snap share null (never 0);
+`teamOffensiveSnaps` is kept. Availability then treats it like any week
+without a game: `missed` for a regular starter, otherwise `did not play
+(backup)`. Only `gms_active` is read for this; the `pos_rank_*` and the
+defensive and special-teams snap fields are ignored. A week with `gp` is read
+as before, whether or not `gms_active` is present.
+
 **Shape check.** `src/sleeper/playerStats.mjs` checks every field above before
-anything is read, as `src/espn/shape.mjs` does for ESPN. A missing `gp`, a
+anything is read, as `src/espn/shape.mjs` does for ESPN. A `stats` object with
+neither `gp` nor `gms_active` throws, naming `gp`. A missing `gp`, a
 wrong type, a week key that is not a week number, or a 404 throws
 `SleeperShapeError` naming the field path (`3.stats.gp is missing`), and the
 player is reported unavailable with that message. A missing number is never
