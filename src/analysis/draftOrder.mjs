@@ -223,6 +223,9 @@ export function projectDraftOrder({
       group: entry.group,
       groupTeams: entry.groupTeams,
       sort: entry.sort,
+      // In the projected field, whatever the rule's groups: a rule that orders
+      // every team together still has teams on both sides of the line.
+      inPlayoffField: playoffIds.has(team.rosterId),
       record: team.record,
       pointsFor: team.seasonPointsFor ?? 0,
       maxPointsFor: team.seasonPotentialPoints ?? 0,

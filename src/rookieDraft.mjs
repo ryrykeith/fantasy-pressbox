@@ -69,6 +69,11 @@ const SORT_IN_WORDS = {
   record: { ascending: 'worst record first', descending: 'best record first' },
 };
 
+/** How one group of a projectable rule is ordered, in words: "lowest max points-for first". */
+export function draftSortInWords({ sort, direction }) {
+  return SORT_IN_WORDS[sort]?.[direction] ?? `by ${sort}`;
+}
+
 function oneOf(source, label, value, valid) {
   const text = value === undefined || value === null ? '' : String(value).trim().toLowerCase();
   if (valid.includes(text)) return text;

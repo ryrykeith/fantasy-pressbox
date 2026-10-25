@@ -1106,6 +1106,7 @@ reason.
 | `previousTankWatch` | **Never**: `tank-watch` only, refused on ESPN. | **verified**: `tests/espn-capability-gates.test.mjs`. |
 | `pickTradeHistory` | **Never**: `tank-watch`, `future-stock` and `five-year-plan` only, all refused on ESPN. | **verified**: `tests/espn-capability-gates.test.mjs`. |
 | `finalDraftOrder`, `laterRoundPickNumbers`, `projectedDraftSlot`, `projectedSlotAtTradeTime`, `boardRankIsNotAvailability`, `prospectBoard`, `prospectsNotOnBoard` | **Never**: they describe future picks, which only `tank-watch`, `future-stock`, `five-year-plan` and a trade report's traded picks carry. The first three are refused, and an ESPN trade carries no picks because ESPN traded picks are not read. | **verified**: `tests/espn-capability-gates.test.mjs`. |
+| `tankSignals` | **Never**: it is emitted only where a trade report's picks are an asset but no draft order is projected, and an ESPN trade carries no picks because ESPN traded picks are not read (`draftPicks` says so instead). | **verified**: `tests/espn-capability-gates.test.mjs`. |
 | `previousFutureStock`, `playerProjections`, `productionByAge` | **Never**: `future-stock` only, refused on ESPN. | **verified**: `tests/espn-capability-gates.test.mjs`. |
 | `pickValues` | **Never**: `future-stock` and `five-year-plan` only, both refused on ESPN. | **verified**: `tests/espn-capability-gates.test.mjs`. |
 | `futureSeasons`, `otherRosters`, `starterProduction` | **Never**: `five-year-plan` only, refused on ESPN. | **verified**: `tests/espn-capability-gates.test.mjs`. |

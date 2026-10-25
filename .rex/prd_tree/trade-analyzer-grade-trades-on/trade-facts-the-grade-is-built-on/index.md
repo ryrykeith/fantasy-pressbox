@@ -21,4 +21,4 @@ lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
 | [Leave unplayed weeks out of a trade's player history](./leave-unplayed-weeks-out-of-a-trade-s.md) | completed |
 | [Rest-of-season role from projections](./rest-of-season-role-from-projections.md) | completed |
 | [Starters from per-game averages and this week's projection](./starters-from-per-game-averages-and.md) | completed |
-| [Tank signals for each side of a trade](./tank-signals-for-each-side-of-a-trade.md) | pending |
+| [Tank signals for each side of a trade](./tank-signals-for-each-side-of-a-trade.md) | completed |

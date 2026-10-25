@@ -91,7 +91,7 @@ export function positionalShape({ playerIds, startingSlots, players, valueOf }) 
       return [entry.id, raw !== null && typeof raw === 'object' ? raw : { value: raw, pointsPerGame: raw }];
     }),
   );
-  const { lineup } = bestLineup({
+  const { lineup, total } = bestLineup({
     slots: startingSlots,
     candidates: roster.map((entry) => ({ ...entry, points: valued.get(entry.id).value ?? 0 })),
   });
@@ -99,6 +99,10 @@ export function positionalShape({ playerIds, startingSlots, players, valueOf }) 
   return {
     byPosition,
     flexSlots: startingSlots.filter((slot) => eligiblePositions(slot).length > 1),
+    // The lineup's weekly points on `valueOf`: an unscored starter and an
+    // empty slot add nothing, and `unscoredStarters` counts the former.
+    lineupPoints: round1(total),
+    unscoredStarters: lineup.filter(({ entry }) => entry && valued.get(entry.id).value === null).length,
     projectedStarters: lineup.map(({ slot, entry }) =>
       entry
         ? {

@@ -32,7 +32,10 @@ the team that got him.
   `valueBasis` says projections are not used, say nothing about this week's
   outlook. A
   player who fills an `EMPTY` slot is a different move from the same player
-  sitting on a bench.
+  sitting on a bench. `roster.startingLineupPoints` is the projected starting
+  lineup's points a week on that same basis, `before` and `after` the trade,
+  and the `change`: quote it as the projected lineup, never as points the team
+  will score.
 - **Window.** `standing` is each team's season so far. A win-now move by a
   contender and the same move by a team going nowhere are not the same trade.
   Judge each side against its own situation, and frame any read of its plan
@@ -90,6 +93,24 @@ the team that got him.
     it, and not as where the pick will land.
   - A pick without a `projection` follows the `projectedDraftSlot` entry in
     `unavailable` exactly: do not put it in a tier or name a slot.
+- **Draft position.** Each side's `draftPosition` is where its team stands in
+  the next rookie draft (`draft`), projected from the standings now:
+  `belowPlayoffLine`, its own round-1 pick (`ownRound1Pick`, with who holds
+  it), how its group of the order is sorted (`groupOrderedBy`), the picks it
+  received and gave up, and `lineupChangeOnSlot`: whether the trade's change in
+  its projected lineup bears on its own slot. On a points-for or max
+  points-for sort it does, week by week; on record it does only through
+  results. Where `ownRound1PickNote` is present, its own pick helps someone
+  else.
+- **Tank signals.** A side with a `tankSignal` is below the playoff line, holds
+  its own 1st, lowers its projected lineup and takes back more picks than it
+  gives. You may call that a tank, as your read, citing the evidence in
+  `tankSignal.evidence`, never as a fact about what its manager
+  intends. Grade such a side on draft position and
+  future value — its own pick's slot, the picks it took back, the ages it
+  received — rather than on this season's points: a lower lineup is part of
+  the case for the deal, not a cost of it. A side without a `tankSignal` is
+  not to be called a tank. If `unavailable` names `tankSignals`, follow it.
 - **Age.** Ages are in the player lines. Each moved player also carries an
   `ageCurve`: his stage on his position's curve (`stage`, with `text` such as
   "declining, last season before the cliff"), `seasonsUntilDecline` and

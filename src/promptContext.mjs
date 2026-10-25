@@ -26,6 +26,12 @@ import { currentSeeds, seedsByWinsThenPointsFor } from './analysis/standings.mjs
 import { prospectBoardView } from './prospectBoard.mjs';
 import { TANK_WATCH_TASK, tankWatchPrize, tankWatchUnavailable, tankWatchView } from './tankWatch.mjs';
 import { draftProjectionView, pickProjection, tradedPicksOf, tradePicksUnavailable, tradeProspectBoard } from './tradePicks.mjs';
+import {
+  draftOrderUnprojectedReason,
+  sideDraftPosition,
+  startingLineupPoints,
+  tankSignalsUnavailable,
+} from './tradeDraftPosition.mjs';
 import { FUTURE_STOCK_TASK, futureStockUnavailable, futureStockView, refuseFutureStock } from './futureStock.mjs';
 import { ordinal } from './leagueAge.mjs';
 import { describeRankingEdition, describeWeeks, rankingGap, summarizeSkippedWeeks } from './rankingGap.mjs';
@@ -1125,6 +1131,7 @@ function tradesView(
     withPicks,
     market,
     draftOrder = null,
+    draftRule = null,
     board = null,
     rivalriesBetween = () => [],
     availability = null,
@@ -1133,6 +1140,17 @@ function tradesView(
   },
 ) {
   const teamsById = new Map(teams.map((team) => [team.rosterId, team]));
+  const nameOf = (rosterId) => teamsById.get(rosterId)?.name ?? `Roster ${rosterId}`;
+  // Each side's change in projected weekly lineup points, and — where the
+  // order is projected — its draft position and any tank signal.
+  const lineupAndDraft = (side) => {
+    const lineup = startingLineupPoints(side.roster);
+    const position = draftOrder ? sideDraftPosition({ side, lineup, draftOrder, rule: draftRule, nameOf }) : null;
+    return {
+      roster: { ...sideRosterView(side), ...(lineup ? { startingLineupPoints: lineup } : {}) },
+      ...(position ?? {}),
+    };
+  };
   const seeds = seedsFor(league, teams);
   const describe = (id) => describePlayer(id, players[id]);
   // The depth chart is the player file's, as downloaded: today's, not the
@@ -1221,7 +1239,7 @@ function tradesView(
           },
           ...(market ? { receivedMarketTotal: receivedTotal(side.received, market, { withPicks }) } : {}),
           ...stageSummary(side),
-          roster: sideRosterView(side),
+          ...lineupAndDraft(side),
         };
       }),
       playerHistory: playerHistoryView(trade.playerHistory, describe),
@@ -1742,6 +1760,8 @@ export function buildContext({
   // is in its class. It is what tells "nothing is projected" from "something
   // is, just not these picks"; only the context omits it when no pick is in it.
   let tradeProjection = null;
+  // Why no side carries a draft position, where one would be read.
+  let tankSignalsWhy = null;
   if (task === 'trade-report') {
     const withPicks = !eliminates && holdsFuturePicks;
     const tradeEntries = (enrichedTransactions ?? []).filter((transaction) => transaction.type === 'trade');
@@ -1758,6 +1778,7 @@ export function buildContext({
       withPicks,
       market,
       draftOrder: projectable,
+      draftRule: config.rookieDraft?.order ?? null,
       board,
       rivalriesBetween,
       availability,
@@ -1765,6 +1786,13 @@ export function buildContext({
       ageCurves: league.format?.type === 'dynasty' && !eliminates ? resolveAgeCurves(config.rankings) : null,
     });
     if (trades.length) context.trades = trades;
+    // A league whose picks are an asset but whose order is not projected has
+    // no draft position to read a side from, and says why. Where picks are no
+    // asset (or none are read), the `draftPicks` entry already rules them out,
+    // and a tank needs picks.
+    if (withPicks && !projectable && trades.some((trade) => trade.sides)) {
+      tankSignalsWhy = draftOrderUnprojectedReason({ rule: config.rookieDraft?.order ?? null, league });
+    }
     if (trades.length && availability && !availability.unavailable) {
       context.availability = availabilityMetaView(availability);
     }
@@ -1893,6 +1921,7 @@ export function buildContext({
     prize,
     tradedPicks,
     tradeProjection,
+    tankSignalsWhy,
     futureStock,
     fiveYearPlan: context.fiveYearPlan ? fiveYearPlan : null,
     pickMarketUnavailable: pickCapital?.marketUnavailable ?? null,
@@ -1937,6 +1966,7 @@ function describeMissingContext({
   prize = null,
   tradedPicks = [],
   tradeProjection = null,
+  tankSignalsWhy = null,
   futureStock = null,
   fiveYearPlan = null,
   pickMarketUnavailable = null,
@@ -2158,6 +2188,7 @@ function describeMissingContext({
         marketUnavailable,
         tradedPicks,
         tradeProjection,
+        tankSignalsWhy,
         prize,
         capabilities,
         providerName,
@@ -2263,6 +2294,7 @@ function describeMissingTradeContext({
   marketUnavailable,
   tradedPicks = [],
   tradeProjection = null,
+  tankSignalsWhy = null,
   prize = null,
   capabilities = {},
   providerName = 'Sleeper',
@@ -2274,6 +2306,7 @@ function describeMissingTradeContext({
 
   missing.push(...availabilityUnavailable(availability, context));
   missing.push(...projectedRolesUnavailable(projectedRoles));
+  if (tankSignalsWhy) missing.push(tankSignalsUnavailable(tankSignalsWhy));
 
   if (!context.marketValues) {
     missing.push({
@@ -2328,7 +2361,8 @@ function describeMissingTradeContext({
       why: 'Nothing here records why any manager made a trade.',
       instruction:
         'Do not state a motive as fact. Inferring a plan from roster and standing is fine if it is ' +
-        'clearly framed as your read.',
+        'clearly framed as your read. A `tankSignal` is evidence for such a read, not a record of what ' +
+        'a manager intends: never write that a team is tanking as a fact.',
     },
     injuryDetailUnavailable(providerName),
   );
