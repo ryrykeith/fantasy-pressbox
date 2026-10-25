@@ -28,8 +28,8 @@ export const PROJECTIONS_VIEW = 'player projections';
 
 /**
  * Stat fields read, each optional (absent means unknown, never 0). A week must
- * carry `gp` or, when the player was on the active list but took no snap,
- * `gms_active` (see checkWeek).
+ * carry `gp` or, in a stat row without a game, `gms_active` or a team snap
+ * count (see checkWeek).
  */
 const STAT_FIELDS = ['gp', 'gms_active', 'gs', 'off_snp', 'tm_off_snp', 'pts_std', 'pts_half_ppr', 'pts_ppr'];
 
@@ -81,6 +81,18 @@ function checkNumber(view, path, value, { required = false } = {}) {
 /** The status of a week the player was active but took no snap: no `gp`, a `gms_active`. */
 export const ACTIVE_NO_PLAY = 'active, did not play';
 
+/** The status of a week the player was on the roster but inactive: a stat row with no `gp` and no `gms_active`. */
+export const INACTIVE_NO_PLAY = 'inactive, did not play';
+
+/**
+ * The team snap counts that mark a stat row. Read only to tell a stat row from
+ * a stats object that is not one: the defensive and special-teams counts are
+ * never reported.
+ */
+const TEAM_SNAP_FIELDS = ['tm_off_snp', 'tm_def_snp', 'tm_st_snp'];
+
+const hasTeamSnaps = (stats) => TEAM_SNAP_FIELDS.some((field) => typeof stats[field] === 'number');
+
 /**
  * One week's entry, checked: null, or an object with a `stats` object whose
  * `gp` is a number (or, in an active week with no game played, `gms_active`
@@ -98,11 +110,16 @@ function checkWeek(view, key, entry) {
   if (!isObject(entry.stats)) {
     fail(view, `${key}.stats`, entry.stats === undefined ? 'is missing' : `must be an object, found ${typeOf(entry.stats)}`);
   }
-  // An active week with no snap has `gms_active` and no `gp`. With neither, the error names `gp`.
-  const activeNoPlay = entry.stats.gp === undefined && entry.stats.gms_active !== undefined;
+  // Sleeper omits zero-valued fields from a stat row, so a week with no game
+  // has no `gp`: an active one has `gms_active`, an inactive one has neither
+  // but still carries the team's snap counts. With none of the three, the
+  // error names `gp`.
+  const noGameRow =
+    entry.stats.gp === undefined && (entry.stats.gms_active !== undefined || hasTeamSnaps(entry.stats));
   for (const field of STAT_FIELDS) {
-    checkNumber(view, `${key}.stats.${field}`, entry.stats[field], { required: field === 'gp' && !activeNoPlay });
+    checkNumber(view, `${key}.stats.${field}`, entry.stats[field], { required: field === 'gp' && !noGameRow });
   }
+  for (const field of TEAM_SNAP_FIELDS) checkNumber(view, `${key}.stats.${field}`, entry.stats[field]);
 }
 
 /**
@@ -166,7 +183,10 @@ function teamAround(rows, week) {
  *                  bye-week table for the season, or no team known for him;
  *   'active, did not play'  Sleeper has him active (`gms_active`) with no game
  *                  played: his team played without him, so it counts as a week
- *                  without a game, and is told apart from a week with no entry.
+ *                  without a game, and is told apart from a week with no entry;
+ *   'inactive, did not play'  a stat row with neither `gp` nor `gms_active`,
+ *                  only team snap counts: on his team's roster for the game
+ *                  but inactive. Read the same way.
  * A bye is never counted as a missed game. Numbers Sleeper did not supply are
  * null, never 0; a week with no entry has every number null. One exception:
  * Sleeper leaves zero-valued fields out of a week's stats (observed
@@ -191,10 +211,12 @@ export function normalizePlayerStats(saved, { receptionRate, throughWeek, byeWee
     const row = rows.get(week) ?? null;
     const team = teamAround(rows, week) ?? currentTeam ?? null;
     const played = Boolean(row) && row.gp > 0;
-    const activeNoPlay = Boolean(row) && row.gp === undefined && row.gms_active !== undefined;
+    // A saved row without `gp` passed checkWeek as a stat row: active when it
+    // has `gms_active`, inactive when it has neither.
+    const noGame = Boolean(row) && row.gp === undefined;
     let status = 'played';
-    if (activeNoPlay) {
-      status = ACTIVE_NO_PLAY;
+    if (noGame) {
+      status = row.gms_active !== undefined ? ACTIVE_NO_PLAY : INACTIVE_NO_PLAY;
     } else if (!played) {
       const bye = byeWeeks && team && byeWeeks.has(team) ? byeWeeks.get(team) : null;
       status = bye === null ? 'unaccounted' : bye === week ? 'bye' : 'missed';
@@ -203,8 +225,8 @@ export function normalizePlayerStats(saved, { receptionRate, throughWeek, byeWee
       week,
       status,
       team,
-      gamesPlayed: activeNoPlay ? 0 : orNull(row?.gp),
-      gamesStarted: activeNoPlay ? 0 : played ? (row.gs ?? 0) : orNull(row?.gs),
+      gamesPlayed: noGame ? 0 : orNull(row?.gp),
+      gamesStarted: noGame ? 0 : played ? (row.gs ?? 0) : orNull(row?.gs),
       offensiveSnaps: orNull(row?.off_snp),
       teamOffensiveSnaps: orNull(row?.tm_off_snp),
       points: orNull(row?.[field]),

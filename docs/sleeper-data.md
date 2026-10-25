@@ -165,8 +165,9 @@ with stats is an object; the fields read are:
 
 | Field | Read as | Notes |
 |---|---|---|
-| `stats.gp` | `gamesPlayed` | **required** in every non-null week, unless the week is an active week with no game (below) |
-| `stats.gms_active` | — | read only to recognise an active week with no game (below); a number when present |
+| `stats.gp` | `gamesPlayed` | **required** in every non-null week, unless the week is a stat row without a game (below) |
+| `stats.gms_active` | — | read only to recognise an active week without a game (below); a number when present |
+| `stats.tm_def_snp`, `stats.tm_st_snp` | — | read only, with `tm_off_snp`, to recognise a stat row (below); never reported; a number when present |
 | `stats.gs` | `gamesStarted` | 0 when absent in a week with `gp` of 1 or more (below); otherwise null when absent |
 | `stats.off_snp` | `offensiveSnaps` | null when absent |
 | `stats.tm_off_snp` | `teamOffensiveSnaps` | null when absent |
@@ -177,33 +178,43 @@ with stats is an object; the fields read are:
 Projections have the same shape with projected values; `stats.gp` and the
 points fields are read.
 
-**Active week with no game (observed 2026-10-24).** Besides a `null` week,
-Sleeper sends a week where the player was on the active list and took no snap.
-Its `stats` has `gms_active: 1`, the team's snap counts (`tm_off_snp`,
-`tm_def_snp`, `tm_st_snp`) and `pos_rank_*` fields, and **no** `gp`, `gs`,
-`off_snp` or `pts_*`. A third-string quarterback had 13 such weeks in 2025 and
-3 in 2026; a receiver had 3 in 2025 (weeks 16-18). It is read as a week with
-no game played, status `active, did not play`: `gamesPlayed` 0, `gamesStarted`
-0, and points, offensive snaps and snap share null (never 0);
-`teamOffensiveSnaps` is kept. Availability then treats it like any week
-without a game: `missed` for a regular starter, otherwise `did not play
-(backup)`. Only `gms_active` is read for this; the `pos_rank_*` and the
-defensive and special-teams snap fields are ignored. A week with `gp` is read
-as before, whether or not `gms_active` is present.
+**Sleeper omits zero-valued fields in a stat row (observed 2026-10-24).** A
+field whose value is 0 is left out, so a missing field in a stat row is a 0,
+not an unknown. A stat row is a week entry whose `stats` carries at least one
+of `tm_off_snp`, `tm_def_snp` or `tm_st_snp` as a number (or has `gp` or
+`gms_active`). Three cases were observed:
 
-**Zero-valued stats are left out of a played week (observed 2026-10-24).**
-Sleeper omits a field whose value is 0, so a player who came off the bench
-in a week with `gp: 1` has no `gs` at all. A third-string quarterback in 2026
-had week 2 with `gp: 1`, no `gs` and 10 of 74 offensive snaps (a relief
-appearance), and weeks 4 and 5 with `gp: 1, gs: 1` (fill-in starts). None of
-his 3 games played in 2025 carried `gs`. So in a week with `gp` of 1 or more
-an absent `gs` is read as 0 starts, not unknown. The rule does not extend to
-`off_snp` or the points fields: absent in a played week, they stay null. A
-start that is still unknown keeps its "not reported" wording.
+1. **Active, no snap.** `gp` is 0, so it is absent; `gms_active: 1` is there,
+   with the team snap counts and `pos_rank_*`, and no `gs`, `off_snp` or
+   `pts_*`. A third-string quarterback had 13 such weeks in 2025 and 3 in
+   2026; a receiver had 3 in 2025 (weeks 16-18). Status `active, did not play`.
+2. **Inactive.** `gms_active` is 0 too: on his team's roster for the game but
+   inactive. The entry is a real stat row (`category: 'stat'`, `team`,
+   `opponent`, `game_id`) whose `stats` hold only the team snap counts and
+   `pos_rank_*: 999`. A rookie quarterback's 2026 week 2 was one. Status
+   `inactive, did not play`.
+3. **Off the bench, no start.** `gp` is 1 and `gs` is absent: a relief
+   appearance. A third-string quarterback in 2026 had week 2 with `gp: 1`, no
+   `gs` and 10 of 74 offensive snaps, and weeks 4 and 5 with `gp: 1, gs: 1`
+   (fill-in starts). None of his 3 games played in 2025 carried `gs`. In a
+   week with `gp` of 1 or more an absent `gs` is read as 0 starts. The rule
+   does not extend to `off_snp` or the points fields: absent in a played week,
+   they stay null. A start that is still unknown keeps its "not reported"
+   wording.
+
+Cases 1 and 2 are read as a week without a game: `gamesPlayed` 0,
+`gamesStarted` 0, and points, offensive snaps and snap share null (never 0);
+`teamOffensiveSnaps` is kept. The defensive and special-teams counts and the
+`pos_rank_*` fields are used only to recognise the row, never reported.
+Availability then treats either like any week without a game: `missed` for a
+regular starter (an injured starter is usually inactive), otherwise `did not
+play (backup)`; for a player listed above a fill-in starter it counts as
+a week he did not play. A week with `gp` is read as before, whether or not
+`gms_active` is present.
 
 **Shape check.** `src/sleeper/playerStats.mjs` checks every field above before
 anything is read, as `src/espn/shape.mjs` does for ESPN. A `stats` object with
-neither `gp` nor `gms_active` throws, naming `gp`. A missing `gp`, a
+none of `gp`, `gms_active` or a team snap count throws, naming `gp`. A missing `gp`, a
 wrong type, a week key that is not a week number, or a 404 throws
 `SleeperShapeError` naming the field path (`3.stats.gp is missing`), and the
 player is reported unavailable with that message. A missing number is never
