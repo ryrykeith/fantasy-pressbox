@@ -35,6 +35,14 @@ export const PROJECTION_NOTES = Object.freeze({
 });
 
 /**
+ * The CLI warning for rostered players whose stats could not be read, naming
+ * each one (their describePlayer lines) so an unscored player can be traced.
+ */
+export function unreadableStatsWarning(names) {
+  return `Stats could not be read for ${names.length} rostered player(s): ${names.join('; ')}. They are unscored when solving who starts.`;
+}
+
+/**
  * @param week         the week the trade lands in (the next unplayed week
  *                     when it is being reported on the day)
  * @param blend        `{ perGameWeight, projectionWeight }`
@@ -42,6 +50,8 @@ export const PROJECTION_NOTES = Object.freeze({
  *                     entry has no game on record
  * @param perGameThrough  the last week `perGame` covers (0: none played)
  * @param unreadable   ids whose stats could not be read: unscored, never 0
+ * @param unreadableNames  the same players' lines (describePlayer), named in
+ *                     the basis so an unscored player can be traced
  * @param projections  `{ [id]: [{ week, gamesPlayed, points }] }` or null when
  *                     no projections were read at all
  * @param projectionsUnavailable  why `projections` is null, for the basis
@@ -64,6 +74,7 @@ export function starterValueSource({
   perGame,
   perGameThrough,
   unreadable = [],
+  unreadableNames = [],
   projections = null,
   projectionsUnavailable = null,
   onBye = [],
@@ -109,7 +120,8 @@ export function starterValueSource({
   const covers = perGameThrough > 0 ? `weeks 1–${perGameThrough}` : 'no week played yet';
   const perGameText = `points per game played, ${covers} (a game he missed is not a 0)`;
   const unreadText = unread.size
-    ? `; ${unread.size} player(s) whose stats could not be read are unscored`
+    ? `; ${unread.size} player(s) whose stats could not be read are unscored` +
+      (unreadableNames.length ? ` (${unreadableNames.join('; ')})` : '')
     : '';
   const basis = projections
     ? `blend of ${perGameText} (weight ${blend.perGameWeight}) and Sleeper's week ${week} projection ` +

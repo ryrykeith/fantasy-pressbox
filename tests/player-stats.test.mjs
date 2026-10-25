@@ -138,13 +138,13 @@ test('without a bye-week table, a week with no game is unaccounted, not missed',
   assert.equal(weeks[0].points, 15);
 });
 
-test('a field Sleeper left out is null, not 0', () => {
+test('a field Sleeper left out is null, not 0, except gs in a played week (tests/absent-gs.test.mjs)', () => {
   const weeks = normalizePlayerStats(
     { weeks: checkedPlayerWeeks(STATS_VIEW, { 1: { team: 'KC', stats: { gp: 1, pts_std: 3 } } }) },
     { receptionRate: 0, throughWeek: 1 },
   );
   assert.deepEqual(weeks[0], {
-    week: 1, status: 'played', team: 'KC', gamesPlayed: 1, gamesStarted: null, offensiveSnaps: null, teamOffensiveSnaps: null, points: 3,
+    week: 1, status: 'played', team: 'KC', gamesPlayed: 1, gamesStarted: 0, offensiveSnaps: null, teamOffensiveSnaps: null, points: 3,
   });
 });
 

@@ -11,7 +11,8 @@
  *     naming the response and the field path. The caller reports the player
  *     unavailable with that message; nothing is ever read as zero.
  *   - A field that may be absent is absent, never 0: the normalized value is
- *     null.
+ *     null. The one exception is `gs` in a week with a game played
+ *     (normalizePlayerStats).
  *   - A message names the type found, never the value.
  *
  * The response is an object keyed by week number. A week the player has no
@@ -167,7 +168,11 @@ function teamAround(rows, week) {
  *                  played: his team played without him, so it counts as a week
  *                  without a game, and is told apart from a week with no entry.
  * A bye is never counted as a missed game. Numbers Sleeper did not supply are
- * null, never 0; a week with no entry has every number null.
+ * null, never 0; a week with no entry has every number null. One exception:
+ * Sleeper leaves zero-valued fields out of a week's stats (observed
+ * 2026-10-24), so in a week with `gp` of 1 or more an absent `gs` is a game
+ * off the bench, 0 starts. `off_snp` and the points fields are not read that
+ * way: absent in a played week, they stay null.
  *
  * @param saved          `{ weeks }` as checkedPlayerWeeks returned them
  * @param receptionRate  0, 0.5 or 1: whose points to read
@@ -199,7 +204,7 @@ export function normalizePlayerStats(saved, { receptionRate, throughWeek, byeWee
       status,
       team,
       gamesPlayed: activeNoPlay ? 0 : orNull(row?.gp),
-      gamesStarted: activeNoPlay ? 0 : orNull(row?.gs),
+      gamesStarted: activeNoPlay ? 0 : played ? (row.gs ?? 0) : orNull(row?.gs),
       offensiveSnaps: orNull(row?.off_snp),
       teamOffensiveSnaps: orNull(row?.tm_off_snp),
       points: orNull(row?.[field]),

@@ -167,7 +167,7 @@ with stats is an object; the fields read are:
 |---|---|---|
 | `stats.gp` | `gamesPlayed` | **required** in every non-null week, unless the week is an active week with no game (below) |
 | `stats.gms_active` | — | read only to recognise an active week with no game (below); a number when present |
-| `stats.gs` | `gamesStarted` | null when absent |
+| `stats.gs` | `gamesStarted` | 0 when absent in a week with `gp` of 1 or more (below); otherwise null when absent |
 | `stats.off_snp` | `offensiveSnaps` | null when absent |
 | `stats.tm_off_snp` | `teamOffensiveSnaps` | null when absent |
 | `stats.pts_std`, `stats.pts_half_ppr`, `stats.pts_ppr` | `points` | the one matching the league's reception scoring; null when absent |
@@ -191,13 +191,23 @@ without a game: `missed` for a regular starter, otherwise `did not play
 defensive and special-teams snap fields are ignored. A week with `gp` is read
 as before, whether or not `gms_active` is present.
 
+**Zero-valued stats are left out of a played week (observed 2026-10-24).**
+Sleeper omits a field whose value is 0, so a player who came off the bench
+in a week with `gp: 1` has no `gs` at all. A third-string quarterback in 2026
+had week 2 with `gp: 1`, no `gs` and 10 of 74 offensive snaps (a relief
+appearance), and weeks 4 and 5 with `gp: 1, gs: 1` (fill-in starts). None of
+his 3 games played in 2025 carried `gs`. So in a week with `gp` of 1 or more
+an absent `gs` is read as 0 starts, not unknown. The rule does not extend to
+`off_snp` or the points fields: absent in a played week, they stay null. A
+start that is still unknown keeps its "not reported" wording.
+
 **Shape check.** `src/sleeper/playerStats.mjs` checks every field above before
 anything is read, as `src/espn/shape.mjs` does for ESPN. A `stats` object with
 neither `gp` nor `gms_active` throws, naming `gp`. A missing `gp`, a
 wrong type, a week key that is not a week number, or a 404 throws
 `SleeperShapeError` naming the field path (`3.stats.gp is missing`), and the
 player is reported unavailable with that message. A missing number is never
-read as 0.
+read as 0, except `gs` in a played week (above).
 
 **Points.** Sleeper publishes standard, half-PPR and full PPR points only. The
 league's rate picks the nearest of the three, the same rule FantasyCalc's

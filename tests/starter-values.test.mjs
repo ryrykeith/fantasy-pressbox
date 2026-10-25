@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { starterValueSource } from '../src/analysis/starterValue.mjs';
+import { starterValueSource, unreadableStatsWarning } from '../src/analysis/starterValue.mjs';
 import { enrichTransactions } from '../src/analysis/transactions.mjs';
 import { readStarterValues, readTransactions } from '../src/pipeline.mjs';
 import { describePlayer } from '../src/promptContext.mjs';
@@ -71,6 +71,16 @@ test('a player with no game yet is ranked on his projection, and one with nothin
   const unread = source({ unreadable: ['te'] });
   assert.equal(unread.valueOf('te').pointsPerGame, null);
   assert.match(unread.basis, /1 player\(s\) whose stats could not be read are unscored/);
+});
+
+test('an unscored player is named in the basis and in the CLI warning, so he can be traced', () => {
+  const names = ['Tight End A (TE, KC, age 27)', 'Receiver B (WR, FA)'];
+  const unread = source({ unreadable: ['te', 'wr'], unreadableNames: names });
+  assert.match(unread.basis, /2 player\(s\) whose stats could not be read are unscored \(Tight End A \(TE, KC, age 27\); Receiver B \(WR, FA\)\)/);
+  assert.equal(
+    unreadableStatsWarning(names),
+    'Stats could not be read for 2 rostered player(s): Tight End A (TE, KC, age 27); Receiver B (WR, FA). They are unscored when solving who starts.',
+  );
 });
 
 /* ---------------------------------------------------- the settings (blend) */
@@ -291,6 +301,9 @@ test('a game he missed is no week of 0: the average is over games played, before
   // Every rostered player is read, the ones who did not move included; a player nothing was returned for is unread.
   assert.deepEqual(client.calls.stats.map((call) => call.split('/')[0]).sort(), ['qbA', 'qbB', 'rbB', 'wrB1', 'wrB2', 'wrB3', 'wrDJ']);
   assert.deepEqual(values.unreadable.sort(), ['qbA', 'qbB', 'rbB', 'wrB1', 'wrB2', 'wrB3']);
+  // Each is named by his player line, so an unscored player can be traced.
+  assert.deepEqual(values.unreadableNames.slice().sort(), values.unreadable.map((id) => describePlayer(id, players[id])).sort());
+  assert.ok(values.unreadableNames.includes('Quarterback A (QB, BUF)'), values.unreadableNames.join('; '));
 
   const [read] = readTransactions({ ...common(store, 4, client), starterValues: values });
   const line = read.sides.find((side) => side.rosterId === 2).roster.after.projectedStarters.find((s) => s.id === 'wrDJ');

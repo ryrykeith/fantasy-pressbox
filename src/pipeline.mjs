@@ -787,11 +787,14 @@ export async function readStarterValues({
         ? `none could be read: ${Object.values(projected.unavailable)[0]}`
         : null;
   const byes = optionalByeTable(assets, league.season);
+  const unreadable = Object.keys(stats.unavailable);
   return {
     blend,
     perGame,
     perGameThrough: stats.settledThrough,
-    unreadable: Object.keys(stats.unavailable),
+    unreadable,
+    // Each unread player's line, so an unscored player can be traced.
+    unreadableNames: unreadable.map((id) => describePlayer(id, players?.[id])),
     projections: noProjections ? null : projected.players,
     projectionsUnavailable: noProjections,
     onBye: byes ? playerIds.filter((id) => byes.has(players?.[id]?.team) && byes.get(players[id].team) === week) : [],

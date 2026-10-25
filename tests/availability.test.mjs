@@ -116,11 +116,20 @@ test("the top of today's depth chart makes a regular starter this season, and sa
 
 test('without starts or a depth chart, a week without a game is not called missed', () => {
   const body = { 1: { week: 1, team: 'CAR', stats: { gp: 1, pts_half_ppr: 7 } }, 2: null };
-  const facts = seasonAvailability(weeksOf(body, { throughWeek: 2 }));
+  // Starts not reported at all (a played week whose gamesStarted is unknown).
+  const unknownStarts = weeksOf(body, { throughWeek: 2 }).map((week) => ({ ...week, gamesStarted: null }));
+  const facts = seasonAvailability(unknownStarts);
   assert.equal(facts.role, 'unknown');
   assert.equal(facts.gamesStarted, null);
+  assert.equal(facts.startsUnknown, 1);
   assert.deepEqual(facts.missedWeeks, []);
   assert.deepEqual(facts.didNotPlayWeeks, [2]);
+
+  // Sleeper's played week with no gs is a game off the bench (tests/absent-gs.test.mjs): a backup's.
+  const sleeper = seasonAvailability(weeksOf(body, { throughWeek: 2 }));
+  assert.deepEqual([sleeper.role, sleeper.gamesStarted, sleeper.startsUnknown], ['backup', 0, 0]);
+  assert.deepEqual(sleeper.missedWeeks, []);
+  assert.deepEqual(sleeper.didNotPlayWeeks, [2]);
 });
 
 test('a season with no stats row at all is not on record, not a season of missed games', () => {

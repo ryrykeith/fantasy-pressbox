@@ -40,6 +40,7 @@ import { FUTURE_STOCK_TASK, refuseFutureStock } from './futureStock.mjs';
 import { FIVE_YEAR_PLAN_TASK, refuseFiveYearPlan, refuseWithoutTeam, resolvePlanTeam } from './fiveYearPlan.mjs';
 import { buildFiveYearPlan } from './analysis/fiveYearPlan.mjs';
 import { movedPlayerIds } from './analysis/availability.mjs';
+import { unreadableStatsWarning } from './analysis/starterValue.mjs';
 import { backedUpStarterIds } from './tradeFit.mjs';
 import { normalizeFutureDraftCapital } from './league/draftCapital.mjs';
 import {
@@ -702,7 +703,7 @@ export async function prepareEdition({
             warn(`Who would start is ranked on points per game alone (${starterValues.projectionsUnavailable}).`);
           }
           if (starterValues.unreadable.length) {
-            warn(`Stats could not be read for ${starterValues.unreadable.length} rostered player(s); they are unscored when solving who starts.`);
+            warn(unreadableStatsWarning(starterValues.unreadableNames));
           }
           enrichedTransactions = readTransactions({ store, assets, league, teams, players, describePlayer, week, starterValues });
         }
