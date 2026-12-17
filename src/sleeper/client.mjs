@@ -12,6 +12,19 @@ import { cachedPlayers } from '../playerCache.mjs';
 const BASE = 'https://api.sleeper.app/v1';
 const PLAYERS_URL = `${BASE}/players/nfl`;
 
+/**
+ * The per-player stats and projections endpoints sit outside /v1 and outside
+ * Sleeper's documented API (docs/sleeper-data.md, "Observed, not documented").
+ * Their responses are shape-checked by src/sleeper/playerStats.mjs.
+ */
+const UNVERSIONED = 'https://api.sleeper.app';
+
+/** One player's regular season, week by week, from the stats or projections endpoint. */
+export function playerWeeksUrl(kind, playerId, season) {
+  const search = new URLSearchParams({ season_type: 'regular', season: String(season), grouping: 'week' });
+  return `${UNVERSIONED}/${kind}/nfl/player/${encodeURIComponent(playerId)}?${search}`;
+}
+
 class SleeperError extends Error {}
 
 async function getJson(url, { retries = 2 } = {}) {
@@ -77,6 +90,15 @@ export function createClient({ leagueId, playerCache = null }) {
     tradedPicks: () => getJson(`${BASE}/league/${leagueId}/traded_picks`),
     drafts: () => getJson(`${BASE}/league/${leagueId}/drafts`),
     draftPicks: (draftId) => getJson(`${BASE}/draft/${draftId}/picks`),
+
+    /**
+     * One player's regular-season stats, keyed by week, or null when Sleeper
+     * answers 404. Observed, not documented: shape-check before reading.
+     */
+    playerStats: (playerId, season) => getJson(playerWeeksUrl('stats', playerId, season)),
+
+    /** One player's regular-season projections, keyed by week. Observed, not documented. */
+    playerProjections: (playerId, season) => getJson(playerWeeksUrl('projections', playerId, season)),
 
     /** Sleeper's own idea of the current NFL week — used when nothing else says. */
     state: () => getJson(`${BASE}/state/nfl`),

@@ -337,6 +337,10 @@ export const espnProvider = Object.freeze({
     managerNames: false,
     // No ESPN defaults table, so no setting can be called ordinary or unusual (open question 5).
     scoringDefaults: false,
+    // Per-player NFL stats and projections are read from Sleeper only; no
+    // ESPN source for them is read in this version.
+    playerStats: false,
+    playerProjections: false,
   }),
   // FantasyCalc's espnId (task 6.1 keys market values by it).
   playerIdSpace: 'espn',

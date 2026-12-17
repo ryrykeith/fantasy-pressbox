@@ -21,12 +21,16 @@ import { hasFutureDraftCapital, refuseEditionWithoutCapability } from './format.
 import {
   captureEarlierWeeks,
   captureWeek,
+  contingentBackups,
   openLeague,
+  readAvailability,
   readByeExposure,
   readLeagueHistory,
   readMarketValues,
   readPickCapital,
+  readProjectedRoles,
   readRosterWindow,
+  readStarterValues,
   readStrength,
   readTransactions,
   resolveWeek,
@@ -35,6 +39,9 @@ import {
 import { FUTURE_STOCK_TASK, refuseFutureStock } from './futureStock.mjs';
 import { FIVE_YEAR_PLAN_TASK, refuseFiveYearPlan, refuseWithoutTeam, resolvePlanTeam } from './fiveYearPlan.mjs';
 import { buildFiveYearPlan } from './analysis/fiveYearPlan.mjs';
+import { movedPlayerIds } from './analysis/availability.mjs';
+import { unreadableStatsWarning } from './analysis/starterValue.mjs';
+import { backedUpStarterIds } from './tradeFit.mjs';
 import { normalizeFutureDraftCapital } from './league/draftCapital.mjs';
 import {
   TASKS,
@@ -47,6 +54,7 @@ import {
   buildPrompt,
   describePlayer,
 } from './promptContext.mjs';
+import { tradedPicksOf, tradedPicksProjectionNote } from './tradePicks.mjs';
 import { findJsonBlock } from './validate.mjs';
 import { gradePredictions, withMovement, movementLabel } from './rankingGrades.mjs';
 import { createTeamIdentity, attachRosterIds, presentPreviousRankings, describeUnresolved } from './teamIdentity.mjs';
@@ -56,7 +64,13 @@ import { headToHead, readSavedSeasons } from './analysis/rivalry.mjs';
 import { missingWeeksIn } from './analysis/weekCoverage.mjs';
 import { TANK_WATCH_TASK, refuseTankWatch, resolveTankWatchStartWeek } from './tankWatch.mjs';
 import { OPTIONS, editionNamed, optionNamed, quotedValues } from './options.mjs';
-import { ESPN_ROUTE_KEY, resolveAgeCurves, withRankEmojiMode } from './settings.mjs';
+import {
+  ESPN_ROUTE_KEY,
+  resolveAgeCurves,
+  resolveProjectionSplitShare,
+  resolveTradeBlend,
+  withRankEmojiMode,
+} from './settings.mjs';
 
 /** How a refusal names a command to run instead. The CLI passes its own, with the program in front. */
 const bareCommand = (name) => name;
@@ -560,6 +574,8 @@ export async function prepareEdition({
   let byeExposure = null;
   let enrichedTransactions = null;
   let marketValues = null;
+  let availability = null;
+  let projectedRoles = null;
   let draftOrder = null;
   let previousTankWatch = null;
   let prospectBoard = null;
@@ -637,16 +653,96 @@ export async function prepareEdition({
         warn(`Trade values could not be fetched (${marketValues.unavailable}). Grades will not quote a market.`);
       }
       if (task === 'trade-report') {
+        const movedIds = movedPlayerIds(enrichedTransactions.filter((transaction) => transaction.type === 'trade'));
+        // Each moved player's projected rest of season, and whether his starts
+        // were fill-ins for the player above him on today's depth chart. Read
+        // first: a contingent backup is ranked on his projection alone below.
+        projectedRoles = await readProjectedRoles({
+          store,
+          assets,
+          league,
+          provider: ctx.provider,
+          config,
+          players,
+          playerIds: movedIds,
+          week,
+          share: resolveProjectionSplitShare(config.rankings),
+        });
+        if (typeof projectedRoles.unavailable === 'string') {
+          warn(`Rest-of-season projections are not reported (${projectedRoles.unavailable}).`);
+        } else {
+          if (Object.keys(projectedRoles.unavailable).length) {
+            warn(`Projections could not be read for ${Object.keys(projectedRoles.unavailable).length} moved player(s); their entries say why.`);
+          }
+          if (projectedRoles.contingentUnavailable) {
+            warn(`Fill-in starts are not checked (${projectedRoles.contingentUnavailable}).`);
+          }
+        }
+        const contingent = contingentBackups(projectedRoles);
+        // Who would start for each side is solved over every rostered player's
+        // points per game played and this week's projection, not the literal
+        // lineup. Without player stats (ESPN) the solver keeps points per
+        // rostered game; without projections it keeps the per-game average.
+        const starterValues = await readStarterValues({
+          store,
+          assets,
+          league,
+          teams,
+          players,
+          describePlayer,
+          provider: ctx.provider,
+          config,
+          blend: resolveTradeBlend(config.rankings),
+          week,
+          contingent,
+        });
+        if (starterValues.unavailable) {
+          warn(`Who would start is ranked on points per rostered game (${starterValues.unavailable}).`);
+        } else {
+          if (!starterValues.projections) {
+            warn(`Who would start is ranked on points per game alone (${starterValues.projectionsUnavailable}).`);
+          }
+          if (starterValues.unreadable.length) {
+            warn(unreadableStatsWarning(starterValues.unreadableNames));
+          }
+          enrichedTransactions = readTransactions({ store, assets, league, teams, players, describePlayer, week, starterValues });
+        }
+        // Games played, started and missed for every moved player, this season
+        // and last, and for every starter a depth move backs up (what that
+        // depth covers). Each season is fetched once per player and saved; a
+        // provider without player stats contacts nothing and says so.
+        const trades = enrichedTransactions.filter((transaction) => transaction.type === 'trade');
+        availability = await readAvailability({
+          store,
+          assets,
+          league,
+          provider: ctx.provider,
+          config,
+          players,
+          playerIds: [...new Set([...movedIds, ...backedUpStarterIds(trades, players)])],
+          week,
+          contingent,
+        });
+        if (availability.unavailable) {
+          warn(`Player availability is not reported (${availability.unavailable}).`);
+        } else {
+          const missing = availability.seasons.flatMap((season) => Object.keys(season.unavailable));
+          if (missing.length) {
+            warn(`Availability could not be read for ${new Set(missing).size} player(s); their entries say why.`);
+          }
+        }
         // Traded picks are valued at their projected slot when the league
         // declares its draft order; without one they keep the refusal to name
         // a slot, and the edition still runs.
         draftOrder = captured.draftOrder ?? null;
         prospectBoard = draftOrder ? prospectBoardFor(draftOrder.draftSeason) : null;
         if (draftOrder) {
-          say(
-            `Traded ${draftOrder.draftSeason} picks are valued at their projected slot` +
-              (prospectBoard ? ', with the prospect board around it.' : '. No prospect board is declared for that class.'),
+          const note = tradedPicksProjectionNote(
+            tradedPicksOf(enrichedTransactions.filter((transaction) => transaction.type === 'trade')),
+            draftOrder,
+            { hasBoard: Boolean(prospectBoard) },
           );
+          if (note) say(note);
         }
       }
     } else if (isTankWatch) {
@@ -852,6 +948,8 @@ export async function prepareEdition({
     transactionsUnavailable,
     enrichedTransactions,
     marketValues,
+    availability,
+    projectedRoles,
     futureDraftCapital,
     eliminationLedger,
     faabMarket,

@@ -5,7 +5,7 @@ import { buildContext, buildPrompt } from '../src/promptContext.mjs';
 import { projectDraftOrder } from '../src/analysis/draftOrder.mjs';
 import { futurePickOwnership } from '../src/league/draftCapital.mjs';
 import { normalizePlayers } from '../src/sleeper/normalize.mjs';
-import { prospectsAroundPick } from '../src/tradePicks.mjs';
+import { prospectsAroundPick, tradedPicksProjectionNote } from '../src/tradePicks.mjs';
 import { assets } from './fixtures/assets.mjs';
 import {
   RULE,
@@ -114,7 +114,19 @@ function project() {
   });
 }
 
-function context({ draftOrder = project(), prospectBoard = BOARD, league = LEAGUE } = {}) {
+/** The same trade, with the picks that moved replaced by `picks` (given to Rebuild Szn). */
+function tradeOf(picks) {
+  const [szn, taco] = TRADE.sides;
+  return {
+    ...TRADE,
+    sides: [
+      { ...szn, received: { ...szn.received, picks }, gaveUp: { ...szn.gaveUp, picks: [] } },
+      { ...taco, received: { ...taco.received, picks: [] }, gaveUp: { ...taco.gaveUp, picks } },
+    ],
+  };
+}
+
+function context({ draftOrder = project(), prospectBoard = BOARD, league = LEAGUE, trade = TRADE } = {}) {
   return buildContext({
     task: 'trade-report',
     config: CONFIG,
@@ -122,7 +134,7 @@ function context({ draftOrder = project(), prospectBoard = BOARD, league = LEAGU
     teams: TEAMS_AFTER_WEEK_4,
     players,
     week: 4,
-    enrichedTransactions: [TRADE],
+    enrichedTransactions: [trade],
     marketValues: MARKET,
     draftOrder,
     prospectBoard,
@@ -227,6 +239,43 @@ test('a pick for a draft further out is not projected, and says so', () => {
   assert.match(entry.why, /2028/);
   assert.match(entry.why, /Only the 2027 draft is projected/);
   assert.match(entry.instruction, /2028/);
+});
+
+test('picks for a later draft only: the reason is the projected season, not a missing rule', () => {
+  const ctx = context({ trade: tradeOf([pick('2028', 1, TACO_TUESDAY)]) });
+  const entry = field(ctx, 'projectedDraftSlot');
+  assert.match(entry.why, /Only the 2027 draft is projected/);
+  assert.match(entry.why, /The 2028 draft is decided/);
+  assert.doesNotMatch(entry.why, /no projectable rule/);
+  assert.equal(ctx.draftProjection, undefined);
+  assert.equal(field(ctx, 'finalDraftOrder'), undefined);
+});
+
+test('picks for the projected draft only: no later-season explanation', () => {
+  const ctx = context({ trade: tradeOf([pick('2027', 1, TACO_TUESDAY)]) });
+  assert.equal(field(ctx, 'projectedDraftSlot'), undefined);
+  assert.equal(ctx.draftProjection.draftSeason, '2027');
+});
+
+test('picks for both: the later one is explained and the projected one is placed', () => {
+  const ctx = context({ trade: tradeOf([pick('2027', 1, TACO_TUESDAY), pick('2028', 1, TACO_TUESDAY)]) });
+  assert.match(field(ctx, 'projectedDraftSlot').why, /Only the 2027 draft is projected/);
+  assert.ok(ctx.draftProjection);
+});
+
+test('no declared rule: the no-rule explanation, for a pick of any season', () => {
+  const ctx = context({ draftOrder: null, trade: tradeOf([pick('2028', 1, TACO_TUESDAY)]) });
+  assert.match(field(ctx, 'projectedDraftSlot').why, /no projectable rule/);
+});
+
+test('the CLI says which traded picks are slotted, and that none is when none is in the class', () => {
+  const order = project();
+  const note = (picks, hasBoard = true) => tradedPicksProjectionNote(picks, order, { hasBoard });
+  assert.equal(note([]), null);
+  assert.match(note([pick('2027', 1, 1)]), /^Traded 2027 picks are valued at their projected slot, with the prospect board/);
+  assert.match(note([pick('2027', 1, 1)], false), /No prospect board is declared/);
+  assert.match(note([pick('2027', 1, 1), pick('2028', 1, 1)]), /^1 of 2 traded 2027 picks are valued/);
+  assert.match(note([pick('2028', 1, 1)]), /^No traded pick is in the 2027 class.*none is valued at a slot/);
 });
 
 /* ------------------------------------------------------------ context */

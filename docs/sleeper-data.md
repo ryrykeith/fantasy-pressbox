@@ -21,6 +21,9 @@ GET /state/nfl                              the current NFL week
 GET /players/nfl                            every NFL player (~15 MB)
 ```
 
+Two more, outside `/v1` and outside Sleeper's documented API, are listed under
+[Observed, not documented](#observed-not-documented-player-stats-and-projections).
+
 ## Field notes
 
 ### Working out the week
@@ -137,6 +140,110 @@ ran a 30-round startup and has since switched to a 5-round rookie draft reports
 `roster.taxi` and `roster.reserve` hold IDs also present in `roster.players`.
 They are separated in the roster view so a taxi stash is not mistaken for
 active depth.
+
+## Observed, not documented: player stats and projections
+
+Sleeper serves per-player NFL stats and projections that the league endpoints
+do not carry. **None of these endpoints is in Sleeper's documented API.**
+Everything below is what was observed when they were probed on 2026-10-22, not
+a contract: Sleeper can change or remove them without notice.
+
+```
+GET https://api.sleeper.app/stats/nfl/player/{player_id}?season_type=regular&season={season}&grouping=week
+GET https://api.sleeper.app/projections/nfl/player/{player_id}?season_type=regular&season={season}&grouping=week
+```
+
+These two are what `src/sleeper/client.mjs` calls (`playerStats`,
+`playerProjections`): one player's whole regular season, back through earlier
+seasons. Two league-wide forms were observed as well and are **not read**:
+`/v1/stats/nfl/regular/{season}/{week}` and
+`/v1/projections/nfl/regular/{season}/{week}` (every player, one week).
+
+**Observed shape.** An object keyed by week number (`"1"`, `"2"`, …). A week
+the player has no stats for (a bye, a missed game) is `null` or absent. A week
+with stats is an object; the fields read are:
+
+| Field | Read as | Notes |
+|---|---|---|
+| `stats.gp` | `gamesPlayed` | **required** in every non-null week, unless the week is a stat row without a game (below) |
+| `stats.gms_active` | — | read only to recognise an active week without a game (below); a number when present |
+| `stats.tm_def_snp`, `stats.tm_st_snp` | — | read only, with `tm_off_snp`, to recognise a stat row (below); never reported; a number when present |
+| `stats.gs` | `gamesStarted` | 0 when absent in a week with `gp` of 1 or more (below); otherwise null when absent |
+| `stats.off_snp` | `offensiveSnaps` | null when absent |
+| `stats.tm_off_snp` | `teamOffensiveSnaps` | null when absent |
+| `stats.pts_std`, `stats.pts_half_ppr`, `stats.pts_ppr` | `points` | the one matching the league's reception scoring; null when absent |
+| `team` | the player's NFL team that week | used to place a bye; optional |
+| `week` | — | checked to match its key when present |
+
+Projections have the same shape with projected values; `stats.gp` and the
+points fields are read.
+
+**Sleeper omits zero-valued fields in a stat row (observed 2026-10-24).** A
+field whose value is 0 is left out, so a missing field in a stat row is a 0,
+not an unknown. A stat row is a week entry whose `stats` carries at least one
+of `tm_off_snp`, `tm_def_snp` or `tm_st_snp` as a number (or has `gp` or
+`gms_active`). Three cases were observed:
+
+1. **Active, no snap.** `gp` is 0, so it is absent; `gms_active: 1` is there,
+   with the team snap counts and `pos_rank_*`, and no `gs`, `off_snp` or
+   `pts_*`. A third-string quarterback had 13 such weeks in 2025 and 3 in
+   2026; a receiver had 3 in 2025 (weeks 16-18). Status `active, did not play`.
+2. **Inactive.** `gms_active` is 0 too: on his team's roster for the game but
+   inactive. The entry is a real stat row (`category: 'stat'`, `team`,
+   `opponent`, `game_id`) whose `stats` hold only the team snap counts and
+   `pos_rank_*: 999`. A rookie quarterback's 2026 week 2 was one. Status
+   `inactive, did not play`.
+3. **Off the bench, no start.** `gp` is 1 and `gs` is absent: a relief
+   appearance. A third-string quarterback in 2026 had week 2 with `gp: 1`, no
+   `gs` and 10 of 74 offensive snaps, and weeks 4 and 5 with `gp: 1, gs: 1`
+   (fill-in starts). None of his 3 games played in 2025 carried `gs`. In a
+   week with `gp` of 1 or more an absent `gs` is read as 0 starts. The rule
+   does not extend to `off_snp` or the points fields: absent in a played week,
+   they stay null. A start that is still unknown keeps its "not reported"
+   wording.
+
+Cases 1 and 2 are read as a week without a game: `gamesPlayed` 0,
+`gamesStarted` 0, and points, offensive snaps and snap share null (never 0);
+`teamOffensiveSnaps` is kept. The defensive and special-teams counts and the
+`pos_rank_*` fields are used only to recognise the row, never reported.
+Availability then treats either like any week without a game: `missed` for a
+regular starter (an injured starter is usually inactive), otherwise `did not
+play (backup)`; for a player listed above a fill-in starter it counts as
+a week he did not play. A week with `gp` is read as before, whether or not
+`gms_active` is present.
+
+**Shape check.** `src/sleeper/playerStats.mjs` checks every field above before
+anything is read, as `src/espn/shape.mjs` does for ESPN. A `stats` object with
+none of `gp`, `gms_active` or a team snap count throws, naming `gp`. A missing `gp`, a
+wrong type, a week key that is not a week number, or a 404 throws
+`SleeperShapeError` naming the field path (`3.stats.gp is missing`), and the
+player is reported unavailable with that message. A missing number is never
+read as 0, except `gs` in a played week (above).
+
+**Points.** Sleeper publishes standard, half-PPR and full PPR points only. The
+league's rate picks the nearest of the three, the same rule FantasyCalc's
+values use (`src/receptionScoring.mjs`). A league paying anything else, one
+whose rate is unknown, and a TE-premium league each get a caveat
+(`playerPointsScoring` in `src/pipeline.mjs`).
+
+**Byes.** A week with no game is a bye only when the season's bye-week table
+(`config/bye-weeks.<season>.yml`, built by `scripts/fetch-bye-weeks.mjs` from
+the nflverse schedule) has the player's team off that week; otherwise it is a
+missed game. A season with no table shipped leaves such a week `unaccounted`,
+never missed, and says which command generates the table.
+
+**Cached per league** (`src/pipeline.mjs`, `readPlayerStats` and
+`readPlayerProjections`):
+
+- `data/player-stats/<season>/<player id>.json`: the settled weeks only.
+  A settled week is fixed, so a player's season is fetched once, and again
+  only when a later week has settled; weeks already saved stay as they were.
+- `data/player-projections/<season>/week-<n>.json`: projections as fetched
+  for that week, by player. Like the trade-value market, the first fetch for a
+  week is the one a re-run reads.
+
+The `playerStats` and `playerProjections` provider capabilities gate both. ESPN
+reports them unavailable.
 
 ## Verifying changes
 

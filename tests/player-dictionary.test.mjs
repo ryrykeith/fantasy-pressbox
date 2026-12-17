@@ -30,7 +30,7 @@ test('each Sleeper player becomes the record normalizePlayer has always returned
   assert.deepEqual(Object.keys(PLAYERS), Object.keys(RAW_PLAYERS));
   for (const [id, raw] of Object.entries(RAW_PLAYERS)) {
     assert.deepEqual(PLAYERS[id], normalizePlayer(id, raw));
-    assert.deepEqual(Object.keys(PLAYERS[id]), ['id', 'name', 'position', 'team', 'age', 'yearsExp', 'injuryStatus', 'status']);
+    assert.deepEqual(Object.keys(PLAYERS[id]), ['id', 'name', 'position', 'team', 'age', 'yearsExp', 'injuryStatus', 'status', 'depthChart']);
   }
   assert.deepEqual(PLAYERS.rb1, {
     id: 'rb1',
@@ -41,10 +41,17 @@ test('each Sleeper player becomes the record normalizePlayer has always returned
     yearsExp: 2,
     injuryStatus: 'Questionable',
     status: 'Active',
+    depthChart: null,
   });
   // Sleeper leaves fields out; for Sleeper they are present as null, as today.
   assert.equal(PLAYERS.wr1.injuryStatus, null);
   assert.equal(PLAYERS.te2.age, null);
+});
+
+test('a Sleeper player with depth chart fields carries depthChart; one without carries null', () => {
+  const slot = normalizePlayer('p1', { full_name: 'Slot Man', position: 'WR', depth_chart_position: 'SWR', depth_chart_order: 2 });
+  assert.deepEqual(slot.depthChart, { position: 'SWR', order: 2 });
+  assert.equal(normalizePlayer('p2', { full_name: 'Bench Man', position: 'WR' }).depthChart, null);
 });
 
 test('an empty entry in the file is left out, so a lookup of it misses as it did before', () => {

@@ -20,6 +20,14 @@ import {
   normalizeTradedPicks,
   normalizeWeek,
 } from './normalize.mjs';
+import {
+  PROJECTIONS_VIEW,
+  STATS_VIEW,
+  SleeperShapeError,
+  checkedPlayerWeeks,
+  normalizePlayerProjections,
+  normalizePlayerStats,
+} from './playerStats.mjs';
 
 const NAME = 'sleeper';
 const DISPLAY_NAME = 'Sleeper';
@@ -83,6 +91,21 @@ async function walkSeasons(fetchLeague, league) {
   return { firstSeason: seasons.at(-1).season, seasons, source: HISTORY_SOURCE };
 }
 
+/**
+ * One player's season from the stats or projections endpoint, shape-checked:
+ * `{ weeks }` (the saved subset, src/sleeper/playerStats.mjs), or
+ * `{ unavailable }` with the reason when Sleeper could not be reached or
+ * answered in a shape nobody has observed. Never zeros in place of an answer.
+ */
+async function playerWeeks(fetchWeeks, view, playerId, season) {
+  try {
+    return { weeks: checkedPlayerWeeks(view, await fetchWeeks(playerId, season)) };
+  } catch (error) {
+    if (!(error instanceof SleeperError) && !(error instanceof SleeperShapeError)) throw error;
+    return { unavailable: error.message };
+  }
+}
+
 /** A normalized League, tagged with the provider it came from. */
 function leagueFrom(rawLeague, { declaredFormatType = null } = {}) {
   return { ...normalizeLeague(rawLeague, { declaredFormatType }), provider: NAME };
@@ -143,6 +166,18 @@ function instance(client, { config = null, league = null } = {}) {
     },
 
     /**
+     * One player's regular-season stats (or projections) for `season`, as the
+     * store keeps them: `{ weeks }` or `{ unavailable }` (playerWeeks). The
+     * caller caches it (src/pipeline.mjs#readPlayerStats, readPlayerProjections).
+     */
+    fetchPlayerStats(playerId, season) {
+      return playerWeeks(client.playerStats, STATS_VIEW, playerId, season);
+    },
+    fetchPlayerProjections(playerId, season) {
+      return playerWeeks(client.playerProjections, PROJECTIONS_VIEW, playerId, season);
+    },
+
+    /**
      * Sleeper's own idea of the current week: the league's, else the NFL
      * state's. Null when neither says.
      */
@@ -170,6 +205,10 @@ export const sleeperProvider = Object.freeze({
     playerAge: true,
     managerNames: true,
     scoringDefaults: true,
+    // Per-player NFL stats and projections, from endpoints Sleeper does not
+    // document (docs/sleeper-data.md, "Observed, not documented").
+    playerStats: true,
+    playerProjections: true,
   }),
   // FantasyCalc keys its players by Sleeper ID.
   playerIdSpace: 'sleeper',
@@ -208,5 +247,15 @@ export const sleeperProvider = Object.freeze({
   /** A saved bundle as WeekData. Pure: reads nothing, fetches nothing. */
   normalizeWeek(rawBundle, context = {}) {
     return normalizeWeek(rawBundle, context);
+  },
+
+  /** A saved stats record as week-by-week player facts (src/sleeper/playerStats.mjs). Pure. */
+  normalizePlayerStats(saved, options) {
+    return normalizePlayerStats(saved, options);
+  },
+
+  /** A saved projections record as week-by-week projections. Pure. */
+  normalizePlayerProjections(saved, options) {
+    return normalizePlayerProjections(saved, options);
   },
 });

@@ -26,6 +26,7 @@
 import { playerFor } from '../league/players.mjs';
 import { claimMarket } from './faab.mjs';
 import { bestLineup, eligiblePositions } from './lineup.mjs';
+import { starterValueSource } from './starterValue.mjs';
 import { reportedOnBye, reportedPoints } from './week.mjs';
 
 const round1 = (value) => Math.round(value * 10) / 10;
@@ -59,9 +60,13 @@ function pointsPerGame(playerId, weeks) {
  *
  * `byPosition` counts what is rostered at each position a starting slot can
  * use, beside how many slots are that position's alone. `projectedStarters`
- * is the best legal lineup on points per rostered game before the move — the
- * one place quality enters, and the reason a depth add and a hole filled read
+ * is the best legal lineup on `valueOf` before the move — the one place
+ * quality enters, and the reason a depth add and a hole filled read
  * differently.
+ *
+ * `valueOf(id)` is a number (points per game) or null (no score), or an object
+ * `{ value, pointsPerGame, ...detail }` (starterValue.mjs): the solver ranks
+ * on `value`, and a starter carries the rest beside it.
  */
 export function positionalShape({ playerIds, startingSlots, players, valueOf }) {
   const startable = new Set(startingSlots.flatMap(eligiblePositions));
@@ -80,14 +85,24 @@ export function positionalShape({ playerIds, startingSlots, players, valueOf }) 
     };
   }
 
-  const { lineup } = bestLineup({
+  const valued = new Map(
+    roster.map((entry) => {
+      const raw = valueOf(entry.id);
+      return [entry.id, raw !== null && typeof raw === 'object' ? raw : { value: raw, pointsPerGame: raw }];
+    }),
+  );
+  const { lineup, total } = bestLineup({
     slots: startingSlots,
-    candidates: roster.map((entry) => ({ ...entry, points: valueOf(entry.id) ?? 0 })),
+    candidates: roster.map((entry) => ({ ...entry, points: valued.get(entry.id).value ?? 0 })),
   });
 
   return {
     byPosition,
     flexSlots: startingSlots.filter((slot) => eligiblePositions(slot).length > 1),
+    // The lineup's weekly points on `valueOf`: an unscored starter and an
+    // empty slot add nothing, and `unscoredStarters` counts the former.
+    lineupPoints: round1(total),
+    unscoredStarters: lineup.filter(({ entry }) => entry && valued.get(entry.id).value === null).length,
     projectedStarters: lineup.map(({ slot, entry }) =>
       entry
         ? {
@@ -95,7 +110,7 @@ export function positionalShape({ playerIds, startingSlots, players, valueOf }) 
             id: entry.id,
             name: entry.player.name,
             position: entry.player.position,
-            pointsPerGame: valueOf(entry.id),
+            ...detailOf(valued.get(entry.id)),
           }
         : // An empty slot is the loudest need a roster can have; it stays
           // in the list rather than disappearing from it.
@@ -103,6 +118,9 @@ export function positionalShape({ playerIds, startingSlots, players, valueOf }) 
     ),
   };
 }
+
+/** A valued player's fields on a starter line: everything but the ranking value, which is the solver's. */
+const detailOf = ({ value, ...detail }) => detail;
 
 /** Which slot a player holds in a shape's projected lineup, or null if benched. */
 const slotIn = (shape, playerId) => shape.projectedStarters.find((starter) => starter.id === playerId)?.slot ?? null;
@@ -124,7 +142,19 @@ function rosterAfter(before, side) {
   return [...before.filter((id) => !gaveUp.has(id)), ...side.received.players.map((p) => p.id)];
 }
 
-function sideRoster({ side, week, weeks, startingSlots, players }) {
+/**
+ * Every player on a side's roster before and after its trade in `week`, once
+ * each: the players a lineup solver ranks, and so the ones whose stats it needs.
+ * A side with no matchup data on disk for `week` has no roster and adds none.
+ */
+export function sideRosterIds({ side, week, weeks }) {
+  const fielded = weeks.find((entry) => entry.week === week)?.rosters.find((r) => r.rosterId === side.rosterId);
+  if (!fielded) return [];
+  const before = rosterBefore(fielded, side);
+  return [...new Set([...before, ...rosterAfter(before, side)].map(String))];
+}
+
+function sideRoster({ side, week, weeks, startingSlots, players, starterValues }) {
   const fielded = weeks.find((entry) => entry.week === week)?.rosters.find((r) => r.rosterId === side.rosterId);
   if (!fielded) {
     return {
@@ -136,7 +166,10 @@ function sideRoster({ side, week, weeks, startingSlots, players }) {
   }
 
   const priorWeeks = weeks.filter((entry) => entry.week < week);
-  const valueOf = (id) => pointsPerGame(id, priorWeeks);
+  // The solver ranks on per-game averages and this week's projection when the
+  // caller read them, else on points per rostered game from the matchups.
+  const source = starterValues ? starterValueSource({ ...starterValues, week }) : null;
+  const valueOf = source ? source.valueOf : (id) => pointsPerGame(id, priorWeeks);
   const shape = (ids) => positionalShape({ playerIds: ids, startingSlots, players, valueOf });
   const beforeIds = rosterBefore(fielded, side);
   const before = shape(beforeIds);
@@ -145,8 +178,9 @@ function sideRoster({ side, week, weeks, startingSlots, players }) {
   return {
     roster: {
       asOfWeek: week,
-      valueBasis:
-        priorWeeks.length > 0
+      valueBasis: source
+        ? source.basis
+        : priorWeeks.length > 0
           ? `points per rostered game, weeks ${priorWeeks[0].week}–${priorWeeks.at(-1).week}`
           : 'no earlier week on disk; every player is unscored',
       before,
@@ -258,6 +292,21 @@ export function scoringContext(scoring, positions) {
  * @param weeks               `[{ week, rosters }]` with WeekData rosters
  *                            (normalizeWeek), every week on disk — before
  *                            the move for its shape, after it for its history
+ * @param settledWeeks        the week numbers whose result is final
+ *                            (pipeline.mjs#isSettledSnapshot), or null for
+ *                            all. Only these weeks enter `playerHistory`: a
+ *                            week not played yet has no score (a 0 would be
+ *                            invented) and a lineup its manager may not have
+ *                            set. When a week is left out, each transaction
+ *                            carries `historyThrough` (the last week the
+ *                            history covers, or null) and `historyLeftOut`
+ *                            (the weeks on disk it leaves out).
+ * @param starterValues       what the lineup solver ranks on, from
+ *                            pipeline.mjs#readStarterValues (its fields are
+ *                            starterValue.mjs#starterValueSource's, less the
+ *                            week); omitted, it ranks on points per rostered
+ *                            game from the matchups, which counts a missed
+ *                            game as 0 and ignores the coming week
  * @param market              `{ bids, releasedPools }`: the week's bids from
  *                            faab.mjs#weekBids (won and lost) and, in a
  *                            guillotine league, buildFaabMarket's pools. Gives
@@ -275,10 +324,16 @@ export function enrichTransactions({
   weeks = [],
   seasonTransactions = null,
   market = null,
+  settledWeeks = null,
+  starterValues = null,
 }) {
   const names = new Map(teams.map((team) => [team.rosterId, team.name]));
   const teamName = (rosterId) => names.get(rosterId) ?? `Roster ${rosterId}`;
   const ordered = [...weeks].sort((a, b) => a.week - b.week);
+  const settled = settledWeeks === null ? null : new Set(settledWeeks);
+  const played = settled === null ? ordered : ordered.filter(({ week }) => settled.has(week));
+  const historyThrough = played.length > 0 ? played[played.length - 1].week : null;
+  const historyLeftOut = ordered.filter(({ week }) => !played.some((p) => p.week === week)).map(({ week }) => week);
 
   // The week's own transactions are part of the season's ledger even when the
   // caller's season list was loaded before they were.
@@ -302,6 +357,7 @@ export function enrichTransactions({
             weeks: ordered,
             startingSlots: league.startingSlots ?? [],
             players,
+            starterValues,
           }),
         };
         if (side.waiverBid !== undefined) {
@@ -328,7 +384,8 @@ export function enrichTransactions({
         }
         return enriched;
       }),
-      playerHistory: playerHistory(transaction, ordered, teamName),
+      playerHistory: playerHistory(transaction, played, teamName),
+      ...(historyLeftOut.length > 0 ? { historyThrough, historyLeftOut } : {}),
       scoring: scoringContext(league.format?.scoring, positions),
     };
   });

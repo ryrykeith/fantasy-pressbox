@@ -180,6 +180,19 @@ for (const provider of Object.keys(PROVIDERS)) {
   });
 }
 
+// Not about rivalries: this harness is the one that builds a trade report end
+// to end, so it also checks that prepareEdition reads each moved player's role
+// ahead (src/pipeline.mjs#readProjectedRoles). The fake Sleeper API answers no
+// projection, so each one is unavailable with the reason, never a 0.
+test('sleeper: a trade report reads each moved player\'s role ahead, and one that cannot be read says why', async () => {
+  const { context } = await build('sleeper', 'trade-report', 1);
+  const moved = context.trades[0].sides.flatMap((side) => [...side.received.players, ...side.gaveUp.players]);
+  assert.ok(moved.length);
+  for (const player of moved) assert.match(player.roleAhead.unavailable, /./);
+  assert.equal(context.restOfSeason.weeks, 'weeks 1–18');
+  assert.equal(context.unavailable.find((entry) => entry.field === 'projections'), undefined);
+});
+
 test('sleeper: a trade between rivals is flagged in the trade report, and the prompt says what to do with it', async () => {
   // The fixture's one completed week 1 trade is Bye Week Blues and Punt Intended's.
   const { context, prompt } = await build('sleeper', 'trade-report', 1);

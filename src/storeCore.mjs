@@ -17,9 +17,14 @@
  *   tank-watch/<season>/week-<n>.json   the draft order a tank watch reported
  *   editions/<season>/week-<n>-<task>.json  the whole reply an edition was recorded from
  *   league-history/<season>/league.json     the seasons the league has run, as its provider reported them
+ *   player-stats/<season>/<player id>.json  one NFL player's settled weeks, as his provider reported them
+ *   player-projections/<season>/week-<n>.json  projections as fetched for that week, by player
  *
- * league-history is a cache, not history: it can be read from the provider
- * again at any time, so the league file (src/leagueFile.mjs) does not carry it.
+ * league-history and player-stats are caches, not history: they can be read
+ * from the provider again at any time, so the league file (src/leagueFile.mjs)
+ * does not carry them. player-projections is not carried either (yet):
+ * projections are as of their fetch, so the file keeps what a week's
+ * report read, but the league file's schema has no kind for it.
  *
  * This module has no node: imports. A back end supplies five operations:
  *   read(kind, season, file)         → the saved value, or null
@@ -30,6 +35,16 @@
  */
 
 const WEEK_FILE = /^week-(\d+)\.json$/;
+
+/** A player ID safe to use as a file name: a provider's IDs are digits, or a team code for a defense. */
+const PLAYER_ID = /^[A-Za-z0-9_-]{1,40}$/;
+
+/** `<player id>.json`, refusing an ID that could name a path. */
+function playerFile(playerId) {
+  const id = String(playerId);
+  if (!PLAYER_ID.test(id)) throw new Error(`"${id.slice(0, 40)}" is not a player ID the store can file.`);
+  return `${id}.json`;
+}
 
 /** Where an edition's reply is kept: `week-<n>-<task>.json`. */
 const editionFile = (week, task) => `week-${week}-${task}.json`;
@@ -195,6 +210,32 @@ export function createStoreOver(backend) {
     },
     loadMarketValues(season, week) {
       return read('market', season, weekFile(week));
+    },
+
+    /**
+     * One NFL player's regular-season stats for `season`, as his provider
+     * reported them (src/pipeline.mjs#readPlayerStats): `{ provider, playerId,
+     * season, fetchedAt, settledThrough, weeks }`. Only settled weeks are kept,
+     * and a settled week is fixed, so it is fetched once.
+     */
+    savePlayerStats(season, playerId, record) {
+      return write('player-stats', season, playerFile(playerId), record);
+    },
+    loadPlayerStats(season, playerId) {
+      return read('player-stats', season, playerFile(playerId));
+    },
+
+    /**
+     * The player projections a week's report read (src/pipeline.mjs#
+     * readPlayerProjections): `{ provider, season, week, players: { <id>:
+     * { fetchedAt, weeks } } }`. Projections move daily, so like the market
+     * the first fetch for a week is the one that counts.
+     */
+    savePlayerProjections(season, week, record) {
+      return write('player-projections', season, weekFile(week), record);
+    },
+    loadPlayerProjections(season, week) {
+      return read('player-projections', season, weekFile(week));
     },
 
     /**

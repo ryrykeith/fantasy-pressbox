@@ -307,6 +307,9 @@ test('draftPicks: an ESPN dynasty trade report does not claim the trade had no p
   const found = assertEntry(context, 'draftPicks', /ESPN traded picks are not read in this version/);
   assert.match(found.instruction, /Do not say whether any trade included draft picks/);
   for (const side of context.trades[0].sides) assert.ok(!('picks' in side.received), side.team);
+  // With no picks read there is no draft position to read and no tank: `draftPicks` covers it.
+  assert.equal(context.unavailable.find((entry) => entry.field === 'tankSignals'), undefined);
+  for (const side of context.trades[0].sides) assert.ok(!('draftPosition' in side) && !('tankSignal' in side), side.team);
 });
 
 test('playerAge: unavailable on ESPN, which supplies no age', async (t) => {

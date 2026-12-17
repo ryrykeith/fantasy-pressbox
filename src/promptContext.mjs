@@ -10,7 +10,8 @@
  * business printing that number. Keeping facts in structured form rather than
  * prose is what makes that rule enforceable.
  */
-import { rankEmojiOf, resolveFutureStockWeights, resolveRankingChoice } from './settings.mjs';
+import { ageStageSummary, ageStageText, playerAgeStage } from './analysis/fiveYearPlan.mjs';
+import { rankEmojiOf, resolveAgeCurves, resolveFutureStockWeights, resolveRankingChoice } from './settings.mjs';
 import {
   capabilityGap,
   hasMatchups,
@@ -24,7 +25,14 @@ import { describePlayer } from './league/players.mjs';
 import { currentSeeds, seedsByWinsThenPointsFor } from './analysis/standings.mjs';
 import { prospectBoardView } from './prospectBoard.mjs';
 import { TANK_WATCH_TASK, tankWatchPrize, tankWatchUnavailable, tankWatchView } from './tankWatch.mjs';
-import { draftProjectionView, pickProjection, tradePicksUnavailable, tradeProspectBoard } from './tradePicks.mjs';
+import { draftProjectionView, pickProjection, tradedPicksOf, tradePicksUnavailable, tradeProspectBoard } from './tradePicks.mjs';
+import {
+  draftOrderUnprojectedReason,
+  sideDraftPosition,
+  startingLineupPoints,
+  tankSignalsUnavailable,
+} from './tradeDraftPosition.mjs';
+import { lineupEffect } from './tradeFit.mjs';
 import { FUTURE_STOCK_TASK, futureStockUnavailable, futureStockView, refuseFutureStock } from './futureStock.mjs';
 import { ordinal } from './leagueAge.mjs';
 import { describeRankingEdition, describeWeeks, rankingGap, summarizeSkippedWeeks } from './rankingGap.mjs';
@@ -308,7 +316,11 @@ function describePositionalValue(scoring) {
       instruction:
         'Treat quarterback quality as worth more than the raw ranking weight suggests — the ' +
         'scarcity compounds. A team starting two quarterbacks it trusts holds a structural ' +
-        'advantage over one streaming the second, even when the rest of the rosters look level.',
+        'advantage over one streaming the second, even when the rest of the rosters look level. The ' +
+        'scarcity is in quarterbacks who start. A backup who starts only when the quarterback above him ' +
+        'is out (a contingent backup) is insurance, worth a line at most and only for the chance he starts ' +
+        'again: never weigh him as a starter, as meaningful superflex depth, or as a meaningful cost to the ' +
+        'team that gives him up.',
     });
   }
 
@@ -417,6 +429,13 @@ function editorialView(config, format, task) {
     // `win-now`, `rebuild`), so a ranking can say so; null when the league
     // wrote its own weights. The prompts never print the numbers.
     ...(RANKING_TASKS.includes(task) ? rankingChoiceView(config.rankings, formatType) : {}),
+    // A dynasty trade report follows the preset a league declares (win-now
+    // or rebuild) when it weighs this season against the ones after it. Only
+    // a declared preset travels, never the weights, and resolving it refuses
+    // one this format does not have, as a ranking would.
+    ...(task === 'trade-report' && formatType === 'dynasty' && config.rankings?.preset
+      ? { rankingPreset: resolveRankingChoice(config.rankings, formatType).preset }
+      : {}),
     // The future stock edition has its own set rather than its league
     // format's: the dynasty set has no age factor and weighs this week's form
     // far more than a forward-looking ranking should.
@@ -648,10 +667,28 @@ function teamStandingView(team, seeds, headToHead) {
 /** Current seeds where the league seeds by wins then points for, else null (the seed is not known). */
 const seedsFor = (league, teams) => (seedsByWinsThenPointsFor(league) ? currentSeeds(teams) : null);
 
-/** A projected lineup as lines: "WR DJ Moore 14.1", or "WR EMPTY" for a hole. */
+/**
+ * What a starter was ranked on. Ranked on points per rostered game (no
+ * `projection` key): "14.1". Ranked on per-game average and projection:
+ * "14.1/g, proj 13.2"; a player with no projection to blend says why
+ * ("9.6/g, bye") and is ranked on his average alone. A contingent backup
+ * reads "fill-in games not counted, proj 3.1" (or "no projection: 0"): he is
+ * ranked on his projection alone.
+ */
+function starterValueText(starter) {
+  if (starter.contingent) {
+    const projection = !('projection' in starter) || starter.projection === null ? 'no projection: 0' : `proj ${starter.projection}`;
+    return `fill-in games not counted, ${projection}`;
+  }
+  if (!('projection' in starter)) return `${starter.pointsPerGame ?? 'unscored'}`;
+  const average = starter.pointsPerGame === null ? 'no games' : `${starter.pointsPerGame}/g`;
+  return `${average}, ${starter.projection === null ? starter.projectionNote : `proj ${starter.projection}`}`;
+}
+
+/** A projected lineup as lines: "WR DJ Moore 14.1/g, proj 13.2", or "WR EMPTY" for a hole. */
 const starterLines = (shape) =>
   shape.projectedStarters.map((starter) =>
-    starter.id ? `${starter.slot} ${starter.name} ${starter.pointsPerGame ?? 'unscored'}` : `${starter.slot} EMPTY`,
+    starter.id ? `${starter.slot} ${starter.name} ${starterValueText(starter)}` : `${starter.slot} EMPTY`,
   );
 
 /** "QB 2, RB 4, WR 5, TE 2" — how deep the roster is at each startable position. */
@@ -702,23 +739,43 @@ function pickView(pick, { teamsById, seeds, headToHead, market, draftOrder, boar
  * generic (untiered) value. Summed here so the model compares two numbers
  * rather than doing arithmetic, and anything unpriced is named rather than
  * counted as zero.
+ *
+ * `bestAsset` is the single most valuable item in the total, so a total built
+ * from several middling pieces is never read as one premium piece: a market
+ * pays more for one star than for the same value spread across three players.
+ * Null when nothing is priced. `count` is every item on the list, priced or
+ * not, so the model can say a sum is built from more pieces.
+ *
+ * Used for what a side received and for what it gave up.
  */
-function receivedTotal(received, market, { withPicks }) {
+function marketTotal(received, market, { withPicks, nameOf }) {
   let value = 0;
+  let bestAsset = null;
   const unpriced = [];
+  const add = (item, worth) => {
+    value += worth;
+    if (!bestAsset || worth > bestAsset.value) bestAsset = { item, value: worth };
+  };
   for (const player of received.players) {
     const entry = market.players[player.id];
-    if (entry) value += entry.value;
-    else unpriced.push(player.name);
+    if (entry) add(nameOf(player), entry.value);
+    else unpriced.push(nameOf(player));
   }
   if (withPicks) {
     for (const pick of received.picks) {
       const generic = market.picks[`${pick.season}-${pick.round}`]?.generic;
-      if (Number.isFinite(generic)) value += generic;
-      else unpriced.push(`${pick.season} round ${pick.round} pick`);
+      const item = `${pick.season} round ${pick.round} pick`;
+      if (Number.isFinite(generic)) add(item, generic);
+      else unpriced.push(item);
     }
   }
-  return { value, basis: withPicks ? 'players plus picks at their generic value' : 'players only', unpriced };
+  return {
+    value,
+    basis: withPicks ? 'players plus picks at their generic value' : 'players only',
+    bestAsset,
+    count: received.players.length + (withPicks ? received.picks.length : 0),
+    unpriced,
+  };
 }
 
 /**
@@ -755,6 +812,26 @@ const playerHistoryView = (history, describe) =>
       (w) => `week ${w.week}: ${w.team}, ${weekPointsLine(w)}${w.started ? ', started' : ', benched'}`,
     ),
   }));
+
+/**
+ * What `playerHistory` leaves out, for the model to read: a week on disk that
+ * is not settled has no score and no lineup worth citing, so a player with no
+ * line for it was not "scoreless" in it. Null when the history covers every
+ * week on disk.
+ */
+const playerHistoryNote = (transaction) => {
+  const left = transaction.historyLeftOut ?? [];
+  if (left.length === 0) return null;
+  const covers =
+    transaction.historyThrough === null || transaction.historyThrough === undefined
+      ? 'no week is settled yet'
+      : `it covers weeks through ${transaction.historyThrough}`;
+  const list = left.length === 1 ? `week ${left[0]} is` : `weeks ${left.join(', ')} are`;
+  return (
+    `${list} not played yet, so ${covers}. Never write that a player scored 0 or was benched in a week ` +
+    'that is not listed: it has not been played.'
+  );
+};
 
 /**
  * Every completed waiver claim and free-agent move in the week, one entry per
@@ -796,10 +873,276 @@ function pickupsView(transactions, { league = null, teams, players, headToHead }
           ...(side.market ? { market: side.market } : {}),
           roster: sideRosterView(side),
           playerHistory: playerHistoryView(transaction.playerHistory, describe),
+          ...(playerHistoryNote(transaction) ? { playerHistoryNote: playerHistoryNote(transaction) } : {}),
           scoring: transaction.scoring,
         };
       }),
     );
+}
+
+/** "SWR 2" for a depth chart slot; null when there is no slot or it names neither position nor order. */
+function depthChartLabel(depthChart) {
+  if (!depthChart) return null;
+  const label = [depthChart.position, depthChart.order].filter((part) => part !== null && part !== undefined).join(' ');
+  return label || null;
+}
+
+/**
+ * One season of a moved player's availability (src/analysis/availability.mjs)
+ * as facts with their season. Only what is known travels: a missed week is a
+ * regular starter's alone; a backup's weeks without a game say he did not
+ * play, and his snap share is left out, because it measures his role.
+ */
+function availabilitySeasonView(season, id) {
+  const base = { season: season.season, through: `week ${season.throughWeek}` };
+  if (season.unavailable?.[id]) return { ...base, unavailable: season.unavailable[id] };
+  const facts = season.players?.[id];
+  if (!facts) return null;
+  if (!facts.onRecord && !facts.missedWeeks.length) {
+    return { ...base, noStatsOnRecord: `No NFL game or stats row on record for him in ${season.season}.` };
+  }
+  const view = {
+    ...base,
+    role:
+      facts.role === 'starter'
+        ? `regular starter (${facts.roleFrom.map((from) => (from === 'starts' ? 'started most of the games he played' : "top of his position on today's depth chart")).join('; ')})`
+        : facts.role === 'backup'
+          ? facts.fillInStarts
+            ? 'backup (his starts this season were fill-ins: see roleAhead)'
+            : 'backup'
+          : 'role not known',
+    gamesPlayed: facts.gamesPlayed,
+    ...(facts.teamGames !== null ? { teamGames: facts.teamGames } : {}),
+    gamesStarted: facts.gamesStarted,
+  };
+  if (facts.gamesStarted === null) view.gamesStartedUnknown = 'Starts were not reported for these games.';
+  else if (facts.startsUnknown) view.gamesStartedUnknown = `Starts were not reported for ${facts.startsUnknown} of the games played.`;
+  if (facts.role === 'starter') view.missedWeeks = facts.missedWeeks;
+  if (facts.didNotPlayWeeks.length) {
+    view.didNotPlay = {
+      weeks: facts.didNotPlayWeeks,
+      why:
+        facts.role === 'backup'
+          ? 'did not play (backup): his team played, he was not its regular starter'
+          : 'did not play: whether he was a regular starter is not known',
+    };
+  }
+  if (facts.unaccountedWeeks.length) view.weeksWithoutAGameByeUnknown = facts.unaccountedWeeks;
+  if (facts.byeWeeks.length) view.byeWeeks = facts.byeWeeks;
+  if (facts.snapShare !== null) {
+    view.offensiveSnapShare = `${Math.round(facts.snapShare * 100)}%`;
+    view.snapShareGames = facts.snapShareGames;
+  }
+  view.pointsPerGamePlayed = facts.pointsPerGamePlayed;
+  if (facts.fillInStarts) view.pointsPerGamePlayedNote = 'Includes his fill-in starts: not his expected weekly output.';
+  return view;
+}
+
+/** "weeks 7–18", or "week 7" for one week. */
+const weekSpan = (from, through) => (from === through ? `week ${from}` : `weeks ${from}–${through}`);
+
+/**
+ * A rest-of-season projection (src/analysis/projectedRole.mjs) in words:
+ * "about 8.2 a week (weeks 7–18)" when it is steady, "about 8.2 a week
+ * through week 8, about 4.0 from week 9" where it changes level.
+ */
+function restOfSeasonText(segments) {
+  const about = (segment) => `about ${segment.pointsPerGame.toFixed(1)} a week`;
+  if (segments.length === 1) {
+    const [only] = segments;
+    return `${about(only)} (${weekSpan(only.fromWeek, only.throughWeek)})`;
+  }
+  return segments
+    .map((segment, index) => {
+      const when =
+        index === 0
+          ? `through week ${segment.throughWeek}`
+          : index === segments.length - 1
+            ? `from week ${segment.fromWeek}`
+            : `in ${weekSpan(segment.fromWeek, segment.throughWeek)}`;
+      return `${about(segment)} ${when}`;
+    })
+    .join(', ');
+}
+
+/**
+ * Whether a moved player's starts were fill-ins, as facts: the weeks he
+ * started and, for a contingent backup, who was out above him each of those
+ * weeks and his average from those games, labelled as a fill-in figure.
+ */
+function fillInView(entry, describeAbove) {
+  if (entry.contingentUnknown) return { fillInCheck: `Not known: ${entry.contingentUnknown}` };
+  const role = entry.role;
+  if (!role) return {};
+  const view = { startsThisSeason: role.startWeeks };
+  if (role.contingent) {
+    const out = [...new Set(role.fillIns.flatMap((fillIn) => fillIn.outAbove))];
+    return {
+      ...view,
+      role: 'contingent backup',
+      fillIn: {
+        weeks: role.fillIns.map((fillIn) => fillIn.week),
+        why:
+          `every start came in a week a player listed above him on today's depth chart did not play ` +
+          `(${role.fillIns.map((fillIn) => `week ${fillIn.week}: ${fillIn.outAbove.map(describeAbove).join(', ')} out`).join('; ')})`,
+        above: out.map(describeAbove),
+        pointsPerGame: role.fillInPointsPerGame,
+        note: 'A fill-in figure from those starts, not his expected weekly output.',
+      },
+    };
+  }
+  if (!role.startWeeks.length) return view;
+  if (role.unknown) return { ...view, fillInCheck: `Not known: ${role.unknown}` };
+  if (!entry.depthChart) {
+    return { ...view, fillInCheck: 'Not known: he has no slot on today\'s depth chart.' };
+  }
+  return { ...view, startsWereFillIns: false };
+}
+
+/**
+ * A moved player's role ahead (src/pipeline.mjs#readProjectedRoles): his
+ * projected points a week for the rest of the regular season, split where the
+ * projection changes level, the weeks it does not project him to play, and
+ * whether his starts were fill-ins. Null when none was read at all.
+ */
+function roleAheadView(roles, id, describeAbove) {
+  if (!roles || typeof roles.unavailable === 'string') return null;
+  if (roles.restOfSeasonOver) return null;
+  const entry = roles.players[id];
+  if (!entry) return null;
+  const projection = entry.restOfSeason;
+  if (!projection) return { unavailable: roles.unavailable[id], ...fillInView(entry, describeAbove) };
+  const view = {
+    restOfSeason: projection.segments.length
+      ? restOfSeasonText(projection.segments)
+      : `no projection for ${weekSpan(projection.fromWeek, projection.throughWeek)}`,
+  };
+  if (projection.segments.length > 1) {
+    view.restOfSeasonLevels = projection.segments.map((segment) => ({
+      weeks: weekSpan(segment.fromWeek, segment.throughWeek),
+      pointsPerGame: segment.pointsPerGame,
+      projectedGames: segment.weeks,
+    }));
+  }
+  if (projection.segments.length && projection.notProjectedWeeks.length) view.notProjectedWeeks = projection.notProjectedWeeks;
+  if (projection.byeWeek !== null) view.byeWeek = projection.byeWeek;
+  return { ...view, ...fillInView(entry, describeAbove) };
+}
+
+/**
+ * Where the moved players' rest-of-season projections come from, and the
+ * share a projection must change by to be split.
+ */
+function projectedRolesMetaView(roles) {
+  return {
+    source: roles.source,
+    weeks: weekSpan(roles.fromWeek, roles.throughWeek),
+    points: roles.points,
+    splitWhenLevelChangesBy: `${Math.round(roles.share * 100)}%`,
+    ...(roles.caveats?.length ? { pointsCaveats: roles.caveats } : {}),
+  };
+}
+
+/**
+ * The `unavailable` entries for the role ahead: no rest-of-season projections
+ * (none read, or the regular season over), or no way to check fill-in starts.
+ */
+function projectedRolesUnavailable(roles) {
+  if (!roles || typeof roles.unavailable === 'string') {
+    return [
+      {
+        field: 'projections',
+        why:
+          (roles?.unavailable
+            ? `Rest-of-season projections are not reported for this league: ${roles.unavailable}`
+            : 'Rest-of-season projections were not read for this edition.') +
+          ' A player traded recently has played only a few games for his new team.',
+        instruction:
+          'Do not state, estimate or recall any player\'s projection for the rest of the season, and do not say ' +
+          'his role is growing or shrinking. Do not call any player a fill-in starter. Treat a game or two of ' +
+          'post-trade production in `playerHistory` as a small sample, not evidence.',
+      },
+    ];
+  }
+  if (roles.restOfSeasonOver) {
+    return [
+      {
+        field: 'projections',
+        why: `The regular season ends in week ${roles.throughWeek}, so no regular-season week is left to project.`,
+        instruction: 'Say nothing about any player\'s projected role for the rest of this regular season.',
+      },
+    ];
+  }
+  if (roles.contingentUnavailable) {
+    return [
+      {
+        field: 'fillInStarts',
+        why: `Whether a player's starts were fill-ins is not checked: ${roles.contingentUnavailable}`,
+        instruction: 'Do not call any player a fill-in or contingent starter, and do not say his starts were his role.',
+      },
+    ];
+  }
+  return [];
+}
+
+/** A moved player's availability, this season first, one entry per season; null when none was read. */
+function availabilityView(availability, id) {
+  if (!availability || availability.unavailable) return null;
+  return availability.seasons.map((season) => availabilitySeasonView(season, id)).filter(Boolean);
+}
+
+/**
+ * Where the moved players' availability comes from: the source, the seasons
+ * and weeks it covers, and the points it reports, with every way those points
+ * differ from the league's own scoring (src/pipeline.mjs#playerPointsScoring).
+ */
+function availabilityMetaView(availability) {
+  return {
+    source: availability.source,
+    seasons: availability.seasons.map((season) => ({ season: season.season, through: `week ${season.throughWeek}` })),
+    points: availability.points,
+    ...(availability.caveats.length ? { pointsCaveats: availability.caveats } : {}),
+  };
+}
+
+/** The `unavailable` entries for availability: none read at all, or a season's byes unknown. */
+function availabilityUnavailable(availability, context) {
+  if (!availability || availability.unavailable) {
+    return [
+      {
+        field: 'availability',
+        why: availability?.unavailable
+          ? `Games played, started and missed are not reported for this league: ${availability.unavailable}`
+          : 'Games played, started and missed were not read for this edition.',
+        instruction:
+          'Do not state, estimate or recall how many games any player has played, started or missed, or his snap ' +
+          'share, and do not call any player durable or fragile. Grade on the other facts, and say once that ' +
+          'availability was not available.',
+      },
+    ];
+  }
+  const unaccounted = new Set();
+  for (const trade of context.trades ?? []) {
+    for (const side of trade.sides ?? []) {
+      const backedUp = (side.lineupEffect?.depthMove?.depth ?? []).flatMap((entry) => entry.backsUp);
+      for (const player of [...side.received.players, ...side.gaveUp.players, ...backedUp]) {
+        for (const season of player.availability ?? []) {
+          if (season.weeksWithoutAGameByeUnknown) unaccounted.add(season.season);
+        }
+      }
+    }
+  }
+  const seasons = availability.seasons.filter((season) => season.byeWeeksUnavailable && unaccounted.has(season.season));
+  if (!seasons.length) return [];
+  return [
+    {
+      field: 'availabilityByeWeeks',
+      why: seasons.map((season) => season.byeWeeksUnavailable).join(' '),
+      instruction:
+        'A week in `weeksWithoutAGameByeUnknown` may have been his bye: do not call it a missed game, and quote no ' +
+        'number of team games where `teamGames` is not given.',
+    },
+  ];
 }
 
 /**
@@ -821,13 +1164,88 @@ function tradesView(
     withPicks,
     market,
     draftOrder = null,
+    draftRule = null,
     board = null,
     rivalriesBetween = () => [],
+    availability = null,
+    projectedRoles = null,
+    ageCurves = null,
   },
 ) {
   const teamsById = new Map(teams.map((team) => [team.rosterId, team]));
+  const nameOf = (rosterId) => teamsById.get(rosterId)?.name ?? `Roster ${rosterId}`;
+  // Each side's change in projected weekly lineup points, and — where the
+  // order is projected — its draft position and any tank signal.
+  const lineupAndDraft = (side) => {
+    const lineup = startingLineupPoints(side.roster);
+    const position = draftOrder ? sideDraftPosition({ side, lineup, draftOrder, rule: draftRule, nameOf }) : null;
+    const effect = lineupEffectView(side);
+    return {
+      roster: { ...sideRosterView(side), ...(lineup ? { startingLineupPoints: lineup } : {}) },
+      ...(effect ? { lineupEffect: effect } : {}),
+      ...(position ?? {}),
+    };
+  };
+  // Which projected starters the trade changes; where it changes none, the
+  // depth it added and the starters that depth backs up, with how often they
+  // have played (src/tradeFit.mjs).
+  const lineupEffectView = (side) => {
+    const effect = lineupEffect(side.roster, players);
+    if (!effect) return null;
+    const view = {
+      startersChanged: effect.startersChanged,
+      entered: effect.entered.map(describe),
+      left: effect.left.map(describe),
+    };
+    if (!effect.depthMove) return view;
+    return {
+      ...view,
+      depthMove: {
+        read:
+          'No projected starter changes: nothing this side received enters its projected lineup, and nothing it ' +
+          'gave up was in it. This is a depth move. It is worth what that depth covers — how often the starters ' +
+          'it backs up have missed games — not the market total it took back.',
+        depth: effect.depthMove.map((entry) => ({
+          player: describe(entry.id),
+          backsUp: entry.backsUp.map((id) => {
+            const seasons = availabilityView(availability, id);
+            return { starter: describe(id), ...(seasons?.length ? { availability: seasons } : {}) };
+          }),
+          ...(entry.backsUp.length ? {} : { note: 'No projected starter plays his position: he backs up no one directly.' }),
+        })),
+      },
+    };
+  };
+  const playerName = (player) => players[player.id]?.name ?? player.name ?? `Player ${player.id}`;
   const seeds = seedsFor(league, teams);
   const describe = (id) => describePlayer(id, players[id]);
+  // The depth chart is the player file's, as downloaded: today's, not the
+  // chart when the trade was made, and the line says so.
+  const describeMoved = (id) => {
+    const slot = depthChartLabel(players[id]?.depthChart);
+    return slot ? `${describe(id)}, ${slot} on today's depth chart` : describe(id);
+  };
+  // Dynasty only: a redraft or guillotine league passes no curves, so no stage.
+  const stageOf = (id) => playerAgeStage(players[id], ageCurves);
+  const ageStage = (id) => {
+    if (!ageCurves) return {};
+    const result = stageOf(id);
+    return { ageCurve: result.stage ? { ...result, text: ageStageText(result) } : result };
+  };
+  const stageSummary = (side) =>
+    ageCurves
+      ? {
+          ageCurveSummary: {
+            received: ageStageSummary(side.received.players.map((player) => stageOf(player.id))),
+            gaveUp: ageStageSummary(side.gaveUp.players.map((player) => stageOf(player.id))),
+          },
+        }
+      : {};
+  const available = (id) => {
+    const seasons = availabilityView(availability, id);
+    const roleAhead = roleAheadView(projectedRoles, id, describeMoved);
+    return { ...ageStage(id), ...(seasons ? { availability: seasons } : {}), ...(roleAhead ? { roleAhead } : {}) };
+  };
   const picks = (list) =>
     withPicks
       ? { picks: list.map((pick) => pickView(pick, { teamsById, seeds, headToHead, market, draftOrder, board })) }
@@ -867,27 +1285,36 @@ function tradesView(
           standing: teamStandingView(teamsById.get(side.rosterId), seeds, headToHead),
           received: {
             players: side.received.players.map((player) => ({
-              player: describe(player.id),
+              player: describeMoved(player.id),
               startsAfter: startsAfter.get(player.id) ?? null,
               ...(market ? { market: playerMarket(player.id, market) } : {}),
+              ...available(player.id),
             })),
             ...picks(side.received.picks),
             ...(side.received.faab ? { faab: side.received.faab } : {}),
           },
           gaveUp: {
             players: side.gaveUp.players.map((player) => ({
-              player: describe(player.id),
+              player: describeMoved(player.id),
               startedBefore: startedBefore.get(player.id) ?? null,
               ...(market ? { market: playerMarket(player.id, market) } : {}),
+              ...available(player.id),
             })),
             ...picks(side.gaveUp.picks),
             ...(side.gaveUp.faab ? { faab: side.gaveUp.faab } : {}),
           },
-          ...(market ? { receivedMarketTotal: receivedTotal(side.received, market, { withPicks }) } : {}),
-          roster: sideRosterView(side),
+          ...(market
+            ? {
+                receivedMarketTotal: marketTotal(side.received, market, { withPicks, nameOf: playerName }),
+                gaveUpMarketTotal: marketTotal(side.gaveUp, market, { withPicks, nameOf: playerName }),
+              }
+            : {}),
+          ...stageSummary(side),
+          ...lineupAndDraft(side),
         };
       }),
       playerHistory: playerHistoryView(trade.playerHistory, describe),
+      ...(playerHistoryNote(trade) ? { playerHistoryNote: playerHistoryNote(trade) } : {}),
       scoring: trade.scoring,
     }));
 }
@@ -1144,6 +1571,8 @@ export function buildContext({
   byeExposure = null,
   enrichedTransactions = null,
   marketValues = null,
+  availability = null,
+  projectedRoles = null,
   draftOrder = null,
   previousTankWatch = null,
   prospectBoard = null,
@@ -1398,10 +1827,16 @@ export function buildContext({
   // one side received is the pick the other gave up). Empty where picks are
   // no asset.
   let tradedPicks = [];
+  // The projection the traded picks are placed by, whether or not any of them
+  // is in its class. It is what tells "nothing is projected" from "something
+  // is, just not these picks"; only the context omits it when no pick is in it.
+  let tradeProjection = null;
+  // Why no side carries a draft position, where one would be read.
+  let tankSignalsWhy = null;
   if (task === 'trade-report') {
     const withPicks = !eliminates && holdsFuturePicks;
     const tradeEntries = (enrichedTransactions ?? []).filter((transaction) => transaction.type === 'trade');
-    tradedPicks = withPicks ? tradeEntries.flatMap((trade) => trade.sides.flatMap((s) => s.received.picks)) : [];
+    tradedPicks = withPicks ? tradedPicksOf(tradeEntries) : [];
     // A traded pick is valued at its projected slot only where the order can
     // be projected; the board only travels for the class that order decides.
     const projectable = withPicks ? draftOrder : null;
@@ -1414,19 +1849,39 @@ export function buildContext({
       withPicks,
       market,
       draftOrder: projectable,
+      draftRule: config.rookieDraft?.order ?? null,
       board,
       rivalriesBetween,
+      availability,
+      projectedRoles,
+      ageCurves: league.format?.type === 'dynasty' && !eliminates ? resolveAgeCurves(config.rankings) : null,
     });
     if (trades.length) context.trades = trades;
+    // A league whose picks are an asset but whose order is not projected has
+    // no draft position to read a side from, and says why. Where picks are no
+    // asset (or none are read), the `draftPicks` entry already rules them out,
+    // and a tank needs picks.
+    if (withPicks && !projectable && trades.some((trade) => trade.sides)) {
+      tankSignalsWhy = draftOrderUnprojectedReason({ rule: config.rookieDraft?.order ?? null, league });
+    }
+    if (trades.length && availability && !availability.unavailable) {
+      context.availability = availabilityMetaView(availability);
+    }
+    if (trades.length && projectedRoles && typeof projectedRoles.unavailable !== 'string' && !projectedRoles.restOfSeasonOver) {
+      context.restOfSeason = projectedRolesMetaView(projectedRoles);
+    }
     if (market) context.marketValues = marketValuesView(market);
-    if (projectable && tradedPicks.some((pick) => String(pick.season) === projectable.draftSeason)) {
-      context.draftProjection = draftProjectionView(projectable, {
+    if (projectable) {
+      tradeProjection = draftProjectionView(projectable, {
         rule: config.rookieDraft?.order,
         teamCount: teams.length,
         playoffTeams: league.playoffTeams,
         // Sleeper reports standings only as they are now.
         asOfWeek: league.lastScoredWeek ?? week,
       });
+    }
+    if (projectable && tradedPicks.some((pick) => String(pick.season) === projectable.draftSeason)) {
+      context.draftProjection = tradeProjection;
       prize = tradeProspectBoard(
         board,
         tradedPicks.map((pick) => pickProjection(pick, { draftOrder: projectable, board })).filter(Boolean),
@@ -1532,8 +1987,12 @@ export function buildContext({
     context: shown,
     week,
     marketUnavailable: marketValues?.unavailable ?? null,
+    availability,
+    projectedRoles,
     prize,
     tradedPicks,
+    tradeProjection,
+    tankSignalsWhy,
     futureStock,
     fiveYearPlan: context.fiveYearPlan ? fiveYearPlan : null,
     pickMarketUnavailable: pickCapital?.marketUnavailable ?? null,
@@ -1573,8 +2032,12 @@ function describeMissingContext({
   context,
   week,
   marketUnavailable = null,
+  availability = null,
+  projectedRoles = null,
   prize = null,
   tradedPicks = [],
+  tradeProjection = null,
+  tankSignalsWhy = null,
   futureStock = null,
   fiveYearPlan = null,
   pickMarketUnavailable = null,
@@ -1791,7 +2254,18 @@ function describeMissingContext({
 
   if (task === 'trade-report') {
     missing.push(
-      ...describeMissingTradeContext({ context, marketUnavailable, tradedPicks, prize, capabilities, providerName }),
+      ...describeMissingTradeContext({
+        context,
+        marketUnavailable,
+        tradedPicks,
+        tradeProjection,
+        tankSignalsWhy,
+        prize,
+        capabilities,
+        providerName,
+        availability,
+        projectedRoles,
+      }),
     );
   } else if (task === 'waiver-report') {
     missing.push(...describeMissingPickupContext({ providerName }));
@@ -1890,12 +2364,20 @@ function describeMissingTradeContext({
   context,
   marketUnavailable,
   tradedPicks = [],
+  tradeProjection = null,
+  tankSignalsWhy = null,
   prize = null,
   capabilities = {},
   providerName = 'Sleeper',
+  availability = null,
+  projectedRoles = null,
 }) {
   const missing = [];
   const formatType = context.league.format?.type;
+
+  missing.push(...availabilityUnavailable(availability, context));
+  missing.push(...projectedRolesUnavailable(projectedRoles));
+  if (tankSignalsWhy) missing.push(tankSignalsUnavailable(tankSignalsWhy));
 
   if (!context.marketValues) {
     missing.push({
@@ -1920,7 +2402,7 @@ function describeMissingTradeContext({
     missing.push(
       ...tradePicksUnavailable({
         picks: tradedPicks,
-        draftProjection: context.draftProjection ?? null,
+        draftProjection: tradeProjection,
         board: prize,
       }),
     );
@@ -1950,14 +2432,8 @@ function describeMissingTradeContext({
       why: 'Nothing here records why any manager made a trade.',
       instruction:
         'Do not state a motive as fact. Inferring a plan from roster and standing is fine if it is ' +
-        'clearly framed as your read.',
-    },
-    {
-      field: 'projections',
-      why: 'No player projections are included, and a player traded recently has played only a few games for his new team.',
-      instruction:
-        'Do not cite projected points. Treat a game or two of post-trade production in `playerHistory` as ' +
-        'a small sample, not evidence.',
+        'clearly framed as your read. A `tankSignal` is evidence for such a read, not a record of what ' +
+        'a manager intends: never write that a team is tanking as a fact.',
     },
     injuryDetailUnavailable(providerName),
   );

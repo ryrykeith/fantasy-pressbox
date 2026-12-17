@@ -48,7 +48,7 @@ Every edition is built from your league's real data:
 | **Weekly previews** | One post per matchup, with a called shot on the winner and the score. |
 | **Weekly recaps** | The autopsy: who won, who left points on the bench, who got exposed. Plus awards. |
 | **Weekly power rankings** | A fresh 1-to-N with movement arrows against last week. |
-| **Trade report** | A grade for every trade completed in the week, with the trade market's values and, in dynasty leagues, where each traded pick is projected to land. |
+| **Trade report** | A grade for every trade completed in the week, with the trade market's values, each moved player's availability this season and last (games played and started, missed weeks, snap share; Sleeper leagues), his projected role for the rest of the regular season and whether his starts were fill-ins (Sleeper leagues), and, in dynasty leagues, each moved player's stage on his position's age curve (with a one-line summary per side) and where each traded pick is projected to land. Every side shows the change in its projected weekly starting lineup. Where the rookie draft order is declared, each side also shows its own next 1st's projected slot and who holds it, and whether the lineup change moves that slot. A team below the playoff line that sheds lineup points for picks is flagged as a possible tank, as a read with its evidence. |
 | **Survival preview, chop recap, survival rankings** | The guillotine league versions of the three weekly editions: who is near the chop line, who got chopped, who is safest. |
 | **Tank watch** | Dynasty leagues, second half of the season: the race for next year's top rookie picks and who owns them. |
 | **Future stock** | Dynasty leagues: every team ranked on the next three seasons rather than this week. |
@@ -931,7 +931,27 @@ recaps alike.
   of each stage; the stage before `peak` is `rising`). The shipped curves are
   editorial judgement, written out with their reasoning in the file. Your
   league's file can change them: ages are whole numbers from 15 to 50 that
-  rise from `peak` to `cliff`, and there is no curve for a defense.
+  rise from `peak` to `cliff`, and there is no curve for a defense. The
+  five-year plan and the dynasty trade report both read them.
+- `trade` — `per_game_weight` and `projection_weight` (both `1` by default):
+  how the trade report decides who would start for a side. It ranks every
+  rostered player on a blend of his points per game *played* this season (a
+  game he missed is not a 0) and Sleeper's projection for the week the trade
+  lands in, never on the lineup a manager happened to set. Only the ratio
+  matters; `1` and `0` ignores projections. A player on a bye, or projected not
+  to play, is ranked on his per-game average and marked. A league without
+  projections (ESPN) falls back to per-game averages, and says so. A
+  contingent backup (below) is ranked on his projection alone, none counting
+  as 0.
+  `projection_split_share` (`0.3` by default, above 0 and no more than 1):
+  each moved player's projected points a week for the rest of the regular
+  season are shown as one figure, or split where Sleeper's weekly projection
+  changes level by more than this share for two weeks or more ("about 8.2 a
+  week through week 8, about 4.0 a week from week 9"). The report also lists
+  the weeks he started, and calls him a contingent backup when every one came
+  while a player above him on today's depth chart did not play; his points
+  from those games are shown as a fill-in figure, never as his expected
+  output.
 
 ### The strength rating
 
@@ -1153,6 +1173,18 @@ whatever the market says that afternoon. `--refresh-market` fetches them
 again. If FantasyCalc can't be reached the edition still runs, and the model
 is told not to quote any value.
 
+The market is one input to a grade, not the grade. Each side's total is quoted
+with the single most valuable thing in it, and the model weighs fit first for
+a contender: a trade that changes none of its projected starters is graded as
+a depth move, on how often the starters it backs up have missed games, not on
+the total. Availability and age-curve stage count against the side taking on
+the older or less available players, a side flagged as a possible tank is
+graded on its draft position, and a dynasty league's declared ranking preset
+(`win-now` or `rebuild`, see `config/rankings.yml`) tilts the close calls. The
+gap between the two grades has to match how close the verdict calls the trade.
+A backup quarterback who starts only when the player above him is out counts
+as insurance, not superflex depth.
+
 FantasyCalc's data is for **non-commercial use only**, and its
 [terms of use](https://fantasycalc.com/terms-of-usage) require its name and a
 link to FantasyCalc.com beside its values. Fantasy Pressbox adds that credit: an
@@ -1202,6 +1234,8 @@ the prompt for any other format. Keep those lines intact in your copy.
 │   ├── market/        the trade values each week was graded against
 │   ├── editions/      the whole reply behind each edition you recorded
 │   ├── league-history/ how many seasons the league has run (safe to delete; asked again)
+│   ├── player-stats/  each player's settled NFL weeks (safe to delete; asked again)
+│   ├── player-projections/ the projections each week read
 │   └── cache/         the NFL player list (safe to delete; re-downloaded)
 └── output/          the files you paste into a chat, and the finished posts
 

@@ -7,12 +7,16 @@ import { join } from 'node:path';
 import { marketValueQuery, normalizeMarketValues } from '../src/fantasycalc/client.mjs';
 import { currentSeeds } from '../src/analysis/standings.mjs';
 import { enrichTransactions } from '../src/analysis/transactions.mjs';
+import { seasonAvailability } from '../src/analysis/availability.mjs';
+import { restOfSeasonProjection } from '../src/analysis/projectedRole.mjs';
 import {
   deriveScoringProfile,
   normalizePlayers,
   normalizeTransactions,
   normalizeWeekRosters,
 } from '../src/sleeper/normalize.mjs';
+import { ageStageSummary, ageStageText, playerAgeStage } from '../src/analysis/fiveYearPlan.mjs';
+import { resolveAgeCurves } from '../src/settings.mjs';
 import { TASKS, buildContext, buildPrompt, describePlayer } from '../src/promptContext.mjs';
 import { readMarketValues } from '../src/pipeline.mjs';
 import { createStore } from '../src/store.mjs';
@@ -29,7 +33,7 @@ const STARTING_SLOTS = ['QB', 'WR', 'WR', 'TE', 'SUPER_FLEX'];
 const players = normalizePlayers({
   qbA: { full_name: 'Quarterback A', position: 'QB', team: 'BUF' },
   qbB: { full_name: 'Quarterback B', position: 'QB', team: 'KC' },
-  wrDJ: { full_name: 'DJ Moore', position: 'WR', team: 'BUF', age: 29, injury_status: 'Questionable' },
+  wrDJ: { full_name: 'DJ Moore', position: 'WR', team: 'BUF', age: 29, injury_status: 'Questionable', depth_chart_position: 'SWR', depth_chart_order: 2 },
   wrA1: { full_name: 'Receiver A1', position: 'WR', team: 'MIA' },
   teA: { full_name: 'Tight End A', position: 'TE', team: 'LV' },
   wrB1: { full_name: 'Receiver B1', position: 'WR', team: 'CIN' },
@@ -167,8 +171,16 @@ const marketSnapshot = (l = league()) => {
   };
 };
 
-function context({ l = league(), marketValues = marketSnapshot(l), transactions = enriched(l) } = {}) {
+function context({
+  l = league(),
+  marketValues = marketSnapshot(l),
+  transactions = enriched(l),
+  availability = null,
+  projectedRoles = null,
+} = {}) {
   return buildContext({
+    availability,
+    projectedRoles,
     task: 'trade-report',
     config: CONFIG,
     league: l,
@@ -295,8 +307,14 @@ test('each side carries its standing, its players with market values and its ros
   });
   assert.deepEqual(taco.received.players, [
     {
-      player: 'DJ Moore (WR, BUF, age 29) [Questionable]',
+      player: "DJ Moore (WR, BUF, age 29) [Questionable], SWR 2 on today's depth chart",
       startsAfter: 'WR',
+      ageCurve: {
+        stage: 'declining',
+        seasonsUntilDecline: 0,
+        seasonsUntilCliff: 3,
+        text: 'declining, 3 seasons before the cliff',
+      },
       market: { value: 2097, overallRank: 100, positionRank: 'WR37', age: 29.4 },
     },
   ]);
@@ -309,6 +327,39 @@ test('each side carries its standing, its players with market values and its ros
   const rebuildSzn = side(ctx, 'Rebuild Szn');
   assert.ok(rebuildSzn.roster.startersAfter.includes('WR EMPTY'));
   assert.deepEqual(rebuildSzn.gaveUp.players[0].startedBefore, 'WR');
+});
+
+test('starter lines show the per-game average beside this week\'s projection, and the basis names the blend', () => {
+  const l = league();
+  const values = (extra = {}) => ({
+    blend: { perGameWeight: 1, projectionWeight: 1 },
+    perGame: { wrDJ: { pointsPerGame: 9.2, gamesPlayed: 2 } },
+    perGameThrough: 2,
+    projections: { wrDJ: [{ week: 3, gamesPlayed: 1, points: 11.4 }] },
+    ...extra,
+  });
+  const lines = (starterValues) => {
+    const transactions = enrichTransactions({
+      transactions: normalizeTransactions([rawTrade], { teamsByRosterId, players, describePlayer, league: l }),
+      league: l,
+      teams,
+      players,
+      weeks,
+      starterValues,
+    });
+    return side(context({ l, transactions }), 'Taco Tuesday').roster;
+  };
+
+  const blended = lines(values());
+  assert.ok(blended.startersAfter.includes('WR DJ Moore 9.2/g, proj 11.4'));
+  assert.match(blended.valueBasis, /blend of points per game played, weeks 1–2/);
+
+  assert.ok(lines(values({ onBye: ['wrDJ'] })).startersAfter.includes('WR DJ Moore 9.2/g, bye'));
+  assert.ok(lines(values({ projections: { wrDJ: [] } })).startersAfter.includes('WR DJ Moore 9.2/g, no projection'));
+
+  const fallback = lines(values({ projections: null, projectionsUnavailable: 'ESPN does not report projections' }));
+  assert.ok(fallback.startersAfter.includes('WR DJ Moore 9.2'));
+  assert.match(fallback.valueBasis, /projections are not used \(ESPN does not report projections\)/);
 });
 
 test('a dynasty pick carries its original team\'s facts and market range, never a tier', () => {
@@ -338,9 +389,12 @@ test('each side\'s received total is summed for the model, with picks at their g
   assert.deepEqual(side(ctx, 'Taco Tuesday').receivedMarketTotal, {
     value: 2097 + 1500,
     basis: 'players plus picks at their generic value',
+    bestAsset: { item: 'DJ Moore', value: 2097 },
+    count: 2,
     unpriced: [],
   });
   assert.equal(side(ctx, 'Rebuild Szn').receivedMarketTotal.value, 3116);
+  assert.deepEqual(side(ctx, 'Rebuild Szn').receivedMarketTotal.bestAsset, { item: '2027 round 1 pick', value: 3116 });
 });
 
 test('the market is labelled with its source, settings, fetch date and caveats', () => {
@@ -355,6 +409,208 @@ test('the market is labelled with its source, settings, fetch date and caveats',
 test('the prototype\'s unavailable entries are always present', () => {
   const ctx = context();
   for (const name of ['managerMotives', 'projections', 'injuryDetail']) assert.ok(field(ctx, name), name);
+});
+
+test('the side that gave a player up reads the same depth chart line, labelled as today', () => {
+  const ctx = context();
+  assert.match(side(ctx, 'Rebuild Szn').gaveUp.players[0].player, /SWR 2 on today's depth chart/);
+});
+
+/* ----------------------------------------------------------- availability */
+
+/** One season's weeks as normalizePlayerStats reports them, from compact rows. */
+const seasonWeeks = (rows) =>
+  rows.map(([week, status, { gs = 1, snaps = 50, points = 10 } = {}]) => ({
+    week,
+    status,
+    team: 'BUF',
+    gamesPlayed: status === 'played' ? 1 : null,
+    gamesStarted: status === 'played' ? gs : null,
+    offensiveSnaps: status === 'played' ? snaps : null,
+    teamOffensiveSnaps: status === 'played' ? 64 : null,
+    points: status === 'played' ? points : null,
+  }));
+
+/**
+ * readAvailability's result for the trade, with DJ Moore (the one moved
+ * player) given this season's `weeks`; last season could not be read unless
+ * `lastSeasonUnavailable` is false.
+ */
+function availabilityFor(weeks, { current = true, depthChart = null, lastSeasonUnavailable = true } = {}) {
+  return {
+    source: 'Sleeper',
+    points: 'half-PPR',
+    caveats: [],
+    seasons: [
+      {
+        season: '2026',
+        current,
+        throughWeek: 3,
+        byeWeeks: 'config/bye-weeks.2026.yml',
+        players: { wrDJ: seasonAvailability(seasonWeeks(weeks), { current, depthChart }) },
+        unavailable: {},
+      },
+      {
+        season: '2025',
+        current: false,
+        throughWeek: 18,
+        byeWeeks: null,
+        byeWeeksUnavailable: 'No bye-week table for 2025.',
+        players: {},
+        unavailable: lastSeasonUnavailable ? { wrDJ: 'Sleeper answered 503.' } : {},
+      },
+    ],
+  };
+}
+
+const STARTER_WEEKS = [[1, 'played', { snaps: 48 }], [2, 'missed'], [3, 'played', { snaps: 56, points: 0 }]];
+
+test('each moved player carries his availability per season, this season first, as facts', () => {
+  const ctx = context({ availability: availabilityFor(STARTER_WEEKS) });
+  const [now, before] = side(ctx, 'Taco Tuesday').received.players[0].availability;
+  assert.deepEqual(now, {
+    season: '2026',
+    through: 'week 3',
+    role: 'regular starter (started most of the games he played)',
+    gamesPlayed: 2,
+    teamGames: 3,
+    gamesStarted: 2,
+    missedWeeks: [2],
+    offensiveSnapShare: '81%',
+    snapShareGames: 2,
+    pointsPerGamePlayed: 5,
+  });
+  assert.deepEqual(before, { season: '2025', through: 'week 18', unavailable: 'Sleeper answered 503.' });
+  // The side that gave him up reads the same facts.
+  assert.deepEqual(side(ctx, 'Rebuild Szn').gaveUp.players[0].availability, [now, before]);
+  assert.deepEqual(ctx.availability, {
+    source: 'Sleeper',
+    seasons: [{ season: '2026', through: 'week 3' }, { season: '2025', through: 'week 18' }],
+    points: 'half-PPR',
+  });
+  assert.equal(field(ctx, 'availability'), undefined);
+});
+
+test('a backup who did not play reads "did not play (backup)", with no missed weeks and no snap share', () => {
+  const weeks = [[1, 'played', { gs: 0, snaps: 5 }], [2, 'missed'], [3, 'missed']];
+  const ctx = context({ availability: availabilityFor(weeks, { depthChart: { position: 'WR', order: 4 } }) });
+  const [now] = side(ctx, 'Taco Tuesday').received.players[0].availability;
+  assert.equal(now.role, 'backup');
+  assert.equal(now.gamesStarted, 0);
+  assert.equal('missedWeeks' in now, false);
+  assert.deepEqual(now.didNotPlay.weeks, [2, 3]);
+  assert.match(now.didNotPlay.why, /did not play \(backup\)/);
+  assert.equal('offensiveSnapShare' in now, false);
+});
+
+test('a week whose bye cannot be told is listed as such, with the entry naming the missing table', () => {
+  const availability = availabilityFor([], { lastSeasonUnavailable: false });
+  availability.seasons[1].players.wrDJ = seasonAvailability(seasonWeeks([[1, 'played'], [2, 'unaccounted'], [3, 'played']]));
+  const ctx = context({ availability });
+  const [, before] = side(ctx, 'Taco Tuesday').received.players[0].availability;
+  assert.deepEqual(before.weeksWithoutAGameByeUnknown, [2]);
+  assert.equal('teamGames' in before, false);
+  assert.match(field(ctx, 'availabilityByeWeeks').why, /No bye-week table for 2025/);
+});
+
+test('without player stats (an ESPN league), no player carries availability and the entry says why', () => {
+  const ctx = context({ availability: { unavailable: 'ESPN player stats are not read in this version.' } });
+  assert.equal('availability' in side(ctx, 'Taco Tuesday').received.players[0], false);
+  assert.equal(ctx.availability, undefined);
+  const entry = field(ctx, 'availability');
+  assert.match(entry.why, /ESPN player stats are not read/);
+  assert.match(entry.instruction, /do not call any player durable or fragile/);
+});
+
+test('the prompt keeps any injury read the model\'s own, never a fact', () => {
+  const prompt = buildPrompt({ task: 'trade-report', context: context({ availability: availabilityFor(STARTER_WEEKS) }), assets });
+  assert.match(prompt, /injury-prone, durable or fragile is your read/);
+  assert.match(prompt, /`didNotPlay` are not missed games/);
+});
+
+/* ------------------------------------------------------------ role ahead */
+
+/** readProjectedRoles' result for the trade, with DJ Moore's entry. */
+const rolesFor = (entry, extra = {}) => ({
+  source: 'Sleeper',
+  season: '2026',
+  fromWeek: 3,
+  throughWeek: 18,
+  share: 0.3,
+  points: 'half-PPR',
+  caveats: [],
+  players: { wrDJ: { depthChart: { position: 'SWR', order: 2 }, ...entry } },
+  unavailable: {},
+  ...extra,
+});
+const rest = (segments, { notProjectedWeeks = [], byeWeek = null } = {}) =>
+  restOfSeasonProjection(
+    segments.flatMap(([from, through, points]) =>
+      Array.from({ length: through - from + 1 }, (_, i) => ({ week: from + i, gamesPlayed: 1, points })),
+    ).filter((row) => !notProjectedWeeks.includes(row.week)),
+    { fromWeek: 3, throughWeek: 18, byeWeek },
+  );
+const roleAhead = (ctx) => side(ctx, 'Taco Tuesday').received.players[0].roleAhead;
+
+test('a projection that halves shows the split and the week, as an expectation in figures', () => {
+  const ctx = context({ projectedRoles: rolesFor({ restOfSeason: rest([[3, 8, 8.2], [9, 18, 4]], { byeWeek: 7 }), role: null }) });
+  const view = roleAhead(ctx);
+  assert.equal(view.restOfSeason, 'about 8.2 a week through week 8, about 4.0 a week from week 9');
+  assert.deepEqual(view.restOfSeasonLevels, [
+    { weeks: 'weeks 3–8', pointsPerGame: 8.2, projectedGames: 5 },
+    { weeks: 'weeks 9–18', pointsPerGame: 4, projectedGames: 10 },
+  ]);
+  assert.equal(view.byeWeek, 7);
+  // The same player is described the same way on the side that gave him up.
+  assert.deepEqual(side(ctx, 'Rebuild Szn').gaveUp.players[0].roleAhead, view);
+  assert.deepEqual(ctx.restOfSeason, { source: 'Sleeper', weeks: 'weeks 3–18', points: 'half-PPR', splitWhenLevelChangesBy: '30%' });
+  assert.equal(field(ctx, 'projections'), undefined);
+});
+
+test('a steady projection shows one rest-of-season figure', () => {
+  const view = roleAhead(context({ projectedRoles: rolesFor({ restOfSeason: rest([[3, 18, 8.2]], { notProjectedWeeks: [12] }) }) }));
+  assert.equal(view.restOfSeason, 'about 8.2 a week (weeks 3–18)');
+  assert.equal('restOfSeasonLevels' in view, false);
+  assert.deepEqual(view.notProjectedWeeks, [12]);
+});
+
+test('the prompt says projections are expectations and forbids inventing why one changes', () => {
+  const prompt = buildPrompt({ task: 'trade-report', context: context({ projectedRoles: rolesFor({ restOfSeason: rest([[3, 18, 8]]) }) }), assets });
+  assert.match(prompt, /A projection is\s+the projector's expectation, not a fact/);
+  assert.match(prompt, /Nothing here says why a projection changes\. Do not invent a\s+reason/);
+});
+
+test("a contingent backup names his fill-in weeks, and his fill-in average is never his expected output", () => {
+  const role = { above: ['qbA'], startWeeks: [1, 2], contingent: true, fillIns: [{ week: 1, outAbove: ['qbA'] }, { week: 2, outAbove: ['qbA'] }], fillInPointsPerGame: 14.3, unknown: null };
+  const ctx = context({ projectedRoles: rolesFor({ restOfSeason: rest([]), role }) });
+  const view = roleAhead(ctx);
+  assert.equal(view.role, 'contingent backup');
+  assert.deepEqual(view.startsThisSeason, [1, 2]);
+  assert.deepEqual(view.fillIn.weeks, [1, 2]);
+  assert.match(view.fillIn.why, /week 1: Quarterback A .* out; week 2: Quarterback A .* out/);
+  assert.equal(view.fillIn.pointsPerGame, 14.3);
+  assert.match(view.fillIn.note, /not his expected weekly output/);
+  assert.equal(view.restOfSeason, 'no projection for weeks 3–18');
+  const prompt = buildPrompt({ task: 'trade-report', context: ctx, assets });
+  assert.match(prompt, /never as what he\s+is expected to score/);
+});
+
+test('a player whose starts were his own says so, and an unchecked one says why', () => {
+  const own = roleAhead(context({ projectedRoles: rolesFor({ restOfSeason: rest([[3, 18, 8]]), role: { above: ['qbA'], startWeeks: [1], contingent: false, fillIns: [], fillInPointsPerGame: null, unknown: null } }) }));
+  assert.equal(own.startsWereFillIns, false);
+  const unread = roleAhead(context({ projectedRoles: rolesFor({ restOfSeason: rest([[3, 18, 8]]), contingentUnknown: 'Sleeper answered 503.' }) }));
+  assert.equal(unread.fillInCheck, 'Not known: Sleeper answered 503.');
+});
+
+test('without projections (an ESPN league), no player carries a role ahead and the entry says why', () => {
+  for (const projectedRoles of [null, { unavailable: 'ESPN player projections are not read in this version.' }]) {
+    const ctx = context({ projectedRoles });
+    assert.equal('roleAhead' in side(ctx, 'Taco Tuesday').received.players[0], false);
+    assert.equal(ctx.restOfSeason, undefined);
+    assert.match(field(ctx, 'projections').instruction, /do not say\s+his role is growing or shrinking/);
+  }
+  const unchecked = context({ projectedRoles: rolesFor({ restOfSeason: rest([[3, 18, 8]]) }, { contingentUnavailable: 'no stats.' }) });
+  assert.match(field(unchecked, 'fillInStarts').instruction, /Do not call any player a fill-in/);
 });
 
 test('without a market, no value reaches the model and the reason is stated', () => {
@@ -429,4 +685,42 @@ test('an edition in the requested four-post shape passes the Sleeper length chec
   const result = checkPosts(edition, { maxChars: max });
   assert.equal(result.count, 4);
   assert.ok(result.allOk);
+});
+
+/* ------------------------------------------------------------- age curve */
+
+const CURVES = resolveAgeCurves({});
+
+test('a 29-year-old RB is on his last season before the cliff; a 26-year-old WR is at peak, before decline', () => {
+  const rb = playerAgeStage({ position: 'RB', age: 29 }, CURVES);
+  assert.deepEqual(rb, { stage: 'declining', seasonsUntilDecline: 0, seasonsUntilCliff: 1 });
+  assert.equal(ageStageText(rb), 'declining, last season before the cliff');
+  const wr = playerAgeStage({ position: 'WR', age: 26 }, CURVES);
+  assert.equal(wr.stage, 'peak');
+  assert.equal(wr.seasonsUntilDecline, 3);
+  assert.equal(ageStageText(wr), 'at peak, 3 seasons before decline');
+  assert.equal(playerAgeStage({ position: 'TE', age: 33 }, CURVES).stage, 'cliff');
+});
+
+test('a player with no age or no curve is unstaged, never guessed', () => {
+  assert.match(playerAgeStage({ position: 'WR' }, CURVES).unavailable.reason, /no age/);
+  assert.match(playerAgeStage({ position: 'K', age: 30 }, CURVES).unavailable.reason, /no curve for K/);
+  assert.match(playerAgeStage(undefined, CURVES).unavailable.reason, /not in the player dictionary/);
+});
+
+test('a dynasty side carries a summary of the stages it received and gave up', () => {
+  const ctx = context();
+  assert.deepEqual(side(ctx, 'Taco Tuesday').ageCurveSummary, { received: '1 declining', gaveUp: 'no players' });
+  assert.equal(ageStageSummary([{ stage: 'peak' }, { stage: 'peak' }, { stage: 'cliff' }, { unavailable: {} }]),
+    '2 at peak, 1 past the cliff, 1 with no stage');
+});
+
+test('redraft and guillotine trade reports carry no stages', () => {
+  for (const type of ['redraft', 'guillotine']) {
+    const ctx = context({ l: league(type) });
+    for (const s of ctx.trades[0].sides) {
+      assert.equal(s.ageCurveSummary, undefined);
+      for (const p of [...s.received.players, ...s.gaveUp.players]) assert.equal(p.ageCurve, undefined);
+    }
+  }
 });

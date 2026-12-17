@@ -244,3 +244,26 @@ export function projectedPicksUnavailable({ picks, draftProjection, board, trade
 
   return missing;
 }
+
+/** Every pick that changed hands in the given trades, once each (one side's received is the other's gave up). */
+export function tradedPicksOf(tradeEntries) {
+  return tradeEntries.flatMap((trade) => trade.sides.flatMap((side) => side.received.picks));
+}
+
+/**
+ * What the CLI says about the traded picks and the projected class: only the
+ * picks for the draft the order projects are placed at a slot. Null when no
+ * pick moved, so there is nothing to say.
+ */
+export function tradedPicksProjectionNote(picks, draftOrder, { hasBoard }) {
+  if (!picks.length) return null;
+  const slotted = picks.filter((pick) => String(pick.season) === draftOrder.draftSeason).length;
+  if (!slotted) {
+    return `No traded pick is in the ${draftOrder.draftSeason} class, the only draft projected, so none is valued at a slot.`;
+  }
+  const of = slotted === picks.length ? 'Traded' : `${slotted} of ${picks.length} traded`;
+  return (
+    `${of} ${draftOrder.draftSeason} picks are valued at their projected slot` +
+    (hasBoard ? ', with the prospect board around it.' : '. No prospect board is declared for that class.')
+  );
+}

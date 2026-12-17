@@ -325,7 +325,19 @@ export function normalizePlayer(id, player) {
     yearsExp: player.years_exp ?? null,
     injuryStatus: player.injury_status ?? null,
     status: player.status ?? null,
+    depthChart: depthChartOf(player),
   };
+}
+
+/**
+ * Sleeper's depth chart slot for a player: `{ position, order }` (SWR 2 is a
+ * slot receiver listed second), or null when Sleeper lists neither. It is the
+ * chart as of the player file's download, not as of any past event.
+ */
+function depthChartOf(player) {
+  const position = player.depth_chart_position ?? null;
+  const order = player.depth_chart_order ?? null;
+  return position === null && order === null ? null : { position, order };
 }
 
 /**
