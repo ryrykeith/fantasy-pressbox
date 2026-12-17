@@ -1560,7 +1560,116 @@ function bracketView(playoff) {
           : `losers-bracket round ${bye.round} against ${opponentText(bye.opponent)}`,
     })),
     eliminated: playoff.eliminated.map((team) => team.name),
+    ...(playoff.undecided?.length ? { undecided: playoff.undecided.map((team) => team.name) } : {}),
     unknowns: playoff.unknowns,
+  };
+}
+
+/** A winners-bracket game's round as said in a post: "semifinal", "fifth-place game", "championship game". */
+const winnersRoundLabel = (stakes) =>
+  stakes.decides === 'place' ? gameLabel(stakes.label).replace(/^the /, '') : stakes.label;
+
+/** A place in words: champion, runner-up, then "3rd place" on. */
+const placeLabel = (place) => (place === 1 ? 'champion' : place === 2 ? 'runner-up' : `${ordinal(place)} place`);
+
+/** A losers-bracket team's next game, named only once Sleeper has filled both sides. */
+function losersNextText(round, opponent) {
+  const against = Number.isInteger(opponent?.rosterId) ? opponent.name : 'an opponent the bracket has not named yet';
+  return `losers-bracket round ${round} against ${against}`;
+}
+
+/**
+ * One played bracket game's fields for `thisWeek.games`, from
+ * src/analysis/bracket.mjs#bracketResults: which bracket, its round, and for
+ * a winners-bracket game what the result means, in words. A losers-bracket
+ * game gets no result: its scores are the whole story while its stakes are
+ * unknown.
+ */
+function recapGameView(game, results) {
+  if (game.bracket === 'losers') {
+    return { bracket: 'losers', round: `losers bracket, round ${game.round}`, stakes: 'unknown' };
+  }
+  const { stakes, result } = game;
+  const routes = results.waiting.find((entry) => entry.bracket === 'winners' && entry.match === game.match);
+  const meets = (entry) => (entry ? `${gameLabel(entry.label)} against ${opponentText(entry.opponent)}` : null);
+  let said;
+  if (!result.winner) {
+    said =
+      'Who won this game in the bracket is not known (bracket.unknowns says why). Report the scores; do not ' +
+      'say who advances, who is out or who finished where.';
+  } else if (stakes.decides === 'place') {
+    said =
+      stakes.place === 1
+        ? `${result.winner.name} won the championship; ${result.loser.name} finished second.`
+        : `${result.winner.name} finished ${ordinal(stakes.place)}; ${result.loser.name} finished ${ordinal(stakes.place + 1)}.`;
+  } else {
+    said =
+      `${result.winner.name} advance to ${meets(routes?.winner) ?? 'the next round'}. ${result.loser.name} ` +
+      (routes?.loser
+        ? `is out of the championship race and plays ${meets(routes.loser)} next.`
+        : 'is out of the championship race, and its season is over.');
+  }
+  if (result.byScores) {
+    said +=
+      ` The scores had ${result.byScores.name} ahead, but Sleeper's bracket records ${result.winner.name} as the ` +
+      'winner: report both as they are, and do not explain the difference.';
+  }
+  return {
+    bracket: 'winners',
+    round: winnersRoundLabel(stakes),
+    ...(stakes.eliminates ? { elimination: true } : {}),
+    result: said,
+  };
+}
+
+/**
+ * `context.bracket` for a recap: the round just played, whom the teams that
+ * sat it out now meet, who is out of the championship race and whose season
+ * ended, the next round's games, the placings in the last round, and what is
+ * not known.
+ */
+function recapBracketView(results) {
+  const names = (list) => list.map((team) => team.name);
+  const nextGame = (game) =>
+    game.bracket === 'winners'
+      ? { bracket: 'winners', round: winnersRoundLabel(game.stakes), teams: game.teams.map(opponentText) }
+      : { bracket: 'losers', round: `losers bracket, round ${game.round}`, teams: game.teams.map((side) => side.name) };
+  const byeView = (bye) => ({
+    team: bye.name,
+    bracket: bye.bracket,
+    ...(bye.seed ? { seed: bye.seed } : {}),
+    meets:
+      bye.bracket === 'winners'
+        ? `${gameLabel(bye.label)} against ${opponentText(bye.opponent)}`
+        : losersNextText(bye.round, bye.opponent),
+  });
+  return {
+    round: results.round,
+    roundsTotal: results.roundsTotal,
+    roundName: results.roundName,
+    lastRound: results.last,
+    byes: results.byes.map(byeView),
+    outOfChampionshipRace: names(results.outOfTitleRace),
+    seasonOver: names(results.seasonOver),
+    alreadyOut: names(results.alreadyOut),
+    ...(results.undecided.length ? { undecided: names(results.undecided) } : {}),
+    ...(results.next
+      ? {
+          nextRound: {
+            round: results.next.round,
+            roundName: results.next.roundName,
+            // A losers-bracket game is named only once Sleeper has filled both sides.
+            games: results.next.games
+              .filter((game) => game.bracket === 'winners' || game.teams.every((side) => Number.isInteger(side?.rosterId)))
+              .map(nextGame),
+            ...(results.next.byes.length ? { byes: results.next.byes.map(byeView) } : {}),
+          },
+        }
+      : {}),
+    ...(results.last
+      ? { placings: results.placings.map((entry) => ({ place: entry.place, label: placeLabel(entry.place), team: entry.name })) }
+      : {}),
+    unknowns: results.unknowns,
   };
 }
 
@@ -1569,6 +1678,7 @@ function unpairedStatus(rosterId, playoff) {
   const bye = playoff.byes.find((entry) => entry.rosterId === rosterId);
   if (bye) return { status: 'bye', bracket: bye.bracket };
   if (playoff.eliminated.some((team) => team.rosterId === rosterId)) return { status: 'out' };
+  if (playoff.undecided?.some((team) => team.rosterId === rosterId)) return { status: 'undecided' };
   return { status: 'unknown' };
 }
 
@@ -1620,7 +1730,8 @@ function unpairedStatus(rosterId, playoff) {
  * @param {object|null} input.bracket a playoff week's bracket
  *        (src/edition.mjs#previewBracket): src/analysis/bracket.mjs#bracketWeek
  *        output, `{ unavailable }` when it could not be worked out, or null
- *        outside the playoffs; only read by `preview`.
+ *        outside the playoffs; read by `preview`. A `recap` reads
+ *        src/edition.mjs#recapBracket's bracketResults output instead.
  */
 export function buildContext({
   task,
@@ -1854,10 +1965,19 @@ export function buildContext({
   // thing they hang off changes, because in this format nothing happened
   // between two teams that could be described.
   if (weekAnalysis) {
+    // In a scored playoff week each game says which bracket and round it was,
+    // and a winners-bracket game what its result means.
+    const results = task === 'recap' && headToHead && bracket && !bracket.unavailable ? bracket : null;
+    const bracketGameOf = (matchupId) =>
+      results?.games.find((entry) => entry.matchupId !== null && entry.matchupId === matchupId) ?? null;
+    const playedGameView = (game) => {
+      const inBracket = bracketGameOf(game.matchupId);
+      return { ...(inBracket ? recapGameView(inBracket, results) : {}), ...gameView(game), ...rivalryOf(game.teams) };
+    };
     context.thisWeek = {
       week: weekAnalysis.week,
       ...(headToHead
-        ? { games: weekAnalysis.games.map((game) => ({ ...gameView(game), ...rivalryOf(game.teams) })) }
+        ? { games: weekAnalysis.games.map(playedGameView) }
         : {
             teams: weekAnalysis.teamWeeks.map((side) =>
               teamWeekView(side, { includeRecord: false }),
@@ -1866,6 +1986,7 @@ export function buildContext({
       scoringOrder: weekAnalysis.scoringOrder,
       awardFacts: weekAnalysis.awards,
     };
+    if (results) context.bracket = recapBracketView(results);
   }
 
   if (priorWeekAnalysis) {
@@ -2087,7 +2208,7 @@ export function buildContext({
     fiveYearPlan: context.fiveYearPlan ? fiveYearPlan : null,
     pickMarketUnavailable: pickCapital?.marketUnavailable ?? null,
     transactionsUnavailable,
-    bracket: task === 'preview' ? bracket : null,
+    bracket: task === 'preview' || task === 'recap' ? bracket : null,
     league,
     players,
     provider,
@@ -2231,20 +2352,23 @@ function describeMissingContext({
   }
 
   // A playoff week whose bracket could not be worked out: the games are
-  // still previewed, as games, and nothing is said about what they decide.
+  // still covered, as games, and nothing is said about what they decide.
   if (bracket?.unavailable) {
+    const recap = task === 'recap';
     missing.push({
       field: 'bracket',
       why: `This is a playoff week, and the bracket could not be read for it: ${bracket.unavailable}`,
       instruction:
-        'Preview the games as games. Do not call any of them a playoff, elimination or losers-bracket game, ' +
-        'name no seed, bye or round, and do not say what winning or losing any of them decides.',
+        `${recap ? 'Recap' : 'Preview'} the games as games. Do not call any of them a playoff, elimination or ` +
+        'losers-bracket game, name no seed, bye or round, and do not say what winning or losing any of them ' +
+        `${recap ? 'decided: name no team as advancing, eliminated or finishing in a place' : 'decides'}.`,
     });
   }
 
-  // The losers bracket's games are previewed; what they decide is not known.
+  // The losers bracket's games are covered; what they decide is not known.
   const losersBracket =
     context.upcomingMatchups?.some((game) => game.bracket === 'losers') ||
+    context.thisWeek?.games?.some((game) => game.bracket === 'losers') ||
     context.bracket?.byes.some((bye) => bye.bracket === 'losers');
   if (losersBracket) {
     missing.push({

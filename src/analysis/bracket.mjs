@@ -137,7 +137,11 @@ function rosterIdsIn(games) {
  *   waiting    per game, whom it sends where next: winners games as
  *              { winner, loser }, losers games as Sleeper's routes { w, l };
  *              each a { round, match, label?, opponent } or null
- *   eliminated teams in no game this week and no later row: their season is over
+ *   eliminated teams in no game this week, no later row, and no slot Sleeper
+ *              has yet to fill: their season is over
+ *   undecided  teams in no game this week that may still fill a slot Sleeper
+ *              has not filled (slot.from set, no roster yet): neither waiting
+ *              nor out, and said so in `unknowns`
  *   unknowns   what could not be worked out or is not known, in words
  *
  * `opponent` is `{ rosterId, name, seed }` once a slot is filled, else
@@ -223,6 +227,8 @@ export function bracketWeek({ brackets, league, week, teams = [], rosters = [] }
       let matchupId = null;
       if (!ids.every(Number.isInteger)) {
         unknowns.push(`${where}'s teams are not decided in the saved bracket.`);
+        // A team already named in a half-filled game is still in it.
+        ids.filter(Number.isInteger).forEach((id) => playing.add(id));
       } else {
         ids.forEach((id) => playing.add(id));
         const [a, b] = ids.map((id) => pairingOf.get(id));
@@ -281,9 +287,30 @@ export function bracketWeek({ brackets, league, week, teams = [], rosters = [] }
     unknowns.push(`Matchup ${key} (${names}) is in neither bracket, so what it decides is not known.`);
   }
 
+  // A team that may still fill a slot Sleeper has not filled (this round's or
+  // a later one's) is not out: which slot it takes is simply not known yet.
+  const candidates = new Set();
+  for (const bracket of ['winners', 'losers']) {
+    for (const game of byBracket[bracket].filter((row) => row.round >= round)) {
+      for (const slot of game.slots) {
+        if (slot.from && !Number.isInteger(slot.rosterId)) {
+          slotCandidates(byBracket[bracket], slot, new Set()).forEach((id) => candidates.add(id));
+        }
+      }
+    }
+  }
+  const out = (team) => !playing.has(team.rosterId) && !waitingTeams.has(team.rosterId);
+  const undecided = teams.filter((team) => out(team) && candidates.has(team.rosterId)).map((team) => teamOf(team.rosterId));
   const eliminated = teams
-    .filter((team) => !playing.has(team.rosterId) && !waitingTeams.has(team.rosterId))
+    .filter((team) => out(team) && !candidates.has(team.rosterId))
     .map((team) => teamOf(team.rosterId));
+  if (undecided.length) {
+    const names = undecided.map((team) => team.name ?? `roster ${team.rosterId}`).join(', ');
+    unknowns.push(
+      `The saved bracket has not filled the next game for ${names}, so which game ${undecided.length === 1 ? 'it plays' : 'they play'} ` +
+        'next, if any, is not known: reported as undecided, neither waiting nor out.',
+    );
+  }
 
   if (games.some((game) => game.bracket === 'losers') || byes.some((bye) => bye.bracket === 'losers')) {
     unknowns.push(LOSERS_STAKES_UNKNOWN);
@@ -302,8 +329,253 @@ export function bracketWeek({ brackets, league, week, teams = [], rosters = [] }
     byes,
     waiting,
     eliminated,
+    undecided,
     unknowns: [...new Set(unknowns)],
   };
+}
+
+/**
+ * One scored playoff week's results, read off the league's brackets and the
+ * week's scores: who won each winners-bracket game, the next round with every
+ * slot filled that can be, whom each team that sat this round out now meets,
+ * who is out of the championship race, whose season ended, and in the last
+ * round the places the bracket decides. Pure: reads nothing, fetches nothing.
+ *
+ * A winners-bracket game is decided by Sleeper's w when it is set (it settles
+ * a tie, and it is what the bracket advances), else by the scores. When the
+ * two disagree, Sleeper's w is used and the disagreement is put in
+ * `unknowns`; a tie with no w, or a game without both scores and no w, has no
+ * result. A losers-bracket game is reported by its scores only: its w is not
+ * read as a result (see LOSERS_STAKES_UNKNOWN), and its next pairing is named
+ * only once Sleeper fills it.
+ *
+ * @param {object} input   as bracketWeek's, plus
+ * @param {Map<number, number>|object} input.points  this week's points by roster id
+ *
+ * @returns `{ unavailable }` as bracketWeek, else:
+ *
+ *   round, roundsTotal, roundName, last   this week's round; last is the final round
+ *   games      bracketWeek's games with each side's `points`, and for a
+ *              winners game `result: { winner, loser, decidedBy: 'sleeper' |
+ *              'scores' | null, byScores? }` (byScores: the side the scores
+ *              had ahead, when Sleeper's w disagrees). Losers games get no result
+ *   waiting    bracketWeek's, over the filled bracket
+ *   byes       bracketWeek's, over the filled bracket: each opponent is a team
+ *              once this week has decided it
+ *   next       null in the last round, else bracketWeek's { round, roundName,
+ *              games, byes, undecided } for the next round, games without a
+ *              matchupId (next week's matchups are not published yet)
+ *   outOfTitleRace  losers of this week's elimination games
+ *   seasonOver      teams whose last game was this week's
+ *   alreadyOut      teams that played no game this week and had no game left
+ *   undecided       teams whose next game the bracket has not filled: bracketWeek's
+ *                   for this week and for the next
+ *   placings   in the last round, `{ place, rosterId, name, round }` for each
+ *              place a winners-bracket place game decides, this week's from
+ *              its result and earlier rounds' from Sleeper's recorded w and l
+ *   unknowns   what could not be worked out or is not known, in words
+ */
+export function bracketResults({ brackets, league, week, teams = [], rosters = [], points = {} }) {
+  const why = whyNoBracketWeek({ brackets, league, week });
+  if (why) return { unavailable: why };
+
+  const scoreOf = (rosterId) => {
+    const value = points instanceof Map ? points.get(rosterId) : points?.[rosterId];
+    return Number.isFinite(value) ? value : null;
+  };
+  const nameOf = (rosterId) => teams.find((team) => team.rosterId === rosterId)?.name ?? `roster ${rosterId}`;
+  const roundsTotal = Math.max(...brackets.winners.map((game) => game.round));
+  const round = roundOfWeek(league, week);
+  const last = round === roundsTotal;
+  const unknowns = [];
+
+  // Who won each of this round's winners-bracket games.
+  const outcomes = new Map();
+  for (const row of brackets.winners.filter((game) => game.round === round)) {
+    const ids = row.slots.map((slot) => slot.rosterId);
+    if (!ids.every(Number.isInteger)) continue; // bracketWeek says the teams are not decided
+    const [a, b] = ids;
+    const [pointsA, pointsB] = ids.map(scoreOf);
+    const scored = pointsA !== null && pointsB !== null;
+    const byScores = scored && pointsA !== pointsB ? (pointsA > pointsB ? a : b) : null;
+    const where = `Winners-bracket match ${row.match} (${nameOf(a)} vs ${nameOf(b)})`;
+    let winner = null;
+    let decidedBy = null;
+    let disagrees = false;
+    if (Number.isInteger(row.winner) && ids.includes(row.winner)) {
+      winner = row.winner;
+      decidedBy = 'sleeper';
+      if (byScores !== null && byScores !== row.winner) {
+        disagrees = true;
+        unknowns.push(
+          `${where}: Sleeper's bracket records ${nameOf(row.winner)} as the winner, but the scores have ` +
+            `${nameOf(byScores)} ahead (${scoreOf(byScores)} to ${scoreOf(row.winner)}). The bracket's result is ` +
+            'used, because it is what the bracket advances; why the two differ is not known.',
+        );
+      }
+    } else {
+      if (Number.isInteger(row.winner)) {
+        unknowns.push(`${where}: Sleeper's bracket records roster ${row.winner}, a team not in the game, as its winner, so that is not used.`);
+      }
+      if (byScores !== null) {
+        winner = byScores;
+        decidedBy = 'scores';
+      } else if (scored) {
+        unknowns.push(
+          `${where} ended tied at ${pointsA}, and Sleeper's bracket has not recorded who advances, so its result is not known.`,
+        );
+      } else {
+        unknowns.push(`${where} has neither both final scores nor a result in Sleeper's bracket, so its result is not known.`);
+      }
+    }
+    outcomes.set(
+      row.match,
+      winner === null
+        ? { winner: null, loser: null, decidedBy: null }
+        : { winner, loser: winner === a ? b : a, decidedBy, ...(disagrees ? { byScores } : {}) },
+    );
+  }
+
+  // Later winners-bracket slots fed by this round's games, filled from their
+  // results where Sleeper has not filled them itself. The losers bracket is
+  // left as Sleeper saved it.
+  const fill = (row) =>
+    row.round <= round
+      ? row
+      : {
+          ...row,
+          slots: row.slots.map((slot) => {
+            if (Number.isInteger(slot.rosterId) || !slot.from) return slot;
+            const id = outcomes.get(slot.match)?.[slot.from === 'winner' ? 'winner' : 'loser'];
+            return Number.isInteger(id) ? { ...slot, rosterId: id } : slot;
+          }),
+        };
+  const filled = { winners: brackets.winners.map(fill), losers: brackets.losers };
+
+  const current = bracketWeek({ brackets: filled, league, week, teams, rosters });
+  const withPoints = (side) => (Number.isInteger(side?.rosterId) ? { ...side, points: scoreOf(side.rosterId) } : side);
+  const games = current.games.map((game) => {
+    const sides = game.teams.map(withPoints);
+    if (game.bracket === 'losers') return { ...game, teams: sides };
+    const outcome = outcomes.get(game.match) ?? { winner: null, loser: null, decidedBy: null };
+    const sideOf = (rosterId) => sides.find((side) => side?.rosterId === rosterId) ?? null;
+    return {
+      ...game,
+      teams: sides,
+      result: {
+        winner: sideOf(outcome.winner),
+        loser: sideOf(outcome.loser),
+        decidedBy: outcome.decidedBy,
+        ...(outcome.byScores ? { byScores: sideOf(outcome.byScores) } : {}),
+      },
+    };
+  });
+
+  // The next round, over the filled bracket. Next week's matchups are not
+  // published yet, so each row whose teams are known stands in for its game.
+  let next = null;
+  const nextUnknowns = [];
+  if (!last) {
+    const standIn = ['winners', 'losers'].flatMap((bracket) =>
+      (filled[bracket] ?? [])
+        .filter((row) => row.round === round + 1 && row.slots.every((slot) => Number.isInteger(slot.rosterId)))
+        .flatMap((row) => row.slots.map((slot) => ({ rosterId: slot.rosterId, pairingKey: `${bracket} ${row.match}` }))),
+    );
+    const ahead = bracketWeek({ brackets: filled, league, week: week + 1, teams, rosters: standIn });
+    next = {
+      round: ahead.round,
+      roundName: ahead.roundName,
+      games: ahead.games.map(({ matchupId, ...game }) => game),
+      byes: ahead.byes,
+      undecided: ahead.undecided,
+    };
+    nextUnknowns.push(...ahead.unknowns);
+  }
+
+  const outOfTitleRace = [];
+  const seasonOver = [];
+  for (const game of games) {
+    const routes = current.waiting.find((entry) => entry.bracket === game.bracket && entry.match === game.match);
+    const named = game.teams.filter((side) => Number.isInteger(side?.rosterId));
+    if (game.bracket === 'losers') {
+      if (!routes.w && !routes.l) seasonOver.push(...named);
+      continue;
+    }
+    const { winner, loser } = game.result;
+    if (!winner) {
+      if (!routes.winner && !routes.loser) seasonOver.push(...named);
+      continue;
+    }
+    if (game.stakes.eliminates) outOfTitleRace.push(loser);
+    if (!routes.winner) seasonOver.push(winner);
+    if (!routes.loser) seasonOver.push(loser);
+  }
+
+  const placings = [];
+  if (last) {
+    for (const row of filled.winners.filter((game) => game.place !== null && game.round <= round)) {
+      const ids = row.slots.map((slot) => slot.rosterId);
+      const outcome = row.round === round ? outcomes.get(row.match) : { winner: row.winner, loser: row.loser };
+      const settled =
+        Number.isInteger(outcome?.winner) &&
+        Number.isInteger(outcome?.loser) &&
+        ids.includes(outcome.winner) &&
+        ids.includes(outcome.loser);
+      if (!settled) {
+        unknowns.push(
+          `The ${placeName(row.place)} game (winners match ${row.match}, round ${row.round}) has no ` +
+            `${row.round === round ? 'result' : 'result recorded in the bracket'}, so ${ORDINALS[row.place - 1] ?? row.place} ` +
+            `and ${ORDINALS[row.place] ?? row.place + 1} place are not reported.`,
+        );
+        continue;
+      }
+      placings.push(
+        { place: row.place, rosterId: outcome.winner, name: nameOf(outcome.winner), round: row.round },
+        { place: row.place + 1, rosterId: outcome.loser, name: nameOf(outcome.loser), round: row.round },
+      );
+    }
+    placings.sort((a, b) => a.place - b.place);
+  }
+
+  return {
+    round,
+    roundsTotal,
+    roundName: current.roundName,
+    last,
+    games,
+    waiting: current.waiting,
+    byes: current.byes,
+    next,
+    outOfTitleRace,
+    seasonOver,
+    alreadyOut: current.eliminated,
+    // Teams whose next game the bracket has not filled, whether or not they played this week.
+    undecided: [...current.undecided, ...(next?.undecided ?? [])].filter(
+      (team, index, all) => all.findIndex((other) => other.rosterId === team.rosterId) === index,
+    ),
+    placings,
+    unknowns: [...new Set([...current.unknowns, ...unknowns, ...nextUnknowns])],
+  };
+}
+
+/**
+ * Every roster that may end up in an unfilled slot: the w or l Sleeper has
+ * already recorded for its winners-bracket source game, else the teams named
+ * in that game, and, for a slot of it that is itself unfilled, the teams
+ * that may fill that one. A losers-bracket w or l is not read as a result.
+ */
+function slotCandidates(rows, slot, seen) {
+  if (seen.has(slot.match)) return [];
+  seen.add(slot.match);
+  const source = rows.find((row) => row.match === slot.match);
+  if (!source) return [];
+  if (source.bracket === 'winners') {
+    const recorded = slot.from === 'winner' ? source.winner : source.loser;
+    if (Number.isInteger(recorded)) return [recorded];
+  }
+  return source.slots.flatMap((inner) =>
+    Number.isInteger(inner.rosterId) ? [inner.rosterId] : inner.from ? slotCandidates(rows, inner, seen) : [],
+  );
 }
 
 /**

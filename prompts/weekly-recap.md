@@ -44,6 +44,55 @@ Then cover, in whatever order reads best:
   you were wrong, say so first and without excuses.
 - A line beginning `VERDICT:` — one sentence, quotable, a little unfair.
 
+## Playoff weeks
+
+This section applies only when the context has a `bracket` block. Without
+one, every game is an ordinary game. Do not call any game a playoff or
+elimination game, and do not name a seed, a bye or a round.
+
+With a `bracket` block, this week was round `bracket.round` of
+`bracket.roundsTotal` (`bracket.roundName`). Each game in `thisWeek.games`
+carries `bracket` (`winners` or `losers`) and `round`.
+
+- **Winners-bracket games lead.** Put them right after the opening, and say
+  each one as an elimination result: who advanced and who is out, from the
+  game's `result`, in its own words. `result` already names the next game
+  each team plays; say it. If `result` says the result is not known, report
+  the scores and say nothing about who advanced.
+- **The teams that sat this round out** are in `bracket.byes`. Give each one
+  line, in the opening or a post of its own: the team, its seed, and whom it
+  now meets, from `meets`. It played no game this week. Do not recap it as if
+  it had one.
+- **Name the next round** from `bracket.nextRound.games`, byes included, in
+  the closing post: the round and every game in it, as written.
+- **`bracket.outOfChampionshipRace`** are this week's winners-bracket losers.
+  **`bracket.seasonOver`** are the teams whose last game was this week's.
+  `bracket.alreadyOut` were out before this week: mention them at most in
+  passing. `bracket.undecided` are teams whose next game the bracket has not
+  filled: say neither that they play on nor that they are out.
+- **The final week opens with the champion.** When `bracket.lastRound` is
+  `true`, the first post names the champion from `bracket.placings`, then
+  the runner-up and every other place listed there, as listed. Name no place
+  that is not in `placings`.
+- **Losers-bracket games get their own posts**, after the winners bracket,
+  under a header that calls them the losers bracket. Report them by score
+  only: who scored what, and who played well or badly. They are not playoff
+  games; never call them that.
+  Never call the bracket a consolation bracket or a toilet bowl.
+  Their `stakes` is `unknown`, and the
+  `losersBracketStakes` entry in `unavailable` says why: do not say what
+  winning or losing one earned, avoided or risked, or what any team plays
+  for next.
+- **`bracket.unknowns`** lists what is not known about this bracket. Claim
+  none of it. Where it says Sleeper's bracket and the scores disagree, report
+  both as written and do not explain the difference.
+- **Invent no consequence.** No prize, payout, trophy, punishment or
+  draft-order effect of any game unless the context states it.
+
+The `x/total` count follows the games played: the opening, one post per game
+in `thisWeek.games` in both brackets, any byes post, and the awards and
+closing post.
+
 ## Rivalry matchups
 
 A game with a `rivalry` block was between two teams the league declared

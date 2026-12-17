@@ -98,6 +98,9 @@ where one is known.
   bracket entirely.
 - `unpairedTeams` gives each team without a game as `{ team, status }`:
   `bye` (see `bracket.byes`) or `out` (season over).
+- **`bracket.undecided`** (and status `undecided`) are teams whose next game
+  the saved bracket has not filled. Say neither that they play on nor that
+  they are out.
 
 The `x/total` count covers the opening, one post per game in both brackets,
 any byes post, and the picks post. Make a pick for **every** game in

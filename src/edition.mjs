@@ -39,7 +39,7 @@ import {
 import { FUTURE_STOCK_TASK, refuseFutureStock } from './futureStock.mjs';
 import { FIVE_YEAR_PLAN_TASK, refuseFiveYearPlan, refuseWithoutTeam, resolvePlanTeam } from './fiveYearPlan.mjs';
 import { buildFiveYearPlan } from './analysis/fiveYearPlan.mjs';
-import { bracketWeek } from './analysis/bracket.mjs';
+import { bracketResults, bracketWeek } from './analysis/bracket.mjs';
 import { movedPlayerIds } from './analysis/availability.mjs';
 import { unreadableStatsWarning } from './analysis/starterValue.mjs';
 import { backedUpStarterIds } from './tradeFit.mjs';
@@ -248,6 +248,31 @@ export function refuseMultiWeekMatchup(captured, { week, edition }) {
  * which the context reports rather than leaves silent.
  */
 export function previewBracket({ league, teams, week, captured }) {
+  const input = bracketInput({ league, teams, week, captured });
+  return input ? bracketWeek(input) : null;
+}
+
+/**
+ * The playoff bracket's results for a recap's week (src/analysis/bracket.mjs
+ * #bracketResults): who won, the next round, byes, who is out and, in the last
+ * round, the placings. Null and `{ unavailable }` as previewBracket.
+ */
+export function recapBracket({ league, teams, week, captured }) {
+  const input = bracketInput({ league, teams, week, captured });
+  if (!input) return null;
+  // This week's points by roster, from the week's games.
+  const points = new Map(
+    (captured?.analysis?.games ?? []).flatMap((game) => game.teams.map((side) => [side.rosterId, side.points])),
+  );
+  return bracketResults({ ...input, points });
+}
+
+/**
+ * What bracketWeek and bracketResults read for a week, or null when there is
+ * no bracket to ask about: a provider that reads none (ESPN), a week before
+ * the playoffs, or a league that does not say when they start.
+ */
+function bracketInput({ league, teams, week, captured }) {
   if (!providerOf(league).capabilities.brackets) return null;
   if (!Number.isInteger(league.playoffWeekStart) || week < league.playoffWeekStart) return null;
   const analysis = captured?.analysis;
@@ -258,7 +283,7 @@ export function previewBracket({ league, teams, week, captured }) {
     ),
     ...(analysis?.unpairedRosterIds ?? []).map((rosterId) => ({ rosterId, pairingKey: null })),
   ];
-  return bracketWeek({ brackets: captured?.brackets ?? null, league, week, teams, rosters });
+  return { brackets: captured?.brackets ?? null, league, week, teams, rosters };
 }
 
 /**
@@ -881,6 +906,11 @@ export async function prepareEdition({
         warn(`Week ${week} has no scores yet. Re-run once the games are final.`);
       }
       weekAnalysis = captured.analysis;
+      if (task === 'recap') {
+        bracket = recapBracket({ league, teams, week, captured });
+        if (bracket?.unavailable) warn(`The playoff bracket is left out of this recap: ${bracket.unavailable}`);
+        else if (bracket) say(`Playoff week: results of the ${bracket.roundName} round of the bracket.`);
+      }
       if (task === 'chop-recap') dangerBoard = captured.danger ?? null;
       if (task === 'survival-rankings') {
         dangerBoard = captured.danger ?? null;
