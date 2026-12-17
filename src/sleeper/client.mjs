@@ -92,6 +92,14 @@ export function createClient({ leagueId, playerCache = null }) {
     draftPicks: (draftId) => getJson(`${BASE}/draft/${draftId}/picks`),
 
     /**
+     * The playoff brackets, as rows of games (docs/sleeper-data.md, "Playoff
+     * brackets"). Both change as games are played: what comes back is the
+     * bracket as of now.
+     */
+    winnersBracket: () => getJson(`${BASE}/league/${leagueId}/winners_bracket`),
+    losersBracket: () => getJson(`${BASE}/league/${leagueId}/losers_bracket`),
+
+    /**
      * One player's regular-season stats, keyed by week, or null when Sleeper
      * answers 404. Observed, not documented: shape-check before reading.
      */

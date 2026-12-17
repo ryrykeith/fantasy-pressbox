@@ -310,7 +310,7 @@ The shapes a provider hands back:
 
 A provider also declares `capabilities` (`futurePicks`, `taxi`, `guillotine`,
 `lastScoredWeek`, `seasonPotentialPoints`, `playerAge`, `managerNames`,
-`scoringDefaults`). Callers read them, as `hasEliminations` and
+`scoringDefaults`, `playerStats`, `playerProjections`, `brackets`). Callers read them, as `hasEliminations` and
 `hasFutureDraftCapital` in `src/format.mjs` and the week resolution in
 `src/pipeline.mjs` do, rather than assuming a platform. `playerIdSpace` names
 the ID space the provider's players use.
@@ -372,6 +372,10 @@ A week is read as **WeekData** (`provider.normalizeWeek`; Sleeper's is in
   the reason (`refuseMultiWeekMatchup` in `src/edition.mjs`): preview, recap,
   rankings and grade. A preview whose previous week is such a week leaves
   last week's results out and warns.
+- `brackets`: `{ winners, losers }`, only in a playoff week of a provider with
+  the `brackets` capability (Sleeper). Each is a list of bracket games
+  `{ bracket, round, match, slots, winner, loser, place }`
+  (`normalizeBracketRow`), as the brackets stood when the week was fetched.
 
 `normalizeWeek` is handed the season's bye table as a function and reads it
 only if it needs it, so a Sleeper week never touches it.

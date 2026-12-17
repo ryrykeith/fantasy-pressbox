@@ -341,6 +341,9 @@ export const espnProvider = Object.freeze({
     // ESPN source for them is read in this version.
     playerStats: false,
     playerProjections: false,
+    // No ESPN source for a playoff bracket is read in this version, so an ESPN
+    // league gets no bracket at all rather than an empty one.
+    brackets: false,
   }),
   // FantasyCalc's espnId (task 6.1 keys market values by it).
   playerIdSpace: 'espn',
