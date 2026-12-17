@@ -3,6 +3,73 @@
 Every published version of `fantasy-pressbox`, newest first. Each release is
 also tagged `v<version>` with a GitHub release.
 
+## 0.3.0
+
+- **Playoff previews** (Sleeper): in a playoff week the preview reads the
+  league's winners and losers brackets. Winners-bracket games come first, as
+  elimination games with each team's seed and whom the winner and loser play
+  next. Each team on a bye gets a line naming the game its opponent comes
+  from. Losers-bracket games get a section of their own and are never called
+  playoff games. Sleeper doesn't document whether a team moves on in the
+  losers bracket by winning or by losing, so the preview never says what
+  those games decide. Every game in both brackets still gets a pick, and the
+  recap grades them as usual. Leagues whose playoff rounds last more than one
+  week, and ESPN leagues, get no bracket.
+- **Trade report grades more than the market**: for each player moved, it
+  now shows games played, games started and missed weeks over two seasons,
+  plus snap share (Sleeper). It also shows each player's projected role for
+  the rest of the season (Sleeper). Starts made only because the player above
+  him on the depth chart was out are flagged as fill-ins. Each side also gets:
+  - its change in projected starting lineup;
+  - in dynasty, each player's stage on his position's age curve;
+  - where a rookie draft rule is declared, the side's next 1st-round pick,
+    its projected slot, and a possible-tank flag with the evidence;
+  - its best single asset received and given up, beside the totals.
+
+  The prompt treats FantasyCalc's value as one input to the grade, not the
+  grade. Starters are ranked on points per game played blended with this
+  week's projection, tuned by `trade.per_game_weight`,
+  `trade.projection_weight` and `trade.projection_split_share` in
+  `config/rankings.yml`.
+- **`catch-up`**: a new command that saves every completed week not yet on
+  disk, oldest first, for a league that starts coverage mid-season or skipped
+  a week. `--through N` stops at week N. Every edition about a finished week
+  now fills earlier gaps the same way before it builds.
+- **Rankings across a skipped week**: when the last recorded ranking is more
+  than a week old, the CLI names the weeks with no ranking. The prompt names
+  the edition the arrows measure from and scales the normal movement by the
+  weeks spanned. `doctor` lists the weeks missing a ranking.
+- **Mid-season debuts**: a first ranking after week 1 says it is the first
+  edition, N weeks into the season, with no arrows. A strength rating built
+  from fewer weeks than usual says how many it used.
+- **The league's age**: every edition knows which season of the league this
+  is, from Sleeper's chain of earlier seasons. `LEAGUE_FIRST_SEASON` in `.env`
+  overrides it for a league that was recreated rather than renewed, and
+  `init` offers it. The model calls a season the league's first only when it
+  is.
+- **Coverage labels**: a rivalry's head-to-head record and the strength
+  rating's window name any weeks inside their range that were never saved.
+- **Recording replies**: `record` now accepts a JSON block fenced with bare
+  backticks and no `json` tag. It also accepts Windows line endings, and a
+  block with a trailing `%%%` line after it. A block that is there but cannot
+  be parsed now says so, instead of reporting it missing.
+
+**Changes for 0.2.0 users**
+
+- In the preview's context, `unpairedTeams` lists team names instead of roster
+  ids. In a playoff week each is marked `bye` or `out`.
+- If your league folder overrides a prompt file, compare it with the shipped
+  one. An overridden `weekly-preview.md` gets no playoff section. An
+  overridden `trade-report.md` doesn't weigh the new trade facts. An
+  overridden ranking prompt doesn't handle skipped weeks, debuts or the
+  league's age.
+- `init` asks one more question: the league's first season. Leave it blank to
+  use what Sleeper reports.
+- New caches under `data/`: `league-history/`, `player-stats/` and
+  `player-projections/`. All are safe to delete, and are fetched again when
+  needed.
+- Data saved by 0.2.0 is read as it is; nothing needs migrating.
+
 ## 0.2.0
 
 - **ESPN football leagues (experimental)**: set `LEAGUE_PROVIDER=espn` and
