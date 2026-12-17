@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "61fbe539-0bf7-42d7-9d26-edf845180e47":
+    status: "completed"
+    startedAt: "2026-10-09T21:47:53.741Z"
+    completedAt: "2026-10-09T21:50:21.958Z"
+    endedAt: "2026-10-09T21:50:21.958Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Commit 6252da4: future-stock command, refusals, weights.future_stock, tests."
+    appliedAt: "2026-10-09T21:50:21.958Z"
+    lastModified: "2026-10-09T21:50:21.973Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

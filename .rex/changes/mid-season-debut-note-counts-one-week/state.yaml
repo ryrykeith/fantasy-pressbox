@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "1a22ef97-bfac-42b5-afca-1c9b2ac2a904":
+    status: "completed"
+    startedAt: "2026-10-23T02:31:40.744Z"
+    completedAt: "2026-10-23T02:32:26.021Z"
+    endedAt: "2026-10-23T02:32:26.021Z"
+    resolutionType: "code-change"
+    resolutionDetail: "weeksIn now counts week (not week-1) in src/promptContext.mjs; test updated to 6 and a week 2 case added."
+    appliedAt: "2026-10-23T02:32:26.021Z"
+    lastModified: "2026-10-23T02:32:26.052Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

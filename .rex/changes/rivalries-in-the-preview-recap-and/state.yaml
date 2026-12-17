@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "38312af7-6d10-4cba-a0c9-16885bdfb71e":
+    status: "completed"
+    startedAt: "2026-10-16T19:16:30.746Z"
+    completedAt: "2026-10-16T19:25:13.464Z"
+    endedAt: "2026-10-16T19:25:13.464Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Rivalry blocks in the preview/recap matchups and on trades between rivals; prompts take rivals' matchup posts one step above roast_intensity; tests on Sleeper and ESPN fixtures."
+    appliedAt: "2026-10-16T19:25:13.464Z"
+    lastModified: "2026-10-16T19:25:13.488Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

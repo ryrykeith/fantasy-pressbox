@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "e212ce29-9f37-429f-bccb-e15699bff3c8":
+    status: "completed"
+    startedAt: "2026-10-23T21:19:47.520Z"
+    completedAt: "2026-10-23T21:21:58.658Z"
+    endedAt: "2026-10-23T21:21:58.658Z"
+    resolutionType: "code-change"
+    resolutionDetail: "normalizePlayer keeps depthChart {position, order} (null when none); trade report player lines add 'SWR 2 on today's depth chart'."
+    appliedAt: "2026-10-23T21:21:58.658Z"
+    lastModified: "2026-10-23T21:21:58.685Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

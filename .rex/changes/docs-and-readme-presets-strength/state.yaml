@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "de9b5079-6bef-4f37-9dc6-3b6176a2e8a1":
+    status: "completed"
+    startedAt: "2026-10-16T19:54:05.298Z"
+    completedAt: "2026-10-16T19:56:28.657Z"
+    endedAt: "2026-10-16T19:56:28.657Z"
+    resolutionType: "code-change"
+    resolutionDetail: "README, architecture and editorial-model docs now cover presets, strength rating, rivalries and the five-year plan, checked against the code."
+    appliedAt: "2026-10-16T19:56:28.657Z"
+    lastModified: "2026-10-16T19:56:28.694Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

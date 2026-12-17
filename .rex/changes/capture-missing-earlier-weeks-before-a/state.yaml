@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "4fe5cc92-b02c-488c-bb31-6abe1ffc3b3b":
+    status: "completed"
+    startedAt: "2026-10-23T01:57:18.575Z"
+    completedAt: "2026-10-23T02:02:50.437Z"
+    endedAt: "2026-10-23T02:02:50.437Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Committed df5fd4d. Every edition about a finished week runs captureEarlierWeeks (src/pipeline.mjs) before capturing its own week. This saves each earlier unsettled week through catch-up's loop, flags it backfilled, and never refetches settled weeks. On the ESPN import route the edition warns with the missing page addresses and fetches nothing. createTeamIdentity ignores backfilled name history. Decision: capture rather than stop. npm test: 1383 pass, 9 new in tests/earlier-weeks.test.mjs."
+    appliedAt: "2026-10-23T02:02:50.437Z"
+    lastModified: "2026-10-23T02:02:50.465Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

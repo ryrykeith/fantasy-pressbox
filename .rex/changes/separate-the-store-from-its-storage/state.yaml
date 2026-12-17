@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "c7c4e557-d1ee-4fae-9e4a-d76ce0fbfb3c":
+    status: "completed"
+    startedAt: "2026-10-14T00:34:08.547Z"
+    completedAt: "2026-10-14T00:38:09.037Z"
+    endedAt: "2026-10-14T00:38:09.037Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Store split into storeCore.mjs (methods + createMemoryStore, no node:), store.mjs (file back end), rankingGrades.mjs (pure helpers). openLeague/importSavedFiles/openProvider/espn fromConfig take a passed-in store; CLI passes the file store. Contract test runs on both back ends."
+    appliedAt: "2026-10-14T00:38:09.037Z"
+    lastModified: "2026-10-14T00:38:09.058Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "9f0cb7e7-2e7a-4c3b-811d-e821c239a06d":
+    status: "completed"
+    startedAt: "2026-10-16T18:59:18.853Z"
+    completedAt: "2026-10-16T19:07:22.279Z"
+    endedAt: "2026-10-16T19:07:22.279Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Added src/rivalries.mjs, teamIdentity.lookup, config/rivalries.yml example, loadConfig/prepareEdition/league file/inspectLeague wiring, README docs and tests. 1234 tests and pack check pass."
+    appliedAt: "2026-10-16T19:07:22.279Z"
+    lastModified: "2026-10-16T19:07:22.303Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

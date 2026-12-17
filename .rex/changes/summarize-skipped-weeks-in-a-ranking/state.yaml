@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "b7ae6b95-ddb3-4b4e-becd-9f9d4e692e8a":
+    status: "completed"
+    startedAt: "2026-10-23T02:04:34.886Z"
+    completedAt: "2026-10-23T02:07:25.472Z"
+    endedAt: "2026-10-23T02:07:25.472Z"
+    resolutionType: "code-change"
+    resolutionDetail: "context.sinceLastEdition added for rankings spanning a gap; commit 9f4d1ea"
+    appliedAt: "2026-10-23T02:07:25.472Z"
+    lastModified: "2026-10-23T02:07:25.504Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

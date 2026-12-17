@@ -1,0 +1,10 @@
+schema: "rex/v2"
+items:
+  "00670e64-4f37-4e38-ad77-a8b68fcf00f8":
+    status: "completed"
+    startedAt: "2026-10-13T03:38:30.350Z"
+    completedAt: "2026-10-13T03:45:10.473Z"
+    endedAt: "2026-10-13T03:45:10.473Z"
+    appliedAt: "2026-10-13T03:45:10.473Z"
+    lastModified: "2026-10-13T03:45:10.539Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

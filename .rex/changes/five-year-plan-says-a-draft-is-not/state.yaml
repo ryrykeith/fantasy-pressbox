@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "f71d68d6-f332-4c92-8f01-b604218965e7":
+    status: "completed"
+    startedAt: "2026-10-16T21:38:06.161Z"
+    completedAt: "2026-10-16T21:39:54.654Z"
+    endedAt: "2026-10-16T21:39:54.654Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Replaced 'not issued yet' with PICKS_ISSUE_UNKNOWN reason; no season is asserted unissued; tests and docs updated (d30f774)."
+    appliedAt: "2026-10-16T21:39:54.654Z"
+    lastModified: "2026-10-16T21:39:54.765Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

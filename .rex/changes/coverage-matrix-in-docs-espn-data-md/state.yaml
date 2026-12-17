@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "5c20b018-656e-4021-b55e-99712e757d53":
+    status: "completed"
+    startedAt: "2026-10-13T17:38:46.906Z"
+    completedAt: "2026-10-13T17:51:13.830Z"
+    endedAt: "2026-10-13T17:51:13.830Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Commit 10ee9b3: coverage matrix in docs/espn-data.md (editions/commands, context facts, unavailable entries, each verified or assumed) and tests/espn-coverage-matrix.test.mjs keeping it matched to the code."
+    appliedAt: "2026-10-13T17:51:13.830Z"
+    lastModified: "2026-10-13T17:51:13.858Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

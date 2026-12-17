@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "4ed5e1ab-f215-4585-bc73-5760fe65fafa":
+    status: "completed"
+    startedAt: "2026-10-13T15:56:49.030Z"
+    completedAt: "2026-10-13T16:10:47.029Z"
+    endedAt: "2026-10-13T16:10:47.029Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Commit 030540e: refuseEditionWithoutCapability in src/format.mjs (CLI before/after contacting the provider, and buildContext); describeProviderGaps unavailable entries in src/promptContext.mjs; four new provider capabilities; tests/espn-capability-gates.test.mjs (28 tests). Suite 970/970, pack check passes."
+    appliedAt: "2026-10-13T16:10:47.029Z"
+    lastModified: "2026-10-13T16:10:47.096Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

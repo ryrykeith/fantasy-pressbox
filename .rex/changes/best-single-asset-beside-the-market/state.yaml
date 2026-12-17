@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "cd733418-23da-4a5a-ac9b-23afefaf6522":
+    status: "completed"
+    startedAt: "2026-10-25T01:59:28.212Z"
+    completedAt: "2026-10-25T02:04:52.101Z"
+    endedAt: "2026-10-25T02:04:52.101Z"
+    resolutionType: "code-change"
+    resolutionDetail: "gaveUpMarketTotal and count added beside receivedMarketTotal's bestAsset; prompt says sums favour the side taking more pieces."
+    appliedAt: "2026-10-25T02:04:52.101Z"
+    lastModified: "2026-10-25T02:04:52.127Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

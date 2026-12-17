@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "266e3d18-de59-44ee-8567-222401eeab2b":
+    status: "completed"
+    startedAt: "2026-10-10T19:43:41.369Z"
+    completedAt: "2026-10-10T19:44:41.468Z"
+    endedAt: "2026-10-10T19:44:41.468Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Added .github/workflows/ci.yml (test on Node 20/22/24, pack job) and scripts/check-pack.mjs; verified the check passes on the real file list and fails on simulated forbidden paths."
+    appliedAt: "2026-10-10T19:44:41.468Z"
+    lastModified: "2026-10-10T19:44:41.513Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

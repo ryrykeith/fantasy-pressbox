@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "efbc9ce2-edfa-468b-9ac7-ef7146d243aa":
+    status: "completed"
+    startedAt: "2026-10-23T01:51:42.429Z"
+    completedAt: "2026-10-23T01:56:53.364Z"
+    endedAt: "2026-10-23T01:56:53.364Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Committed fe40fd7. New src/rankingGap.mjs. Across a gap: CLI warning naming the skipped weeks, context.previousRankings.weeksSpanned + spanNote (only when the span is over 1), both ranking prompts updated, and doctor lists the weeks since the newest ranking. tests/ranking-gap.test.mjs adds 16 tests; npm test passes 1374."
+    appliedAt: "2026-10-23T01:56:53.364Z"
+    lastModified: "2026-10-23T01:56:53.392Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

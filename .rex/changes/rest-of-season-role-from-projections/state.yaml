@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "7a7b5e05-17b0-4d72-9ead-a77325b47632":
+    status: "completed"
+    startedAt: "2026-10-24T21:36:11.810Z"
+    completedAt: "2026-10-24T22:00:13.696Z"
+    endedAt: "2026-10-24T22:00:13.696Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Commit 910d2d7: rest-of-season projection split, contingent-backup detection, solver ranks contingent players on projection (none = 0), prompt guidance; 1494 tests pass."
+    appliedAt: "2026-10-24T22:00:13.696Z"
+    lastModified: "2026-10-24T22:00:13.723Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

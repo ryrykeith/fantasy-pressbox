@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "76506cdc-d612-4d5b-a567-5b92c2b40bd3":
+    status: "completed"
+    startedAt: "2026-10-23T00:56:24.239Z"
+    completedAt: "2026-10-23T00:58:26.003Z"
+    endedAt: "2026-10-23T00:58:26.003Z"
+    resolutionType: "code-change"
+    resolutionDetail: "findJsonBlock normalizes CRLF/CR, steps back one %%% when the tail is blank, accepts an inline closing fence, and reports an unclosed opener as unreadable."
+    appliedAt: "2026-10-23T00:58:26.003Z"
+    lastModified: "2026-10-23T00:58:26.033Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

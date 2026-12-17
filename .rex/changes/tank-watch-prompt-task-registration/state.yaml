@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "ad7c471d-74f6-4be9-9efb-3232e7fed655":
+    status: "completed"
+    startedAt: "2026-10-09T19:32:24.326Z"
+    completedAt: "2026-10-09T19:41:12.609Z"
+    endedAt: "2026-10-09T19:41:12.609Z"
+    resolutionType: "code-change"
+    resolutionDetail: "tank-watch edition (src/tankWatch.mjs, prompts/tank-watch.md, CLI command, store persistence) committed as eab7e14; 493 tests pass"
+    appliedAt: "2026-10-09T19:41:12.609Z"
+    lastModified: "2026-10-09T19:41:12.623Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

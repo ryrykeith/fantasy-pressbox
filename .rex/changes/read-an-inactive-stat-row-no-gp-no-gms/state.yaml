@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "13743f74-0039-4c10-929e-46331b68af51":
+    status: "completed"
+    startedAt: "2026-10-25T03:00:50.868Z"
+    completedAt: "2026-10-25T03:08:05.990Z"
+    endedAt: "2026-10-25T03:08:05.990Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Commit 9833572: inactive stat row (team snap counts, no gp/gms_active) normalizes as 'inactive, did not play'."
+    appliedAt: "2026-10-25T03:08:05.990Z"
+    lastModified: "2026-10-25T03:08:06.017Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

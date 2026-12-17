@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "53afc1f4-2658-48cd-811c-e12595f23b23":
+    status: "completed"
+    startedAt: "2026-10-09T19:21:39.596Z"
+    completedAt: "2026-10-09T19:28:07.655Z"
+    endedAt: "2026-10-09T19:28:07.655Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Added src/analysis/draftOrder.mjs (projectDraftOrder, draftOrderMovement), futurePickOwnership in normalize.mjs (normalizeFutureDraftCapital now built on it), readDraftOrder + draftOrder key in captureWeek snapshots; 17 tests reproduce the 2026-10-09 order and the JD 1.07→1.02 cliff."
+    appliedAt: "2026-10-09T19:28:07.655Z"
+    lastModified: "2026-10-09T19:28:07.671Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "d377c5cf-7300-4868-a344-db6938170ce7":
+    status: "completed"
+    startedAt: "2026-10-14T20:29:11.483Z"
+    completedAt: "2026-10-14T20:29:52.531Z"
+    endedAt: "2026-10-14T20:29:52.531Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Restored CHANGELOG.md to its pre-fe01f9b state, removing the Unreleased section."
+    appliedAt: "2026-10-14T20:29:52.531Z"
+    lastModified: "2026-10-14T20:29:52.557Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

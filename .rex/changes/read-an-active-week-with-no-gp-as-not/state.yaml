@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "20b7bbae-d275-4ce5-aca7-93692f01861e":
+    status: "completed"
+    startedAt: "2026-10-25T01:49:09.876Z"
+    completedAt: "2026-10-25T01:54:48.957Z"
+    endedAt: "2026-10-25T01:54:48.957Z"
+    resolutionType: "code-change"
+    resolutionDetail: "A week with gms_active and no gp now normalizes as 'active, did not play' (0 games, null points) instead of throwing a shape error."
+    appliedAt: "2026-10-25T01:54:48.957Z"
+    lastModified: "2026-10-25T01:54:48.984Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

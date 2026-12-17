@@ -1,0 +1,13 @@
+schema: "rex/v2"
+items:
+  "aec1cf5e-26ef-4696-a66b-df405ef4982d":
+    status: "blocked"
+    lastModified: "2026-10-15T16:59:21.000Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
+  "cae7875e-470a-4416-b1bc-038307fc824a":
+    needsPlacement: true
+    lastModified: "2026-10-15T16:59:21.000Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
+  "cc0f60e4-95ba-4406-b3b4-f1e74f05e58b":
+    lastModified: "2026-10-15T16:59:21.000Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

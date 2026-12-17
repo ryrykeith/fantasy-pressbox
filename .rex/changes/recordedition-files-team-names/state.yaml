@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "8a0ef397-7fd0-4300-adc9-34bf89f88632":
+    status: "completed"
+    startedAt: "2026-10-14T20:03:33.120Z"
+    completedAt: "2026-10-14T20:04:31.348Z"
+    endedAt: "2026-10-14T20:04:31.348Z"
+    resolutionType: "code-change"
+    resolutionDetail: "recordEdition now throws when teams is missing or not an array, before parsing or saving. Commit 30dc898."
+    appliedAt: "2026-10-14T20:04:31.348Z"
+    lastModified: "2026-10-14T20:04:31.374Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

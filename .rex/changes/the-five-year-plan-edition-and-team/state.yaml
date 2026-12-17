@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "df872acf-3511-47a2-84d6-033d23786fbe":
+    status: "completed"
+    startedAt: "2026-10-16T19:43:11.096Z"
+    completedAt: "2026-10-16T19:54:03.390Z"
+    endedAt: "2026-10-16T19:54:03.390Z"
+    resolutionType: "code-change"
+    resolutionDetail: "five-year-plan edition with --team, refusals, prompt and tests; committed bd23520 on feat/football-config. 1299 tests and pack check pass."
+    appliedAt: "2026-10-16T19:54:03.390Z"
+    lastModified: "2026-10-16T19:54:03.463Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

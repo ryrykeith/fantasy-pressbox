@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "cb8d0364-251e-4174-8189-374fda025e28":
+    status: "completed"
+    startedAt: "2026-10-23T18:43:36.425Z"
+    completedAt: "2026-10-23T18:46:06.462Z"
+    endedAt: "2026-10-23T18:46:06.462Z"
+    resolutionType: "code-change"
+    resolutionDetail: "playerHistory now covers only settled weeks; a note names the weeks left out and the last week covered."
+    appliedAt: "2026-10-23T18:46:06.462Z"
+    lastModified: "2026-10-23T18:46:06.489Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

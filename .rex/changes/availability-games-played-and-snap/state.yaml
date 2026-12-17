@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "9b39f40f-02b3-48c6-b2bc-d4b97c1d00e3":
+    status: "completed"
+    startedAt: "2026-10-24T15:24:50.578Z"
+    completedAt: "2026-10-24T15:33:40.428Z"
+    endedAt: "2026-10-24T15:33:40.428Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Trade report now carries each moved player's availability (this season and last), with backups' no-game weeks labelled did-not-play, never missed; ESPN gets an unavailable entry."
+    appliedAt: "2026-10-24T15:33:40.428Z"
+    lastModified: "2026-10-24T15:33:40.454Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

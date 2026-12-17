@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "345d826c-9537-43d1-94d7-79358d650f81":
+    status: "completed"
+    startedAt: "2026-10-14T19:42:21.620Z"
+    completedAt: "2026-10-14T20:03:32.357Z"
+    endedAt: "2026-10-14T20:03:32.357Z"
+    resolutionType: "code-change"
+    resolutionDetail: "League file v1 (src/leagueFile.mjs), export-league/import-league, record saves whole reply; commit 224b14a; npm test 1111 pass, check-pack pass"
+    appliedAt: "2026-10-14T20:03:32.357Z"
+    lastModified: "2026-10-14T20:03:32.384Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

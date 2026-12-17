@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "bfa4786b-0239-4cc7-9b61-0c0072225d4c":
+    status: "completed"
+    startedAt: "2026-10-14T15:20:17.037Z"
+    completedAt: "2026-10-14T15:28:03.561Z"
+    endedAt: "2026-10-14T15:28:03.561Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Commit c3d3c43: src/lib/safeInput.mjs shared by parseYaml, deepMerge, parseJsonSafely/safeJsonReviver and ESPN parseSavedFile; tests/safe-input.test.mjs. npm test 1101 pass, check-pack passes."
+    appliedAt: "2026-10-14T15:28:03.561Z"
+    lastModified: "2026-10-14T15:28:03.582Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

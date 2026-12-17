@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "ba040558-5242-41d7-86ab-52d6781dbd4f":
+    status: "completed"
+    startedAt: "2026-10-10T18:19:06.882Z"
+    completedAt: "2026-10-10T18:19:06.882Z"
+    endedAt: "2026-10-10T18:19:06.882Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Tarball packed, installed outside the project, init + doctor + preview verified against a copy of the league folder; prospects.2027.yml untracked."
+    appliedAt: "2026-10-10T18:19:06.882Z"
+    lastModified: "2026-10-10T18:19:06.895Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

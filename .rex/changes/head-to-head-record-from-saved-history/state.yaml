@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "5902709a-b876-4f7f-9d49-cb616dba9ba9":
+    status: "completed"
+    startedAt: "2026-10-16T19:08:14.361Z"
+    completedAt: "2026-10-16T19:16:29.914Z"
+    endedAt: "2026-10-16T19:16:29.914Z"
+    resolutionType: "code-change"
+    resolutionDetail: "New pure src/analysis/rivalry.mjs (readSavedSeasons + headToHead) reading saved snapshots through the store; store gains snapshotSeasons() via a new seasons(kind) back-end op; tests in tests/rivalry-record.test.mjs and store-contract."
+    appliedAt: "2026-10-16T19:16:29.914Z"
+    lastModified: "2026-10-16T19:16:29.938Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

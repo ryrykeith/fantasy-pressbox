@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "031bea89-d99b-4113-9208-efe8a32c640b":
+    status: "completed"
+    startedAt: "2026-10-09T21:18:35.114Z"
+    completedAt: "2026-10-09T21:21:53.976Z"
+    endedAt: "2026-10-09T21:21:53.976Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Commit 665c944: src/analysis/pickCapital.mjs + src/pipeline.mjs#readPickCapital price every held future pick across the tradeable/priced drafts, per season and summed, with netValue against each team's own picks. 15 new tests; 537 pass."
+    appliedAt: "2026-10-09T21:21:53.976Z"
+    lastModified: "2026-10-09T21:21:53.990Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

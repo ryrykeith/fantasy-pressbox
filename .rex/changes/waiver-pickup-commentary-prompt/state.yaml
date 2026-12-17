@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "91643c9b-f0ca-4f3c-b86e-c7f086ffd2a7":
+    status: "completed"
+    startedAt: "2026-10-09T19:07:54.397Z"
+    completedAt: "2026-10-09T19:10:22.088Z"
+    endedAt: "2026-10-09T19:10:22.088Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Added prompts/waiver-report.md, pickupsView and describeMissingPickupContext in src/promptContext.mjs, and tests/waiver-report.test.mjs."
+    appliedAt: "2026-10-09T19:10:22.088Z"
+    lastModified: "2026-10-09T19:10:22.102Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

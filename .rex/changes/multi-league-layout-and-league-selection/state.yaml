@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "dc9a9068-1d4c-4bfc-9d81-6d5c433d3eb4":
+    status: "completed"
+    startedAt: "2026-10-10T04:48:28.664Z"
+    completedAt: "2026-10-10T04:56:49.712Z"
+    endedAt: "2026-10-10T04:56:49.712Z"
+    resolutionType: "code-change"
+    resolutionDetail: "13a5e36: league workspace marker plus refusal naming init, init and migrate commands, and no more .env leaking between loads. The real migration and emptying the shipped template are left to the operator and follow-up task 109292da."
+    appliedAt: "2026-10-10T04:56:49.712Z"
+    lastModified: "2026-10-10T04:56:49.775Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "420e0a9e-6eb0-4276-9eec-6101ff19f191":
+    status: "completed"
+    startedAt: "2026-10-10T05:11:58.161Z"
+    completedAt: "2026-10-10T05:21:31.254Z"
+    endedAt: "2026-10-10T05:21:31.254Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Commit 2e3561f: setup/init declares format, confirms scoring, asks dynasty draft rule/rounds/tank-watch week and writes guillotine ledger, all validated by loader parsers; league folder outside the package; reruns ask before replacing. 651 tests pass."
+    appliedAt: "2026-10-10T05:21:31.254Z"
+    lastModified: "2026-10-10T05:21:31.271Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

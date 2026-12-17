@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "dc80f43e-fc34-4c2e-a765-8e7eea84acb6":
+    status: "completed"
+    startedAt: "2026-10-25T01:01:16.084Z"
+    completedAt: "2026-10-25T01:16:46.151Z"
+    endedAt: "2026-10-25T01:16:46.151Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Commit d14a8ce: per-side roster.startingLineupPoints, draftPosition (playoff line, own 1st slot and holder, group sort, picks, lineupChangeOnSlot) and tankSignal with evidence; tankSignals unavailable entry with the real reason; prompt frames a tank as a read, never intent. npm test 1510 pass, pack check passes."
+    appliedAt: "2026-10-25T01:16:46.151Z"
+    lastModified: "2026-10-25T01:16:46.178Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

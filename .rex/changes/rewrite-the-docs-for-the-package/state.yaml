@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "db331b55-226b-4f61-8d10-60fa21162ebb":
+    status: "completed"
+    startedAt: "2026-10-10T17:56:01.703Z"
+    completedAt: "2026-10-10T18:02:24.860Z"
+    endedAt: "2026-10-10T18:02:24.860Z"
+    resolutionType: "code-change"
+    resolutionDetail: "README rewritten for install → init --workspace → first edition (5949924); installed-bin symlink bug fixed with a test (d4b91a8). Suite 652 passing."
+    appliedAt: "2026-10-10T18:02:24.860Z"
+    lastModified: "2026-10-10T18:02:24.873Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

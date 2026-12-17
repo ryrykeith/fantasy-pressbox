@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "9e08f8b3-5654-4746-85e0-216e7575a998":
+    status: "completed"
+    startedAt: "2026-10-11T00:12:48.743Z"
+    completedAt: "2026-10-11T00:12:48.743Z"
+    endedAt: "2026-10-11T00:12:48.743Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Added CHANGELOG.md (0.1.0, shipped in the package) and repository, homepage, bugs, author and keywords to package.json; npm test and the pack check pass."
+    appliedAt: "2026-10-11T00:12:48.743Z"
+    lastModified: "2026-10-11T00:12:48.764Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

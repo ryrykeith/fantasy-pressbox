@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "7d2fb145-e419-4653-8465-4ddfa217db53":
+    status: "completed"
+    startedAt: "2026-10-09T19:04:41.231Z"
+    completedAt: "2026-10-09T19:06:28.302Z"
+    endedAt: "2026-10-09T19:06:28.302Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Added `transactions` command (commit ba709a1); quiet weeks exit 0 with a message."
+    appliedAt: "2026-10-09T19:06:28.302Z"
+    lastModified: "2026-10-09T19:06:28.316Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

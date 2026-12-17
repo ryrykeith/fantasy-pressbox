@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "1ffddde2-86cf-443f-aa89-6639f367c106":
+    status: "completed"
+    startedAt: "2026-10-14T15:05:17.786Z"
+    completedAt: "2026-10-14T15:06:56.428Z"
+    endedAt: "2026-10-14T15:06:56.428Z"
+    resolutionType: "code-change"
+    resolutionDetail: "All six openLeague calls in cli.mjs go through openFolderLeague (store + disk assets); new fake Sleeper API fixture and CLI guillotine grade test; commit bb40e9c."
+    appliedAt: "2026-10-14T15:06:56.428Z"
+    lastModified: "2026-10-14T15:06:56.458Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

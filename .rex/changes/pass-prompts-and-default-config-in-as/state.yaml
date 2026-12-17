@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "b36d9dee-c87d-41aa-8837-ca7ac23a5f7d":
+    status: "completed"
+    startedAt: "2026-10-14T00:43:17.009Z"
+    completedAt: "2026-10-14T00:48:41.681Z"
+    endedAt: "2026-10-14T00:48:41.681Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Added src/assets.mjs loadAssets(readText); prompts, default config and bye-week tables now arrive as text. Committed eae7168; 1062 tests pass."
+    appliedAt: "2026-10-14T00:48:41.681Z"
+    lastModified: "2026-10-14T00:48:41.706Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

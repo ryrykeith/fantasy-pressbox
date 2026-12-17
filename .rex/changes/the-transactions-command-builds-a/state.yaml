@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "2a3f59ec-ecb0-461a-9036-14ba4c3a3ef4":
+    status: "completed"
+    startedAt: "2026-10-13T23:00:37.458Z"
+    completedAt: "2026-10-13T23:04:52.897Z"
+    endedAt: "2026-10-13T23:04:52.897Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Commit 75dc503: a week whose only trades are contentsUnknown is quiet (exit 0, no edition, message names ESPN); buildPrompt refuses an all-unknown trade-report; the prompt grades only trades with sides; CLI tests cover only-unknown and mixed weeks."
+    appliedAt: "2026-10-13T23:04:52.897Z"
+    lastModified: "2026-10-13T23:04:52.917Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

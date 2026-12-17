@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "6fd530c1-5b91-4d23-922b-6fbaf5862c2b":
+    status: "completed"
+    startedAt: "2026-10-14T20:09:40.477Z"
+    completedAt: "2026-10-14T20:15:19.080Z"
+    endedAt: "2026-10-14T20:15:19.080Z"
+    resolutionType: "code-change"
+    resolutionDetail: "src/inspect.mjs: inspectLeague/describeInspection/inspectLeagueFile; doctor prints it; tests/inspect-league.test.mjs. Commit 1343424."
+    appliedAt: "2026-10-14T20:15:19.080Z"
+    lastModified: "2026-10-14T20:15:19.101Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
