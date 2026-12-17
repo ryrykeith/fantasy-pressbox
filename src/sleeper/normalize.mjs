@@ -259,6 +259,9 @@ export function normalizeLeague(league, { declaredFormatType = null } = {}) {
     reserveSlots: settings.reserve_slots ?? 0,
     playoffTeams: settings.playoff_teams ?? null,
     playoffWeekStart: settings.playoff_week_start ?? null,
+    // 0 is one week per playoff round, the only kind the bracket is read for
+    // (src/analysis/bracket.mjs); Sleeper's other values are not modelled.
+    playoffRoundType: settings.playoff_round_type ?? null,
     tradeDeadline: settings.trade_deadline ?? null,
     waiverBudget: settings.waiver_budget ?? null,
     // What kind of league this is, and how points are scored in it, are two
