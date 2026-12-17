@@ -10,6 +10,7 @@ acceptanceCriteria:
   - "The final week's recap names the champion and every place the bracket decides"
   - "Losers-bracket games are reported by score only while their stakes are unknown"
   - "0.3.1 is on npm before the week 15 recap is due"
+amends: [{"target":"f68fa97e-4f8c-48f7-87fe-bcd289fd9e22","delta":"added","summary":"Playoff coverage by round","proposed":"After each playoff week the recap reports the bracket's results: who advanced, who is out of the championship race, the next round's games, and in the last round the champion and every place decided, with the losers bracket reported by score only until its meaning is known; the season closes with a postseason ranking.","under":"45d586e8-b0f8-4e25-bcd1-9ce8e8b306f6","title":"Playoff results and season close","type":"capability"}]
 priority: "high"
 source: "operator review session 2026-12-17"
 ---
