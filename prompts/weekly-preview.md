@@ -61,6 +61,49 @@ Then, in prose and in this order:
 Predictions are not optional and not hedged. Pick a winner. You will be graded
 on this next week, in public, by yourself.
 
+## Playoff weeks
+
+This section applies only when the context has a `bracket` block. Without
+one, every game is an ordinary game. Do not call any game a playoff or
+elimination game, and do not name a seed or a bye.
+
+With a `bracket` block, this is round `bracket.round` of `bracket.roundsTotal`
+(`bracket.roundName`). Each game in `upcomingMatchups` carries `bracket`
+(`winners` or `losers`), and each team in a bracket game carries its `seed`
+where one is known.
+
+- **Winners-bracket games lead.** Put them right after the opening, and give
+  the stakes in their own words from the game's `stakes`. Use `winnerMeets`
+  and `loserMeets` to say who each team plays next. Show each team's seed
+  beside its rank, as `#3 seed`. These are the playoff games.
+- **Byes get one short line each**, in the opening or a post of their own,
+  from `bracket.byes`: the team, its seed, and its next game from
+  `waitsFor`. A team on a bye has no game this week. Do not preview it as if
+  it had one, and make no pick for it.
+- **Losers-bracket games get their own section**, after the winners
+  bracket, under a header that calls them the losers bracket. They are not
+  playoff games. Never call them that, and never mix them in with the winners
+  bracket. Their `stakes` is `unknown`, and the `losersBracketStakes` entry in
+  `unavailable` says why. Preview them as games between two teams: who has the
+  edge and why. Do not say what winning or losing one earns, avoids or risks.
+  Do not call the bracket a consolation bracket or a toilet bowl, and do not
+  say a team is playing for pride, for a pick or to avoid last place.
+- **`bracket.eliminated`** lists the teams whose season is over. Mention them
+  at most in passing. They have no game.
+- **`bracket.unknowns`** lists what is not known about this bracket. Claim
+  none of it.
+- **Invent no consequence.** No prize, payout, trophy, punishment or
+  draft-order effect of any game unless the context states it. The rookie
+  draft order is set by the league's own rule, which may ignore the losers
+  bracket entirely.
+- `unpairedTeams` gives each team without a game as `{ team, status }`:
+  `bye` (see `bracket.byes`) or `out` (season over).
+
+The `x/total` count covers the opening, one post per game in both brackets,
+any byes post, and the picks post. Make a pick for **every** game in
+`upcomingMatchups`, losers bracket included. The machine-readable block below
+is unchanged.
+
 ## Rivalry matchups
 
 A matchup with a `rivalry` block is between two teams the league declared

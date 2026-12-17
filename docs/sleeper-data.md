@@ -15,6 +15,8 @@ GET /league/{league_id}/rosters             rosters, records, season totals
 GET /league/{league_id}/matchups/{week}     weekly scores and lineups
 GET /league/{league_id}/transactions/{week} trades, waivers, free agents
 GET /league/{league_id}/traded_picks        future draft capital
+GET /league/{league_id}/winners_bracket     the playoff bracket (playoff weeks only)
+GET /league/{league_id}/losers_bracket      the losers bracket (playoff weeks only)
 GET /league/{league_id}/drafts              draft metadata
 GET /draft/{draft_id}/picks                 draft results
 GET /state/nfl                              the current NFL week
@@ -134,6 +136,50 @@ each team at `settings.draft_rounds` picks per future season and applying the
 deltas. Note that `draft_rounds` reflects the **current** setting: a league that
 ran a 30-round startup and has since switched to a 5-round rookie draft reports
 5, which is the right baseline for future seasons.
+
+### Playoff brackets
+
+`/winners_bracket` and `/losers_bracket` (docs.sleeper.com, "Getting the
+playoff bracket"; the HTTP example there misspells the second as
+`loses_bracket`) each return an array of rows, one per game:
+
+| Field | Meaning |
+|---|---|
+| `r` | round, from 1 |
+| `m` | match id, unique within its bracket only |
+| `t1`, `t2` | the two roster ids, null until decided |
+| `t1_from`, `t2_from` | `{ "w": m }` or `{ "l": m }`: the slot is filled by that match's `w` or `l` |
+| `w`, `l` | the winning and losing roster, once the game is played |
+| `p` | **not documented.** See below |
+
+`fetchWeek` asks for both only for a week at or after
+`settings.playoff_week_start`, and saves them in the week's raw bundle as
+`winnersBracket` and `losersBracket`, exactly as returned. The brackets fill in
+as games are played, so each week's bundle keeps the state it was fetched in.
+`normalizeBracketRow` (`src/sleeper/normalize.mjs`) reads a row as `{ bracket,
+round, match, slots, winner, loser, place }`, keeping a filled slot's
+`from` match beside its roster.
+
+**Observed 2026-12-17**, two 12-team leagues with `playoff_teams` 6,
+`playoff_week_start` 15 and `playoff_round_type` 0, before round 1 was
+played. Each bracket had 7 rows over 3 rounds: two round-1 games; two round-2
+rows whose `t1` is a team that skipped round 1 and whose `t2` comes from a
+round-1 winner; one round-2 row fed by the two round-1 losers; and two
+round-3 rows. The winners bracket's byes went to seeds 1 and 2, the losers
+bracket's to the two lowest seeds.
+
+Two things are **not known**, and nothing in the code assumes either:
+
+- **`p`** appears on rows but is not in Sleeper's documentation. In both
+  leagues it was 5 on the round-2 row fed by round-1 losers, and 1 and 3 on
+  the round-3 rows, which reads as the place the game decides. It is carried
+  as `place` and described as Sleeper's undocumented field wherever it is
+  used.
+- **What a losers-bracket row's `w` means.** The documentation does not say
+  whether `w` is the team that scored more (a consolation bracket, where
+  winning is good) or the team that advanced (a toilet bowl, where losing
+  advances). The losers bracket's stakes stay unknown until the scores of a
+  played round are compared with its `w` and `l`.
 
 ### Taxi and reserve
 

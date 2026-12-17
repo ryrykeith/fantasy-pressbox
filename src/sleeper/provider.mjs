@@ -106,6 +106,12 @@ async function playerWeeks(fetchWeeks, view, playerId, season) {
   }
 }
 
+/** Is `week` at or after the league's first playoff week? Not when either is unknown. */
+function isPlayoffWeek(league, week) {
+  const start = league?.playoffWeekStart;
+  return Number.isInteger(start) && Number.isInteger(week) && week >= start;
+}
+
 /** A normalized League, tagged with the provider it came from. */
 function leagueFrom(rawLeague, { declaredFormatType = null } = {}) {
   return { ...normalizeLeague(rawLeague, { declaredFormatType }), provider: NAME };
@@ -144,15 +150,28 @@ function instance(client, { config = null, league = null } = {}) {
       };
     },
 
-    /** One week as Sleeper reports it, saved as is. The caller adds `provider`. */
+    /**
+     * One week as Sleeper reports it, saved as is. The caller adds `provider`.
+     *
+     * A playoff week also keeps both brackets as they stood when it was
+     * fetched: they fill in as games are played, so each week holds its own
+     * state of them. A week before the playoffs asks for neither.
+     */
     async fetchWeek(week) {
-      const [matchups, transactions] = await Promise.all([client.matchups(week), client.transactions(week)]);
+      const playoffs = isPlayoffWeek(current, week);
+      const [matchups, transactions, winnersBracket, losersBracket] = await Promise.all([
+        client.matchups(week),
+        client.transactions(week),
+        playoffs ? client.winnersBracket() : null,
+        playoffs ? client.losersBracket() : null,
+      ]);
       return {
         fetchedAt: new Date().toISOString(),
         leagueId: current?.id ?? client.leagueId ?? null,
         week,
         matchups,
         transactions,
+        ...(playoffs ? { winnersBracket, losersBracket } : {}),
       };
     },
 
@@ -209,6 +228,8 @@ export const sleeperProvider = Object.freeze({
     // document (docs/sleeper-data.md, "Observed, not documented").
     playerStats: true,
     playerProjections: true,
+    // The winners and losers brackets (docs/sleeper-data.md, "Playoff brackets").
+    brackets: true,
   }),
   // FantasyCalc keys its players by Sleeper ID.
   playerIdSpace: 'sleeper',

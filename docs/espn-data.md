@@ -1044,7 +1044,8 @@ never null.
 | `teams` | **Supported** in the ranking editions: record, points for and against, the roster with injury designations, and `injuredReserve` from the IR slot. No season potential points (`seasonPotentialPoints`), no taxi squad (`taxiSquad`), no manager (`managerNames`). | **assumed**: `mTeam`, `mRoster` (open questions 21, 23, 30). |
 | `standings` | **Supported** outside the ranking editions: record and points for and against, ordered by wins then points for. No manager. | **assumed**: `record.overall` (open question 23). |
 | `upcomingMatchups` | **Supported** in `preview`: each pairing with both teams' records. | **assumed**: open questions 14, 20. |
-| `unpairedTeams` | **Supported** in `preview` when a team has no opponent that week. | **assumed**: a matchup with no `away` side is a bye ([Matchups and weekly scores](#matchups-and-weekly-scores)). |
+| `unpairedTeams` | **Supported** in `preview` when a team has no opponent that week, by team name. Never marked as a bye or out of a bracket, because no ESPN bracket is read. | **assumed**: a matchup with no `away` side is a bye ([Matchups and weekly scores](#matchups-and-weekly-scores)). |
+| `bracket` | **Unavailable**: a playoff week's bracket comes from Sleeper's winners and losers brackets only. ESPN's provider reports `brackets: false`, so an ESPN preview gets no bracket at all, and its games carry no bracket, round, seed or stakes. No `unavailable` entry says so yet: an ESPN playoff week's games read as ordinary games. | **verified**: `tests/preview-bracket.test.mjs`. |
 | `thisWeek` | **Supported** in `recap` and the ranking editions: each game's points (the side's `totalPoints`), potential points, lineup efficiency, starters, best bench performances and best possible lineup, plus the award facts. A player with no points entry makes his team's efficiency and best lineup unavailable for that week (open question 32). | **assumed**: open questions 22, 32. |
 | `previousWeek` | **Supported** in `preview`: last week's results. Left out when last week was a multi-week matchup period, and then the `previousWeek` entry says so. | **assumed**: as `thisWeek`. |
 | `previousRankings` | **Supported**: the last ranking recorded with `record`, read from the league folder. | **assumed**: teams are matched across renames by their ESPN team ID ([Teams and members](#teams-and-members)). |
@@ -1110,6 +1111,7 @@ reason.
 | `previousFutureStock`, `playerProjections`, `productionByAge` | **Never**: `future-stock` only, refused on ESPN. | **verified**: `tests/espn-capability-gates.test.mjs`. |
 | `pickValues` | **Never**: `future-stock` and `five-year-plan` only, both refused on ESPN. | **verified**: `tests/espn-capability-gates.test.mjs`. |
 | `futureSeasons`, `otherRosters`, `starterProduction` | **Never**: `five-year-plan` only, refused on ESPN. | **verified**: `tests/espn-capability-gates.test.mjs`. |
+| `bracket`, `losersBracketStakes` | **Never**: both describe a playoff bracket, which is read from Sleeper only (`brackets: false` on ESPN), so an ESPN preview has no bracket to be missing or to hold a losers-bracket game. | **verified**: `tests/preview-bracket.test.mjs`. |
 
 ## Open questions
 

@@ -1130,7 +1130,13 @@ async function readSettledWeek({ provider, store, assets, league, teams, players
   // A settled week whose raw bundle is gone is fetched again for its
   // transactions; nothing is saved, so the settled record stays as it is.
   const bundle = raw ?? { ...(await provider.fetchWeek(week)), provider: provider.name };
-  const { transactions, transactionsUnavailable = false } = readBundle(bundle, { store, assets, league, teams, players });
+  const { transactions, transactionsUnavailable = false, brackets = null } = readBundle(bundle, {
+    store,
+    assets,
+    league,
+    teams,
+    players,
+  });
   const draftOrder = snapshot.draftOrder ?? readDraftOrder({ league, teams, config, tradedPicks });
   return {
     // A multi-week week's snapshot has no analysis, only the marker.
@@ -1144,6 +1150,7 @@ async function readSettledWeek({ provider, store, assets, league, teams, players
     ...(snapshot.faab ? { faab: snapshot.faab } : {}),
     ...(snapshot.byeExposure ? { byeExposure: snapshot.byeExposure } : {}),
     ...(draftOrder ? { draftOrder } : {}),
+    ...(brackets ? { brackets } : {}),
     rawPath: raw ? store.rawPath(league.season, week) : null,
     snapshotPath: store.snapshotPath(league.season, week),
     kept: true,
@@ -1316,6 +1323,10 @@ export async function captureWeek({
     ...(faab ? { faab } : {}),
     ...(byeExposure ? { byeExposure } : {}),
     ...(draftOrder ? { draftOrder } : {}),
+    // The playoff brackets as they stood when the week was fetched (a playoff
+    // week of a provider that reads them); read from the raw bundle, not kept
+    // in the snapshot.
+    ...(weekData.brackets ? { brackets: weekData.brackets } : {}),
     rawPath,
     snapshotPath,
     kept: false,

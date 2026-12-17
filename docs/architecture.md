@@ -253,6 +253,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/analysis/byeExposure.mjs` | The bye-week table (`parseByeWeekTable`), `byeWeekFor` and `upcomingByeExposure` |
 | `src/analysis/standings.mjs` | Current seeds: wins, then points-for |
 | `src/analysis/playoffField.mjs` | The projected playoff field and the bubble that decides it |
+| `src/analysis/bracket.mjs` | One playoff week off the saved brackets (`bracketWeek`): each game's seeds, matchup id and stakes, byes and whom they wait for, where each game sends its teams next, who is out, and what is not known. One week per round only (`playoffRoundType` 0); a losers-bracket game's stakes are `unknown`. Pure, no `node:` imports |
 | `src/rivalries.mjs` | The declared rivalries (`config/rivalries.yml`): parsing, limits through the safe-input rules, and each team resolved to a roster id through `src/teamIdentity.mjs`. No `node:` imports |
 | `src/analysis/rivalry.mjs` | Two teams' head-to-head record from saved snapshots across every saved season, read through the store: record, total points, last meeting, streak and biggest margin, matched by roster id. Counts only settled weeks with both teams' sides saved, says which seasons and weeks that covers, names the seasons it does not, and is `unavailable` ("no meeting saved"), never 0-0, without a meeting. Pure, no `node:` imports |
 | `src/tankWatch.mjs` | The tank-watch edition: its refusals (dynasty only, declared rule, start week) and the race/stakes/cliff/movement view of the projected draft order |
@@ -310,7 +311,7 @@ The shapes a provider hands back:
 
 A provider also declares `capabilities` (`futurePicks`, `taxi`, `guillotine`,
 `lastScoredWeek`, `seasonPotentialPoints`, `playerAge`, `managerNames`,
-`scoringDefaults`). Callers read them, as `hasEliminations` and
+`scoringDefaults`, `playerStats`, `playerProjections`, `brackets`). Callers read them, as `hasEliminations` and
 `hasFutureDraftCapital` in `src/format.mjs` and the week resolution in
 `src/pipeline.mjs` do, rather than assuming a platform. `playerIdSpace` names
 the ID space the provider's players use.
@@ -372,6 +373,10 @@ A week is read as **WeekData** (`provider.normalizeWeek`; Sleeper's is in
   the reason (`refuseMultiWeekMatchup` in `src/edition.mjs`): preview, recap,
   rankings and grade. A preview whose previous week is such a week leaves
   last week's results out and warns.
+- `brackets`: `{ winners, losers }`, only in a playoff week of a provider with
+  the `brackets` capability (Sleeper). Each is a list of bracket games
+  `{ bracket, round, match, slots, winner, loser, place }`
+  (`normalizeBracketRow`), as the brackets stood when the week was fetched.
 
 `normalizeWeek` is handed the season's bye table as a function and reads it
 only if it needs it, so a Sleeper week never touches it.

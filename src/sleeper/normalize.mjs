@@ -259,6 +259,9 @@ export function normalizeLeague(league, { declaredFormatType = null } = {}) {
     reserveSlots: settings.reserve_slots ?? 0,
     playoffTeams: settings.playoff_teams ?? null,
     playoffWeekStart: settings.playoff_week_start ?? null,
+    // 0 is one week per playoff round, the only kind the bracket is read for
+    // (src/analysis/bracket.mjs); Sleeper's other values are not modelled.
+    playoffRoundType: settings.playoff_round_type ?? null,
     tradeDeadline: settings.trade_deadline ?? null,
     waiverBudget: settings.waiver_budget ?? null,
     // What kind of league this is, and how points are scored in it, are two
@@ -594,15 +597,73 @@ export function normalizeBids(transactions) {
 }
 
 /**
+ * One slot of a bracket row: the roster in it, once Sleeper has filled it,
+ * and the match it is filled from, when the row says (`t1_from: { w: 3 }` is
+ * "the w of match 3", `{ l: 3 }` its l). A bye team's slot names a roster and
+ * no match; an undecided one names a match and no roster yet.
+ */
+function bracketSlot(rosterId, from) {
+  const slot = { rosterId: Number.isInteger(rosterId) ? rosterId : null };
+  if (from && Number.isInteger(from.w)) return { ...slot, from: 'winner', match: from.w };
+  if (from && Number.isInteger(from.l)) return { ...slot, from: 'loser', match: from.l };
+  return slot;
+}
+
+/**
+ * One row of a Sleeper playoff bracket as a bracket game:
+ *
+ *   bracket  'winners' or 'losers', which endpoint it came from
+ *   round    r
+ *   match    m, unique within its bracket only
+ *   slots    [t1, t2] as bracketSlot
+ *   winner   w, the roster Sleeper records as the game's w once it is played
+ *   loser    l, likewise
+ *   place    p, or null. Not documented by Sleeper: observed as 1, 3 and 5
+ *            on the last two rounds' rows, read as the place the game decides
+ *
+ * In a losers bracket nobody has established whether w is the team that
+ * scored more or the team that advanced (docs/sleeper-data.md), so `winner`
+ * is Sleeper's w and nothing more. A row that is not an object with an
+ * integer round and match is not a game and is skipped.
+ */
+export function normalizeBracketRow(row, bracket) {
+  if (!row || typeof row !== 'object' || !Number.isInteger(row.r) || !Number.isInteger(row.m)) return null;
+  return {
+    bracket,
+    round: row.r,
+    match: row.m,
+    slots: [bracketSlot(row.t1, row.t1_from), bracketSlot(row.t2, row.t2_from)],
+    winner: Number.isInteger(row.w) ? row.w : null,
+    loser: Number.isInteger(row.l) ? row.l : null,
+    place: Number.isInteger(row.p) ? row.p : null,
+  };
+}
+
+/**
+ * A saved bundle's brackets as `{ winners, losers }`, each a list of
+ * normalizeBracketRow games, or null when the bundle holds neither (every
+ * week before the playoffs, and every bundle saved before brackets were). A
+ * bracket Sleeper did not return is null beside the other.
+ */
+export function normalizeBrackets(bundle) {
+  const read = (rows, bracket) =>
+    Array.isArray(rows) ? rows.map((row) => normalizeBracketRow(row, bracket)).filter(Boolean) : null;
+  const winners = read(bundle?.winnersBracket, 'winners');
+  const losers = read(bundle?.losersBracket, 'losers');
+  return winners || losers ? { winners, losers } : null;
+}
+
+/**
  * One saved week as WeekData, the shape analysis reads:
  *
  *   week          the week the bundle was saved for
  *   rosters       normalizeWeekRosters
  *   transactions  normalizeTransactions: completed moves, with moves and sides
  *   bids          normalizeBids: every bid, won and lost
+ *   brackets      normalizeBrackets, in a playoff week only; absent otherwise
  *
  * `rawBundle` is what captureWeek saves under data/raw/: `{ week, matchups,
- * transactions }`. A bundle with no `provider` field, as every bundle written
+ * transactions }`, plus `winnersBracket` and `losersBracket` in a playoff week. A bundle with no `provider` field, as every bundle written
  * before the provider boundary is, is read as Sleeper. Pure: reads nothing,
  * fetches nothing.
  *
@@ -612,11 +673,13 @@ export function normalizeBids(transactions) {
 export function normalizeWeek(rawBundle, { league = null, teams = [], players = {}, describePlayer = describePlayerLine } = {}) {
   const bundle = rawBundle || {};
   const teamsByRosterId = new Map((teams || []).map((team) => [team.rosterId, team]));
+  const brackets = normalizeBrackets(bundle);
   return {
     week: bundle.week ?? null,
     rosters: normalizeWeekRosters(bundle.matchups),
     transactions: normalizeTransactions(bundle.transactions, { teamsByRosterId, players, describePlayer, league }),
     bids: normalizeBids(bundle.transactions),
+    ...(brackets ? { brackets } : {}),
   };
 }
 
