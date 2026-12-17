@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "aa686c44-a928-476a-a42a-15a33fba4918":
+    status: "completed"
+    startedAt: "2026-10-11T00:03:23.104Z"
+    completedAt: "2026-10-11T00:03:23.104Z"
+    endedAt: "2026-10-11T00:03:23.104Z"
+    resolutionType: "code-change"
+    resolutionDetail: "engines, setup MIN_NODE_MAJOR, doctor check and README raised from 18 to 22; npm test and pack check pass."
+    appliedAt: "2026-10-11T00:03:23.104Z"
+    lastModified: "2026-10-11T00:03:23.147Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

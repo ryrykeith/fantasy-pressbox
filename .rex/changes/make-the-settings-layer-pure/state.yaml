@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "ace1180a-bb08-4788-98bc-ad780b5d9ffb":
+    status: "completed"
+    startedAt: "2026-10-14T00:38:09.740Z"
+    completedAt: "2026-10-14T00:43:16.300Z"
+    endedAt: "2026-10-14T00:43:16.300Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Pure settings.mjs + resolveSettings with tests; loadConfig output unchanged (1050 tests pass). Criterion 1 only partly met: remaining node reach in promptContext (prompt files, PACKAGE_ROOT) and pipeline (loadByeWeekTable) deferred to the assets task."
+    appliedAt: "2026-10-14T00:43:16.300Z"
+    lastModified: "2026-10-14T00:43:16.324Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

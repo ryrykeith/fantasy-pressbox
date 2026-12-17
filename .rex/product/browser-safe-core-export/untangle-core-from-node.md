@@ -1,0 +1,11 @@
+---
+id: "6e0579cb-bfd4-49d2-a7ea-43f7d6cdbf82"
+type: "capability"
+title: "Untangle core from Node"
+slug: "untangle-core-from-node"
+statement: "Four refactors that change no behaviour."
+criteria: [{"id":"c1","text":"The system shall ensure that promptContext.mjs and pipeline.mjs import no module that uses node:, process or import.meta.url."},{"id":"c2","text":"The system shall ensure that loadConfig returns the same object as before for every existing test workspace."},{"id":"c3","text":"The system shall ensure that resolveSettings has tests for the replaceKeys tables (ranking_emoji, awards, banned_phrases) and for the table-replaced-by-a-value error."},{"id":"c4","text":"The system shall ensure that no module on core's path calls readFileSync or existsSync."},{"id":"c5","text":"The system shall ensure that workspace prompt overrides still win, and describePromptOverrides still reports them."},{"id":"c6","text":"The system shall ensure that A test builds every edition's prompt from an in-memory asset map, and it matches the disk-loaded prompt exactly."},{"id":"c7","text":"The system shall ensure that A missing file's error still names it, as 'Missing prompt file: prompts/<file>' does today."},{"id":"c8","text":"The system shall ensure that sleeper/client.mjs imports nothing from node."},{"id":"c9","text":"The system shall ensure that with the disk cache, refresh behaviour and --refresh-players are unchanged."},{"id":"c10","text":"The system shall ensure that tests cover a cache hit, a stale entry and refresh: true, with a fake fetch."},{"id":"c11","text":"The system shall ensure that one contract test for the store methods runs against both the file and the memory back ends."},{"id":"c12","text":"The system shall ensure that pipeline.mjs imports nothing from node: and never calls createStore."},{"id":"c13","text":"The system shall ensure that every existing test passes, and the CLI writes the same files as before for a league folder."},{"id":"c14","text":"The system shall ensure that the memory store's data serializes to plain JSON (no Maps, Dates or class instances)."}]
+priority: "high"
+---
+
+Four refactors that change no behaviour. After them, nothing on core's path reads the disk, the environment or process.

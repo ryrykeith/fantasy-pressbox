@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "fefb9782-3333-4b6d-8f68-6c5febb46d2e":
+    status: "completed"
+    startedAt: "2026-10-09T21:01:30.535Z"
+    completedAt: "2026-10-09T21:03:27.034Z"
+    endedAt: "2026-10-09T21:03:27.034Z"
+    resolutionType: "code-change"
+    resolutionDetail: "New src/analysis/rosterWindow.mjs plus readRosterWindow in pipeline; commit db81404."
+    appliedAt: "2026-10-09T21:03:27.034Z"
+    lastModified: "2026-10-09T21:03:27.047Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

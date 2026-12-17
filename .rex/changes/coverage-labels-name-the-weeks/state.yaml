@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "a8dad0b0-fc33-4f7f-a0b2-3d9f45d3b21a":
+    status: "completed"
+    startedAt: "2026-10-23T02:13:17.762Z"
+    completedAt: "2026-10-23T02:15:48.884Z"
+    endedAt: "2026-10-23T02:15:48.884Z"
+    resolutionType: "code-change"
+    resolutionDetail: "missingWeeks on rivalry records (edition.mjs, via new src/analysis/weekCoverage.mjs) and strength.window (strength.mjs); prompts updated; commit b7c2800"
+    appliedAt: "2026-10-23T02:15:48.884Z"
+    lastModified: "2026-10-23T02:15:48.914Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

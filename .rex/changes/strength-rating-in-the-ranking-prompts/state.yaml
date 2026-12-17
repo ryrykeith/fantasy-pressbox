@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "c91f5b66-9e7b-49a2-a2d0-187662ad3efa":
+    status: "completed"
+    startedAt: "2026-10-15T17:31:18.488Z"
+    completedAt: "2026-10-15T17:33:30.069Z"
+    endedAt: "2026-10-15T17:33:30.069Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Four ranking prompts explain strength; prompt test added; 1209 tests pass (80e2b11)."
+    appliedAt: "2026-10-15T17:33:30.069Z"
+    lastModified: "2026-10-15T17:33:30.132Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

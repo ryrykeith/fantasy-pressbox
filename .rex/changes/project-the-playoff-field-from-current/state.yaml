@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "242bf555-772f-4e5c-8a27-18b440e58947":
+    status: "completed"
+    startedAt: "2026-10-09T19:18:37.933Z"
+    completedAt: "2026-10-09T19:19:51.689Z"
+    endedAt: "2026-10-09T19:19:51.689Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Added src/analysis/playoffField.mjs (projectPlayoffField, isRegularSeasonOver) built on a shared seededTeams in standings.mjs; 11 new tests."
+    appliedAt: "2026-10-09T19:19:51.689Z"
+    lastModified: "2026-10-09T19:19:51.702Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

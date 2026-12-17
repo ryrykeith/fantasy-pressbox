@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "ef577729-a71c-4e59-97f6-d68a7bf9e741":
+    status: "completed"
+    startedAt: "2026-10-23T01:22:17.367Z"
+    completedAt: "2026-10-23T01:26:17.360Z"
+    endedAt: "2026-10-23T01:26:17.360Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Added catch-up command (catchUpWeeks in src/pipeline.mjs, commandCatchUp in src/cli.mjs), --through option, backfilled snapshot flag, README/help/init wiring, tests/catch-up.test.mjs."
+    appliedAt: "2026-10-23T01:26:17.360Z"
+    lastModified: "2026-10-23T01:26:17.387Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

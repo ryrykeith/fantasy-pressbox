@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "c8669d28-ab5e-4d15-ab5e-fd2a2aa24cb6":
+    status: "completed"
+    startedAt: "2026-10-24T15:14:02.816Z"
+    completedAt: "2026-10-24T15:22:46.545Z"
+    endedAt: "2026-10-24T15:22:46.545Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Sleeper per-player stats/projections client, shape check (SleeperShapeError naming field), provider-neutral normalizer, data/player-stats and data/player-projections caches via readPlayerStats/readPlayerProjections, playerStats/playerProjections capabilities (ESPN false), docs. npm test: 1433 pass."
+    appliedAt: "2026-10-24T15:22:46.545Z"
+    lastModified: "2026-10-24T15:22:46.574Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

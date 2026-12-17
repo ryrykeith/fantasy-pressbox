@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "d658cee2-739c-4abb-9a02-57964daebd64":
+    status: "completed"
+    startedAt: "2026-10-09T22:18:18.539Z"
+    completedAt: "2026-10-09T22:20:51.843Z"
+    endedAt: "2026-10-09T22:20:51.843Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Workspace editorial/rankings layered over shipped via readYamlFile; workspace prompts/ shadow shipped prompts through renderFormatBlocks; doctor reports sources and overrides. Commit fd798cc."
+    appliedAt: "2026-10-09T22:20:51.843Z"
+    lastModified: "2026-10-09T22:20:51.857Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

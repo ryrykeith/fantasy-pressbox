@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "e25b88e5-da83-4ceb-87e5-3e8e45ccf0eb":
+    status: "completed"
+    startedAt: "2026-10-16T19:32:10.352Z"
+    completedAt: "2026-10-16T19:34:08.541Z"
+    endedAt: "2026-10-16T19:34:08.541Z"
+    resolutionType: "code-change"
+    resolutionDetail: "headToHead takes the league (season, lastScoredWeek); unflagged snapshots count only when known final."
+    appliedAt: "2026-10-16T19:34:08.541Z"
+    lastModified: "2026-10-16T19:34:08.567Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

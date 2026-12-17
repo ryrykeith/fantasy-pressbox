@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "cb2fe5d0-02ef-41aa-846e-b25b2357a900":
+    status: "completed"
+    startedAt: "2026-10-14T15:06:57.382Z"
+    completedAt: "2026-10-14T15:20:16.304Z"
+    endedAt: "2026-10-14T15:20:16.304Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Commit 9d8699e: src/edition.mjs (prepareEdition, recordEdition, all refusals, recordBlock) and src/options.mjs (EDITIONS, OPTIONS, parseArgs). The CLI's commands call them, and --help is built from the descriptors and reads exactly as before. tests/options.test.mjs covers the acceptance criteria; npm test: 1088 pass."
+    appliedAt: "2026-10-14T15:20:16.304Z"
+    lastModified: "2026-10-14T15:20:16.329Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "d9f12e75-aeee-4f21-91be-c16a905f1cb7":
+    status: "completed"
+    startedAt: "2026-10-14T00:48:42.416Z"
+    completedAt: "2026-10-14T00:52:11.756Z"
+    endedAt: "2026-10-14T00:52:11.756Z"
+    resolutionType: "code-change"
+    resolutionDetail: "playerCache option on both clients; disk cache moved to src/diskPlayerCache.mjs; clients import nothing from node:"
+    appliedAt: "2026-10-14T00:52:11.756Z"
+    lastModified: "2026-10-14T00:52:11.783Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

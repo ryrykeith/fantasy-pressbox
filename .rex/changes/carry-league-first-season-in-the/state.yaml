@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "e9d3402d-36bb-4a75-ba1b-351149c2ddff":
+    status: "completed"
+    startedAt: "2026-10-23T02:17:31.780Z"
+    completedAt: "2026-10-23T02:19:30.329Z"
+    endedAt: "2026-10-23T02:19:30.329Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Optional settings.firstSeason in the league file, round-tripped via .env LEAGUE_FIRST_SEASON."
+    appliedAt: "2026-10-23T02:19:30.329Z"
+    lastModified: "2026-10-23T02:19:30.360Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

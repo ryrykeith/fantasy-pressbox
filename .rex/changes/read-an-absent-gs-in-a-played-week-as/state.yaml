@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "782b729e-6fa1-495e-8db2-2f848c16db50":
+    status: "completed"
+    startedAt: "2026-10-25T02:19:29.299Z"
+    completedAt: "2026-10-25T02:31:04.919Z"
+    endedAt: "2026-10-25T02:31:04.919Z"
+    resolutionType: "code-change"
+    resolutionDetail: "normalizePlayerStats reads an absent gs as 0 in a week with gp >= 1 (off_snp/points still null). readStarterValues returns unreadableNames; the solver basis and the new unreadableStatsWarning name each unread player. Documented in docs/sleeper-data.md. New tests/absent-gs.test.mjs; npm test 1536 pass; commit 1e4d60a."
+    appliedAt: "2026-10-25T02:31:04.919Z"
+    lastModified: "2026-10-25T02:31:04.946Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

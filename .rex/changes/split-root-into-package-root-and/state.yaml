@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "44c3f4eb-5650-4bfb-b787-fa4d4e830abb":
+    status: "completed"
+    startedAt: "2026-10-09T22:11:47.541Z"
+    completedAt: "2026-10-09T22:17:43.473Z"
+    endedAt: "2026-10-09T22:17:43.473Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Commit 713437f: PACKAGE_ROOT + resolveWorkspaceRoot (--workspace > PRESSBOX_WORKSPACE > cwd); config, prompts, doctor, prospect board and setup updated; tests/workspace-root.test.mjs added; 580/580 pass."
+    appliedAt: "2026-10-09T22:17:43.473Z"
+    lastModified: "2026-10-09T22:17:43.488Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

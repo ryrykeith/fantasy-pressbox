@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "7f7c8d1c-3de9-4fe1-88d0-f47b2d091077":
+    status: "completed"
+    startedAt: "2026-10-09T18:26:10.395Z"
+    completedAt: "2026-10-09T18:28:32.761Z"
+    endedAt: "2026-10-09T18:28:32.761Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Added weekBids and claimMarket to faab.mjs; enrichTransactions attaches a market to waiver claims; readTransactions supplies bids and chop pools."
+    appliedAt: "2026-10-09T18:28:32.761Z"
+    lastModified: "2026-10-09T18:28:32.778Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

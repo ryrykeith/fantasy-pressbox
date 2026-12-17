@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "e11d3d25-5c26-408e-87f8-c87593df8a39":
+    status: "completed"
+    startedAt: "2026-10-09T17:24:50.113Z"
+    completedAt: "2026-10-09T17:28:27.876Z"
+    endedAt: "2026-10-09T17:28:27.876Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Ranking prompts now carry format-conditional blocks (<!-- format: X --> ... <!-- end format -->) resolved at build time by src/promptTemplate.mjs. Redraft weekly/preseason ranking instructions contain no dynasty, draft-capital, taxi or asset wording, and allow age only as a this-season factor. The redraft weight set already existed and sums to 1.0."
+    appliedAt: "2026-10-09T17:28:27.876Z"
+    lastModified: "2026-10-09T17:28:27.889Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

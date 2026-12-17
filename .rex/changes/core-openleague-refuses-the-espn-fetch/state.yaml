@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "e32c99dd-0ae6-4a11-a530-fdc6e2d0ccc6":
+    status: "completed"
+    startedAt: "2026-10-14T20:22:36.281Z"
+    completedAt: "2026-10-14T20:29:10.749Z"
+    endedAt: "2026-10-14T20:29:10.749Z"
+    resolutionType: "code-change"
+    resolutionDetail: "src/edition.mjs openLeagueOnSurface(config, {surface='core', ...}) runs refuseCliOnly then pipeline openLeague; core exports it as openLeague; prepareEdition and the CLI's openFolderLeague (surface 'cli') open through it. New tests/core-espn-fetch-refusal.test.mjs; core-purity.test.mjs pins every provider-opening call in core's graph."
+    appliedAt: "2026-10-14T20:29:10.749Z"
+    lastModified: "2026-10-14T20:29:10.771Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

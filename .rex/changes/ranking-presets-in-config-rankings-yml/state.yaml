@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "2d8f1346-a499-4d62-b21e-e7e3a56a5af2":
+    status: "completed"
+    startedAt: "2026-10-15T17:07:32.167Z"
+    completedAt: "2026-10-15T17:16:24.660Z"
+    endedAt: "2026-10-15T17:16:24.660Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Added preset/presets to config/rankings.yml and src/settings.mjs (resolveRankingChoice), editorial.rankingPreset in ranking contexts, prompt and README text, league-file check; new tests/rankings-presets.test.mjs. npm test 1186 pass."
+    appliedAt: "2026-10-15T17:16:24.660Z"
+    lastModified: "2026-10-15T17:16:24.739Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

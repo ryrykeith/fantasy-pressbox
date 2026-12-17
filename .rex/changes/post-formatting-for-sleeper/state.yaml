@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "326b9efc-5b2b-483a-94f4-24e51ff544be":
+    status: "completed"
+    startedAt: "2026-10-14T20:08:10.438Z"
+    completedAt: "2026-10-14T20:09:39.655Z"
+    endedAt: "2026-10-14T20:09:39.655Z"
+    resolutionType: "code-change"
+    resolutionDetail: "formatPost and looksCollapsed added; check/record warn on collapsed replies; copy-button advice in getting-started, record help and README."
+    appliedAt: "2026-10-14T20:09:39.655Z"
+    lastModified: "2026-10-14T20:09:39.677Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

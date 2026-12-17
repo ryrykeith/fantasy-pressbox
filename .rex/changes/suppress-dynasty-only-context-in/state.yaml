@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "9e43d244-6524-444e-83b7-baa6bf06c94c":
+    status: "completed"
+    startedAt: "2026-10-09T17:23:13.833Z"
+    completedAt: "2026-10-09T17:24:38.974Z"
+    endedAt: "2026-10-09T17:24:38.974Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Branch on format: skip futureDraftCapital in cli and buildContext for redraft; omit taxiSquad when taxiSlots is 0; redraft unavailable entry now reachable."
+    appliedAt: "2026-10-09T17:24:38.974Z"
+    lastModified: "2026-10-09T17:24:38.986Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

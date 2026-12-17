@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "f1ab8dbb-f9f5-4c7e-8b29-fd9964cf38fc":
+    status: "completed"
+    startedAt: "2026-10-14T20:29:53.182Z"
+    completedAt: "2026-10-14T20:31:40.845Z"
+    endedAt: "2026-10-14T20:31:40.845Z"
+    resolutionType: "code-change"
+    resolutionDetail: "serializeLeagueFile throws LeagueFileError when text exceeds LEAGUE_JSON_LIMITS.maxBytes; tests added. Commit e0608ec."
+    appliedAt: "2026-10-14T20:31:40.845Z"
+    lastModified: "2026-10-14T20:31:40.870Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

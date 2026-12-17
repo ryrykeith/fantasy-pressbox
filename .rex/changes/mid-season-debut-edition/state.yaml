@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "64f86236-8633-46c2-baa8-63a761678c31":
+    status: "completed"
+    startedAt: "2026-10-23T02:08:37.087Z"
+    completedAt: "2026-10-23T02:11:31.393Z"
+    endedAt: "2026-10-23T02:11:31.393Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Mid-season debut note, strengthWindow note, and doctor catch-up line; npm test passes (1396)."
+    appliedAt: "2026-10-23T02:11:31.393Z"
+    lastModified: "2026-10-23T02:11:31.427Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

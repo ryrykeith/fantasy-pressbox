@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "1be8aca2-4089-4651-b371-1c937af219a9":
+    status: "completed"
+    startedAt: "2026-10-09T18:46:28.538Z"
+    completedAt: "2026-10-09T18:52:58.490Z"
+    endedAt: "2026-10-09T18:52:58.490Z"
+    resolutionType: "code-change"
+    resolutionDetail: "trade-report registered in TASK_PROMPTS with prompts/trade-report.md; trades view, FantasyCalc market (src/fantasycalc/client.mjs, readMarketValues, store market/), projectedDraftSlot and other unavailable entries; 21 tests in tests/trade-report.test.mjs. Commit 14368d7."
+    appliedAt: "2026-10-09T18:52:58.490Z"
+    lastModified: "2026-10-09T18:52:58.504Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

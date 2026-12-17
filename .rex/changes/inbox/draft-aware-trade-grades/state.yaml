@@ -1,0 +1,29 @@
+schema: "rex/v2"
+items:
+  "40a1cfe1-6c65-4b44-84f9-7f9cc529f2d1":
+    status: "completed"
+    startedAt: "2026-10-09T19:44:04.668Z"
+    completedAt: "2026-10-09T19:49:18.885Z"
+    endedAt: "2026-10-09T19:49:18.885Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Commit c10f821: the trade report values traded picks at their projected slot, with the cliff and the board around it; FantasyCalc tiers kept as market context."
+    lastModified: "2026-10-09T19:49:18.900Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
+  "9b9e9442-3244-4874-b1ca-640b214beb47":
+    status: "completed"
+    startedAt: "2026-10-09T19:49:18.932Z"
+    completedAt: "2026-10-23T18:41:59.496Z"
+    endedAt: "2026-10-23T18:41:59.496Z"
+    appliedAt: "2026-10-23T18:41:59.496Z"
+    needsPlacement: true
+    lastModified: "2026-10-23T18:41:59.558Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
+  "b6fdfc96-0963-4f17-ad2a-36c3dfb8e475":
+    status: "completed"
+    startedAt: "2026-10-23T18:39:28.604Z"
+    completedAt: "2026-10-23T18:41:59.198Z"
+    endedAt: "2026-10-23T18:41:59.198Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Trade report keeps the projection separately from the context, so later-year-only picks get the 'Only the <season> draft is projected' reason; CLI states which picks are slotted."
+    lastModified: "2026-10-23T18:41:59.254Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

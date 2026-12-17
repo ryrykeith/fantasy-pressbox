@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "26169bad-dae1-4efb-af5a-fe42984bff35":
+    status: "completed"
+    startedAt: "2026-10-10T19:01:53.970Z"
+    completedAt: "2026-10-10T19:01:53.970Z"
+    endedAt: "2026-10-10T19:01:53.970Z"
+    resolutionType: "code-change"
+    resolutionDetail: "88f1eee (names) and 753e9de (command naming, banner, start screens, help); 665 tests pass."
+    appliedAt: "2026-10-10T19:01:53.970Z"
+    lastModified: "2026-10-10T19:01:53.984Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

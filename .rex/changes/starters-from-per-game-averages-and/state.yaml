@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "3506983f-cdeb-426a-bf0e-1a5c8ea7d162":
+    status: "completed"
+    startedAt: "2026-10-24T21:21:35.981Z"
+    completedAt: "2026-10-24T21:30:56.583Z"
+    endedAt: "2026-10-24T21:30:56.583Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Solver ranks on configured blend of per-game average (games played only) and this week's projection; fallbacks marked in starter lines and valueBasis."
+    appliedAt: "2026-10-24T21:30:56.583Z"
+    lastModified: "2026-10-24T21:30:56.610Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

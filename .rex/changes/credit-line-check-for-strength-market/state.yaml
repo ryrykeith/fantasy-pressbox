@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "14d210d9-c6a0-4a78-af06-c06ac34d9c53":
+    status: "completed"
+    startedAt: "2026-10-16T19:07:23.083Z"
+    completedAt: "2026-10-16T19:08:13.466Z"
+    endedAt: "2026-10-16T19:08:13.466Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Added 5 tests to tests/market-credit.test.mjs covering the strength walk in marketValueNumbers and checkPosts credit reporting."
+    appliedAt: "2026-10-16T19:08:13.466Z"
+    lastModified: "2026-10-16T19:08:13.494Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

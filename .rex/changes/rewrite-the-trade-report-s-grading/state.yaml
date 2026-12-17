@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "7746daf2-9b40-45d2-baef-bff1f29e6f92":
+    status: "completed"
+    startedAt: "2026-10-25T01:18:23.452Z"
+    completedAt: "2026-10-25T01:34:55.124Z"
+    endedAt: "2026-10-25T01:34:55.124Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Rewrote prompts/trade-report.md grading order; added lineupEffect/depthMove (src/tradeFit.mjs), bestAsset, dynasty rankingPreset, contingent-backup QB rule; fixture tests/fixtures/reviewed-trade.mjs + tests/trade-grading.test.mjs. Commit d97381a."
+    appliedAt: "2026-10-25T01:34:55.124Z"
+    lastModified: "2026-10-25T01:34:55.150Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

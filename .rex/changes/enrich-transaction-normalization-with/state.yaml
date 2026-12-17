@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "b2be6fc5-5174-4094-97c1-95c45ad7ae32":
+    status: "completed"
+    startedAt: "2026-10-09T17:39:57.883Z"
+    completedAt: "2026-10-09T17:46:37.777Z"
+    endedAt: "2026-10-09T17:46:37.777Z"
+    resolutionType: "code-change"
+    resolutionDetail: "normalizeTransactions now adds a structured sides view keyed by rosterId; new src/analysis/transactions.mjs adds roster shape before/after, claim cost, player history and scoring context; readTransactions in pipeline. Commit e794cf8, 354/354 tests pass."
+    appliedAt: "2026-10-09T17:46:37.777Z"
+    lastModified: "2026-10-09T17:46:37.790Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

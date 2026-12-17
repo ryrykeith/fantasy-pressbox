@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "3f07f436-aa29-49ab-8caa-dce3307cc8b2":
+    status: "completed"
+    startedAt: "2026-10-14T20:15:19.813Z"
+    completedAt: "2026-10-14T20:17:20.409Z"
+    endedAt: "2026-10-14T20:17:20.409Z"
+    resolutionType: "code-change"
+    resolutionDetail: "src/core/index.mjs, exports field, purity guard, packed-install test, check-pack required path, changelog. Commit fe01f9b."
+    appliedAt: "2026-10-14T20:17:20.409Z"
+    lastModified: "2026-10-14T20:17:20.436Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

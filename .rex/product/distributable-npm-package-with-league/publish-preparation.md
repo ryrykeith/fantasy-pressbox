@@ -1,0 +1,11 @@
+---
+id: "5987d01a-15f8-47ab-b56c-14fbcf648ceb"
+type: "capability"
+title: "Publish preparation"
+slug: "publish-preparation"
+statement: "Everything needed to actually put this on npm."
+criteria: [{"id":"c1","text":"The system shall ensure that CHANGELOG.md exists with a 0.1.0 entry."},{"id":"c2","text":"The system shall ensure that package.json has repository (git+https URL of the GitHub repo), homepage, bugs, author and keywords."},{"id":"c3","text":"The system shall ensure that npm test and the pack check pass."},{"id":"c4","text":"The system shall ensure that workflow triggers on pull_request to main and push to main."},{"id":"c5","text":"The system shall ensure that test job runs npm test on Node 20, 22 and 24."},{"id":"c6","text":"The system shall ensure that pack job fails when npm pack --dry-run would include a forbidden path and passes on the current file list."},{"id":"c7","text":"The system shall ensure that the pack rules live in a small readable maintainer script that is not shipped."},{"id":"c8","text":"The system shall ensure that no team or manager name from the operator's league appears in any file npm pack ships."},{"id":"c9","text":"The system shall ensure that an installed package's help, bare run, init and refusals print fantasy-pressbox or npx fantasy-pressbox, never a node_modules path when the bin is on PATH."},{"id":"c10","text":"The system shall ensure that tests/welcome.test.mjs covers each install shape, the banner's alignment and the format-specific routine."},{"id":"c11","text":"The system shall ensure that package.json engines.node is >=22.0.0."},{"id":"c12","text":"The system shall ensure that setup.mjs and the doctor command require Node 22."},{"id":"c13","text":"The system shall ensure that README states Node 22 or newer."},{"id":"c14","text":"The system shall ensure that npm publish runs npm test and the pack check first and aborts if either fails."},{"id":"c15","text":"The system shall ensure that publish.yml triggers only on a published release, needs id-token: write, refuses a tag that does not match package.json's version, and uses no npm token."},{"id":"c16","text":"The system shall ensure that RELEASING.md covers the first manual publish, trusted-publisher setup, and later releases."}]
+priority: "medium"
+---
+
+Everything needed to actually put this on npm.

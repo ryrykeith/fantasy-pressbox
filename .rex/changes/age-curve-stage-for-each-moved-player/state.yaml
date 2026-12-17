@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "24e8301b-4315-474a-a119-4f610353898b":
+    status: "completed"
+    startedAt: "2026-10-25T00:51:43.620Z"
+    completedAt: "2026-10-25T00:58:51.122Z"
+    endedAt: "2026-10-25T00:58:51.122Z"
+    resolutionType: "code-change"
+    resolutionDetail: "playerAgeStage/ageStageText/ageStageSummary in fiveYearPlan.mjs; dynasty trade report carries ageCurve per player and ageCurveSummary per side"
+    appliedAt: "2026-10-25T00:58:51.122Z"
+    lastModified: "2026-10-25T00:58:51.149Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

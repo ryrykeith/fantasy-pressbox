@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "560eda15-f658-44bb-85b6-2d1fdacb0de3":
+    status: "completed"
+    startedAt: "2026-10-10T19:04:10.203Z"
+    completedAt: "2026-10-10T19:04:10.203Z"
+    endedAt: "2026-10-10T19:04:10.203Z"
+    resolutionType: "code-change"
+    resolutionDetail: "isSettledSnapshot + readSettledWeek in src/pipeline.mjs; 568 tests pass; verified on a copy of the league."
+    appliedAt: "2026-10-10T19:04:10.203Z"
+    lastModified: "2026-10-10T19:04:10.224Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

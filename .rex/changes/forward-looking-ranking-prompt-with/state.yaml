@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "ebe4b1b7-66a1-44fb-8229-9affbbab53c1":
+    status: "completed"
+    startedAt: "2026-10-09T21:24:18.964Z"
+    completedAt: "2026-10-09T21:30:43.268Z"
+    endedAt: "2026-10-09T21:30:43.268Z"
+    resolutionType: "code-change"
+    resolutionDetail: "Commit 8060d37: future-stock prompt, src/futureStock.mjs (refusal + view), context wiring, 17 tests; 554 pass."
+    appliedAt: "2026-10-09T21:30:43.268Z"
+    lastModified: "2026-10-09T21:30:43.280Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

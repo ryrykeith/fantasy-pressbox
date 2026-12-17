@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "339d04bb-37dd-424e-9eee-b2601714cdca":
+    status: "completed"
+    startedAt: "2026-10-09T19:28:39.985Z"
+    completedAt: "2026-10-09T19:30:39.558Z"
+    endedAt: "2026-10-09T19:30:39.558Z"
+    resolutionType: "code-change"
+    resolutionDetail: "src/prospectBoard.mjs loader/validation, config.mjs loadProspectBoard, doctor report, example file, README, 18 tests"
+    appliedAt: "2026-10-09T19:30:39.558Z"
+    lastModified: "2026-10-09T19:30:39.580Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

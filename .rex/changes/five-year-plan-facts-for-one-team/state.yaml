@@ -1,0 +1,12 @@
+schema: "rex/v2"
+items:
+  "cd725331-03af-45dc-8b0b-c8dd7cfa0b1b":
+    status: "completed"
+    startedAt: "2026-10-16T19:34:09.473Z"
+    completedAt: "2026-10-16T19:43:08.951Z"
+    endedAt: "2026-10-16T19:43:08.951Z"
+    resolutionType: "code-change"
+    resolutionDetail: "src/analysis/fiveYearPlan.mjs (pure) builds one team's facts for S..S+4: ages (today's age +1/season, ageBasis), stages from config/rankings.yml age_curves (validated, resolveAgeCurves), per-season starters past decline and share of starter points before the cliff, roster by rosterWindow age bands, picks per season from pickCapital (held draft / 'not issued yet' unavailable; gap seasons own picks unpriced), strength rating+components, standing rank, market value+rank. tests/five-year-plan.test.mjs (16 tests incl. no-projection shape guard and prompt agreement). 1281 tests + pack check pass."
+    appliedAt: "2026-10-16T19:43:08.951Z"
+    lastModified: "2026-10-16T19:43:09.044Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
