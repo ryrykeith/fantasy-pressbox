@@ -588,6 +588,17 @@ chat's copy button, not by highlighting) into a file and record it, so next week
 fantasy-pressbox record output/my-previews.txt --task preview
 ```
 
+In playoff weeks a Sleeper league's preview also covers the bracket, read from
+Sleeper's winners and losers brackets. Winners-bracket games come first, as
+elimination games with each team's seed and its next opponent. Each team on a
+bye gets a line saying whom it waits for. Losers-bracket games get their own
+section. Sleeper doesn't say whether a team moves on in the losers bracket by
+winning or by losing, so the preview never says what those games decide. The
+routine is the same: every game in both brackets gets a pick, `record` files
+them, and the recap grades them. A playoff format with rounds longer than one
+week is not covered yet: the preview previews the games and says it could not
+read the bracket.
+
 ### Tuesday — after the games
 
 ```bash

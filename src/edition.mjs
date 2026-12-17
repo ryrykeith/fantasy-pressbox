@@ -39,6 +39,7 @@ import {
 import { FUTURE_STOCK_TASK, refuseFutureStock } from './futureStock.mjs';
 import { FIVE_YEAR_PLAN_TASK, refuseFiveYearPlan, refuseWithoutTeam, resolvePlanTeam } from './fiveYearPlan.mjs';
 import { buildFiveYearPlan } from './analysis/fiveYearPlan.mjs';
+import { bracketWeek } from './analysis/bracket.mjs';
 import { movedPlayerIds } from './analysis/availability.mjs';
 import { unreadableStatsWarning } from './analysis/starterValue.mjs';
 import { backedUpStarterIds } from './tradeFit.mjs';
@@ -237,6 +238,27 @@ export function refuseMultiWeekMatchup(captured, { week, edition }) {
       `\`${edition}\` needs that week's scores, so nothing was built. Matchup periods over more than ` +
       'one NFL week are not covered in this version.',
   );
+}
+
+/**
+ * The playoff bracket for a preview's week (src/analysis/bracket.mjs), or null
+ * when there is none to ask about: a provider that reads no bracket (ESPN), a
+ * week before the playoffs, or a league that does not say when they start.
+ * A playoff week whose bracket cannot be worked out is `{ unavailable }`,
+ * which the context reports rather than leaves silent.
+ */
+export function previewBracket({ league, teams, week, captured }) {
+  if (!providerOf(league).capabilities.brackets) return null;
+  if (!Number.isInteger(league.playoffWeekStart) || week < league.playoffWeekStart) return null;
+  const analysis = captured?.analysis;
+  // The week's pairings, as WeekData rosters: who shares a matchup id.
+  const rosters = [
+    ...(analysis?.games ?? []).flatMap((game) =>
+      game.teams.map((side) => ({ rosterId: side.rosterId, pairingKey: game.matchupId })),
+    ),
+    ...(analysis?.unpairedRosterIds ?? []).map((rosterId) => ({ rosterId, pairingKey: null })),
+  ];
+  return bracketWeek({ brackets: captured?.brackets ?? null, league, week, teams, rosters });
 }
 
 /**
@@ -561,6 +583,7 @@ export async function prepareEdition({
 
   let weekAnalysis = null;
   let upcomingAnalysis = null;
+  let bracket = null;
   let priorWeekAnalysis = null;
   let transactions = null;
   let transactionsUnavailable = false;
@@ -817,6 +840,9 @@ export async function prepareEdition({
       // last week's results — never this week's partial scores.
       refuseMultiWeekMatchup(captured, { week, edition: task });
       upcomingAnalysis = captured.analysis;
+      bracket = previewBracket({ league, teams, week, captured });
+      if (bracket?.unavailable) warn(`The playoff bracket is left out of this preview: ${bracket.unavailable}`);
+      else if (bracket) say(`Playoff week: ${bracket.roundName} round of the bracket.`);
       if (captured.played) {
         warn(`Note: week ${week} already has scores. A preview may read strangely.`);
       }
@@ -940,6 +966,7 @@ export async function prepareEdition({
     leagueHistory,
     weekAnalysis,
     upcomingAnalysis,
+    bracket,
     priorWeekAnalysis,
     previousRankings,
     skippedWeekSnapshots: (skipped) => store.loadSnapshot(league.season, skipped),

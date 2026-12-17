@@ -28,8 +28,8 @@ const LOSERS_STAKES_UNKNOWN =
   'move a team up, down or out.';
 
 const PLACE_UNDOCUMENTED =
-  'The place a game decides comes from a field Sleeper does not document (p); it has matched the bracket ' +
-  'structure in every league observed, but Sleeper does not promise it.';
+  'The place a game decides comes from a field Sleeper does not document (p). It has matched the bracket ' +
+  "structure in the leagues observed so far, but Sleeper does not promise it.";
 
 /** The winners bracket's name for a round: final, semifinal, quarterfinal, else "round N". */
 export function roundName(round, roundsTotal) {

@@ -134,3 +134,88 @@ export function week15Bundle(options) {
     losersBracket: LOSERS_BRACKET,
   };
 }
+
+/* ----------------------------------------------- the league as Sleeper serves it */
+
+const RAW_LEAGUE = {
+  league_id: LEAGUE.id,
+  name: LEAGUE.name,
+  season: LEAGUE.season,
+  season_type: 'regular',
+  sport: 'nfl',
+  status: 'post_season',
+  roster_positions: [...LEAGUE.startingSlots, 'BN', 'BN', 'BN', 'BN', 'BN'],
+  scoring_settings: { rec: 1, pass_td: 4 },
+  settings: {
+    num_teams: 12,
+    leg: 15,
+    last_scored_leg: 14,
+    playoff_teams: 6,
+    playoff_week_start: PLAYOFF_WEEK_START,
+    playoff_round_type: 0,
+    draft_rounds: 3,
+  },
+};
+
+const RAW_USERS = TEAMS.map((team) => ({
+  user_id: `u${team.rosterId}`,
+  display_name: team.manager,
+  metadata: { team_name: team.name },
+}));
+
+const RAW_ROSTERS = TEAMS.map((team) => {
+  const [whole, decimal = '0'] = team.seasonPointsFor.toFixed(2).split('.');
+  return {
+    roster_id: team.rosterId,
+    owner_id: `u${team.rosterId}`,
+    players: [],
+    starters: [],
+    settings: { ...team.record, fpts: Number(whole), fpts_decimal: Number(decimal) },
+  };
+});
+
+/** Week 14, the last regular-season week: six games, every team scored. */
+const WEEK_14_MATCHUPS = TEAMS.map((team, index) => ({
+  roster_id: team.rosterId,
+  matchup_id: Math.floor(index / 2) + 1,
+  points: 100 + team.rosterId,
+  starters: [],
+  starters_points: [],
+  players: [],
+  players_points: {},
+}));
+
+/**
+ * Replaces the global fetch with this league's Sleeper API on the morning of
+ * week 15, before or after the week is scored (`week15Points`). Any address
+ * it does not serve is an error, so a test cannot reach the network.
+ * `asked` collects every URL.
+ */
+export function installFakeSleeper({ week15Points = () => 0, asked = [] } = {}) {
+  const BASE = 'https://api.sleeper.app/v1';
+  const league = `/league/${LEAGUE.id}`;
+  const routes = {
+    '/state/nfl': { season: '2026', season_type: 'regular', week: 15, leg: 15 },
+    '/players/nfl': {},
+    [league]: RAW_LEAGUE,
+    [`${league}/users`]: RAW_USERS,
+    [`${league}/rosters`]: RAW_ROSTERS,
+    [`${league}/traded_picks`]: [],
+    [`${league}/drafts`]: [],
+    [`${league}/winners_bracket`]: WINNERS_BRACKET,
+    [`${league}/losers_bracket`]: LOSERS_BRACKET,
+    [`${league}/matchups/14`]: WEEK_14_MATCHUPS,
+    [`${league}/matchups/15`]: week15Matchups({ points: week15Points }),
+  };
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    const path = String(url).startsWith(BASE) ? String(url).slice(BASE.length) : null;
+    // Transactions are quiet all season, and the weeks before 14 had no games
+    // worth reading: an empty list, as Sleeper answers for a week with none.
+    const body =
+      path === null ? undefined : (routes[path] ?? (/\/(transactions|matchups)\/\d+$/.test(path) ? [] : undefined));
+    if (body === undefined) throw new Error(`the fake Sleeper API does not answer ${url}`);
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  return asked;
+}
