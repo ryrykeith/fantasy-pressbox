@@ -1212,7 +1212,8 @@ async function readSettledWeek({ provider, store, assets, league, teams, players
  *
  * `provider` is openLeague's; a caller holding only a `client` gets the
  * league's provider wrapped around it. `backfilled` flags the snapshot as
- * written to fill a gap (see catchUpWeeks).
+ * written to fill a gap (see catchUpWeeks); a week before
+ * `league.lastScoredWeek` is flagged whatever the caller passes.
  */
 export async function captureWeek({
   provider = null,
@@ -1225,7 +1226,7 @@ export async function captureWeek({
   week,
   config = null,
   draftCapital = null,
-  backfilled = false,
+  backfilled: callerBackfilled = false,
 }) {
   const source = providerInstance({ provider, client, league, config });
   const tradedPicks = draftCapital?.tradedPicks ?? [];
@@ -1233,6 +1234,13 @@ export async function captureWeek({
   if (isSettledSnapshot(stored, league)) {
     return readSettledWeek({ provider: source, store, assets, league, teams, players, week, config, tradedPicks, snapshot: stored });
   }
+
+  // A week fetched after the league has scored a later week carries today's
+  // names and lists, whoever asked for it, so it is saved backfilled. The week
+  // just scored and the current week stay live; a league that reports no last
+  // scored week keeps the caller's flag.
+  const backfilled =
+    callerBackfilled || (Number.isInteger(league.lastScoredWeek) && week < league.lastScoredWeek);
 
   // Saved exactly as fetched, tagged with the provider it came from; analysis
   // reads it as WeekData.
