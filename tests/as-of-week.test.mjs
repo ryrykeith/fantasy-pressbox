@@ -23,9 +23,11 @@ import {
   analysisAsOf,
   describeWeekRuns,
   isPastWeek,
+  namesAsOfWeek,
   namesInWeek,
   otherNamesThrough,
   recordsThrough,
+  teamsAsOfWeek,
   withoutInjuryTags,
 } from '../src/asOfWeek.mjs';
 import { loadConfig, loadDiskAssets } from '../src/config.mjs';
@@ -83,6 +85,36 @@ test('a backfilled snapshot names nobody; a live one names every roster', () => 
   assert.deepEqual(namesInWeek({ week: 9, teams, backfilled: true }), new Map());
   assert.deepEqual(namesInWeek({ week: 9, teams }), new Map([[1, { name: 'Old Name', manager: 'm1' }]]));
   assert.deepEqual(namesInWeek(null), new Map());
+});
+
+test("a week with no live snapshot takes each roster's latest live name at or before it, else today's", () => {
+  const history = [
+    ...[1, 2, 3, 4, 5, 6, 7].map((week) => ({ week, rosterId: 1, name: 'Old Name', manager: 'm1' })),
+    // Captured after the fact: not a name the team went by that week.
+    { week: 9, rosterId: 1, name: 'Later Name', manager: 'm1b', backfilled: true },
+    { week: 12, rosterId: 1, name: 'Later Name', manager: 'm1b' },
+    // Roster 2 is first named live after week 9.
+    { week: 11, rosterId: 2, name: 'Newcomer', manager: 'm2' },
+  ];
+  const todays = [
+    { rosterId: 1, name: 'Later Name', manager: 'm1b' },
+    { rosterId: 2, name: 'Newcomer', manager: 'm2' },
+  ];
+  const backfilled = { week: 9, backfilled: true, teams: [{ rosterId: 1, name: 'Later Name', manager: 'm1b' }] };
+  const names = namesAsOfWeek({ snapshot: backfilled, history, week: 9 });
+  const shown = teamsAsOfWeek({ teams: todays, week: 9, names, records: new Map(), rosters: [] });
+  assert.deepEqual(shown.map((team) => [team.name, team.manager]), [['Old Name', 'm1'], ['Newcomer', 'm2']]);
+  // The other names listed beside it: today's name was not seen through week 9.
+  assert.deepEqual(otherNamesThrough({ history, week: 9, teams: shown }), []);
+
+  // A week with its own live snapshot is unchanged.
+  const live = { week: 9, teams: [{ rosterId: 1, name: 'Nine Name', manager: 'm9' }] };
+  const own = namesAsOfWeek({ snapshot: live, history, week: 9 });
+  assert.deepEqual(own.get(1), { name: 'Nine Name', manager: 'm9' });
+  // The current week's edition, with a live snapshot naming everyone, is unchanged too.
+  const current = { week: 14, teams: todays };
+  const now = namesAsOfWeek({ snapshot: current, history, week: 14 });
+  assert.deepEqual(now.get(1), { name: 'Later Name', manager: 'm1b' });
 });
 
 test('other names are the ones seen through the week in live snapshots, with their weeks', () => {
@@ -460,13 +492,13 @@ test("a renamed team's other names are listed with the weeks they were seen", as
   // Week 9 itself shows the old name, and no other name had been seen by then.
   const week9 = await build('rankings', 9, { store, config });
   assert.equal(week9.context.otherTeamNames, undefined);
-  // Week 13: the team is under the name a live snapshot recorded, else today's;
-  // the old name is listed beside it as the same team.
+  // Week 13 has no live snapshot (weeks 10-13 were saved by the week-14 run):
+  // the team keeps the latest live name before it, not today's, and today's
+  // name, first seen live in week 14, is not listed.
   const week13 = await build('rankings', 13, { store, config });
-  assert.deepEqual(week13.context.otherTeamNames.teams, [
-    { team: NEW_NAME, otherNames: [{ name: OLD_NAME, weeks: 'week 9' }] },
-  ]);
-  assert.match(week13.context.otherTeamNames.note, /never another one/);
+  assert.ok(teamNamed(week13.context, OLD_NAME));
+  assert.equal(teamNamed(week13.context, NEW_NAME), undefined);
+  assert.equal(week13.context.otherTeamNames, undefined);
 });
 
 test('a current-week edition is built as before: no as-of note, no other names, today’s rosters', async () => {

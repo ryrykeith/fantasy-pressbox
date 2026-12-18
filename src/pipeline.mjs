@@ -32,7 +32,7 @@ import {
 import { capabilityGap, hasEliminations, hasFutureDraftCapital } from './format.mjs';
 import {
   marketSavedDuring,
-  namesInWeek,
+  namesAsOfWeek,
   nflTeamsInWeek,
   otherNamesThrough,
   playersAsOfWeek,
@@ -291,11 +291,12 @@ export function readLeagueAsOf({ store, assets, league, teams, players, week, fo
     week,
     nflTeams: nflTeamsInWeek(snapshot),
   });
-  const asOf = (rosters) => teamsAsOfWeek({ teams, week, names: namesInWeek(snapshot), records: records.byRosterId, rosters });
+  const history = typeof store.loadTeamNameHistory === 'function' ? store.loadTeamNameHistory(league.season) : [];
+  const names = namesAsOfWeek({ snapshot, history, week });
+  const asOf = (rosters) => teamsAsOfWeek({ teams, week, names, records: records.byRosterId, rosters });
   // The names first: the week's transaction lines are written with them.
   const weekData = readSavedWeek({ store, assets, league, teams: asOf([]), players: playersThen, week });
   const teamsThen = asOf(weekData?.rosters ?? []);
-  const history = typeof store.loadTeamNameHistory === 'function' ? store.loadTeamNameHistory(league.season) : [];
   return {
     week,
     recordsThrough: recordsThroughWeek,

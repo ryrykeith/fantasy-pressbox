@@ -16,7 +16,8 @@
  * - each roster as that week's matchup data lists it (players and starters);
  * - no injury tag, unless the week's own live snapshot recorded it;
  * - each team under the name a live (not backfilled) snapshot of the week
- *   recorded, else today's name, and that one name everywhere in the prompt;
+ *   recorded, else the latest live snapshot's before it (namesAsOfWeek), else
+ *   today's name, and that one name everywhere in the prompt;
  *   the other names it went by through the week are listed beside it, so a
  *   published name from an earlier week reads as the same team.
  *
@@ -129,10 +130,33 @@ export function namesInWeek(snapshot) {
 }
 
 /**
+ * The name each roster goes by in an edition for `week`: the one its own live
+ * snapshot recorded, else the latest live (not backfilled) snapshot's at or
+ * before `week` (`history`, store.loadTeamNameHistory's entries). A roster no
+ * live snapshot at or before `week` names is left out, and teamsAsOfWeek keeps
+ * today's name. A week captured after the fact has no names of its own, and
+ * the nearest earlier name is likelier its name than today's.
+ *
+ * → `Map<rosterId, { name, manager }>`
+ */
+export function namesAsOfWeek({ snapshot, history, week }) {
+  const names = new Map();
+  const latest = new Map();
+  for (const entry of history ?? []) {
+    if (entry.backfilled || !(entry.week <= week)) continue;
+    const seen = latest.get(entry.rosterId);
+    if (!seen || entry.week >= seen.week) latest.set(entry.rosterId, entry);
+  }
+  for (const [rosterId, entry] of latest) names.set(rosterId, { name: entry.name, manager: entry.manager });
+  for (const [rosterId, own] of namesInWeek(snapshot)) names.set(rosterId, own);
+  return names;
+}
+
+/**
  * The league's teams as of `week`: today's teams, each with the name, record,
  * points and roster it had then.
  *
- * - `names`    namesInWeek's map; a roster it does not cover keeps today's
+ * - `names`    namesAsOfWeek's map; a roster it does not cover keeps today's
  *              name and manager.
  * - `records`  recordsThrough's `byRosterId`; a roster with no counted week
  *              is 0-0 with no points.

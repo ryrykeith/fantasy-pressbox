@@ -164,6 +164,7 @@ export function createStoreOver(backend) {
             week: snapshot.week,
             rosterId: team.rosterId,
             name: team.name,
+            ...(team.manager !== undefined ? { manager: team.manager } : {}),
             // Captured after the week (catch-up): the name is the one the team
             // went by at capture, not that week. src/teamIdentity.mjs skips it.
             ...(snapshot.backfilled ? { backfilled: true } : {}),
