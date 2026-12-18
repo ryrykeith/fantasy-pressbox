@@ -1,6 +1,12 @@
 schema: "rex/v2"
 items:
   "8574bb39-9802-4859-abd4-ee56b7d1821c":
-    status: "blocked"
-    lastModified: "2026-10-16T21:42:26.000Z"
+    status: "completed"
+    startedAt: "2026-12-17T18:33:57.570Z"
+    completedAt: "2026-12-17T18:33:58.363Z"
+    endedAt: "2026-12-17T18:33:58.363Z"
+    activeIntervals: [{"end":"2026-12-17T18:33:58.363Z","start":"2026-12-17T18:33:57.570Z"}]
+    appliedAt: "2026-12-17T18:33:58.363Z"
+    appliedAmendsHash: "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    lastModified: "2026-12-17T18:33:58.363Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
