@@ -42,9 +42,12 @@ also tagged `v<version>` with a GitHub release.
 
 **Changes for 0.3.0 users**
 
-- If your league folder overrides `weekly-recap.md` or `weekly-preview.md`,
-  compare it with the shipped one. An overridden recap prompt gets no playoff
-  section.
+- If your league folder overrides `system.md`, `weekly-recap.md` or
+  `weekly-preview.md`, compare it with the shipped one. An overridden recap
+  prompt gets no playoff section. An overridden `system.md` gives past-week
+  editions no instructions against hindsight unless you copy in the "Written
+  after the fact" section with its `<!-- if: writtenAfterTheFact -->` and
+  `<!-- end if -->` markers.
 - Data saved by 0.3.0 is read as it is; nothing needs migrating.
 
 ## 0.3.0
