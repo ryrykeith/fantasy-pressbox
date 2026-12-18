@@ -9,6 +9,7 @@
 import { writeFileSync, mkdirSync, readFileSync, existsSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { getProvider, providerDisplayName } from './providers.mjs';
@@ -46,7 +47,16 @@ import { FUTURE_STOCK_TASK } from './futureStock.mjs';
 import { FIVE_YEAR_PLAN_TASK } from './fiveYearPlan.mjs';
 import { describeInspection, inspectLeague } from './inspect.mjs';
 import { PACKAGE_NAME, PACKAGE_VERSION } from './version.mjs';
-import { systemPromptOnly, taskPromptOnly } from './promptContext.mjs';
+import { catchUpLabel, systemPromptOnly, taskPromptOnly, withCatchUpLabel } from './promptContext.mjs';
+import {
+  CATCH_UP_EDITIONS,
+  DEFAULT_CATCH_UP_EDITIONS,
+  describeWeekList,
+  missedEditionWeeks,
+  parseCatchUpEditions,
+  parseCatchUpWeeks,
+  planCatchUp,
+} from './catchUp.mjs';
 import { generate, describeProvider, detectProvider } from './generate.mjs';
 import { checkPosts, looksCollapsed, stripJsonBlock } from './validate.mjs';
 import { gradePredictions } from './rankingGrades.mjs';
@@ -78,6 +88,7 @@ import {
   refuseOrdinaryEditionInGuillotineLeague as refuseOrdinaryEditionFor,
   refuseSurvivalEditionWithoutEliminations as refuseSurvivalEditionFor,
   describeMultiWeekMatchup,
+  editionFileStem,
   teamIdentityFor,
 } from './edition.mjs';
 
@@ -145,7 +156,13 @@ const OTHER_COMMANDS = [
   ['grade', "Score last week's predictions against what happened"],
   ['check <file>', "Check a file of finished posts against the league's post length limit"],
   ['fetch', 'Download and save a week of league data'],
-  ['catch-up', 'Save every completed week not on disk yet (mid-season start, missed week)'],
+  [
+    'catch-up',
+    [
+      'Save every completed week not on disk yet (mid-season start, missed week),',
+      'then build the missed rankings, previews and recaps you choose, oldest first',
+    ],
+  ],
   [
     'import-espn [--week <n>] <files>',
     [
@@ -625,16 +642,34 @@ async function commandFetch(config, args) {
 
 /**
  * Saves every completed week that has no settled snapshot yet
- * (src/pipeline.mjs#catchUpWeeks). On ESPN's import route nothing is fetched:
- * the weeks whose pages are not saved are listed with the addresses to save.
+ * (src/pipeline.mjs#catchUpWeeks), then offers the editions those weeks
+ * missed (catchUpEditions). On ESPN's import route nothing is fetched: the
+ * weeks whose pages are not saved are listed with the addresses to save, and
+ * no edition is built until they are.
  */
 async function commandCatchUp(config, args) {
   requireLeague(config);
   if (args.through !== undefined && !(Number.isInteger(args.through) && args.through > 0)) {
     throw new Error('--through must be a week number (1, 2, 3, ...).');
   }
+  // Read before anything is fetched, so a typo costs nothing.
+  const choice = {
+    editions: args.editions === undefined ? null : parseCatchUpEditions(args.editions),
+    weeks: args.weeks === undefined ? null : parseCatchUpWeeks(args.weeks),
+  };
+  if (args.generate && !detectProvider(config.ai)) {
+    throw new Error(
+      'You asked for --generate, but no AI provider is configured.\n' +
+        `Run init again (${INIT_COMMAND}) and choose Claude or ChatGPT, or drop --generate and paste\n` +
+        'each prompt file into a chat instead.',
+    );
+  }
   const ctx = await openFolderLeague(config, { refreshPlayers: args.refreshPlayers });
-  if (typeof ctx.provider.savedPages === 'function') return reportCatchUpImports(config, ctx, args.through);
+  if (typeof ctx.provider.savedPages === 'function') {
+    const { missing, last } = await reportCatchUpImports(config, ctx, args.through);
+    if (missing.length) return 0;
+    return catchUpEditions(config, args, ctx, { lastCompleted: last, choice });
+  }
 
   const lines = {
     saved: (week) => `Week ${week} saved.`,
@@ -654,30 +689,143 @@ async function commandCatchUp(config, args) {
   const written = weeks.filter(({ status }) => status === 'saved' || status === 'not-played');
   if (written.length === 0) {
     if (weeks.some(({ status }) => status === 'settled')) say('\nEvery completed week is already settled; nothing was fetched.');
-    return 0;
+  } else {
+    say(
+      `\nWeeks ${written.map(({ week }) => week).join(', ')} carry today's team names and records, ` +
+        `because ${providerDisplayName(ctx.league.provider ?? 'sleeper')} keeps no history of them.`,
+    );
   }
-  say(
-    `\nWeeks ${written.map(({ week }) => week).join(', ')} carry today's team names and records, ` +
-      `because ${providerDisplayName(ctx.league.provider ?? 'sleeper')} keeps no history of them.`,
-  );
-  return 0;
+  return catchUpEditions(config, args, ctx, { lastCompleted, choice });
 }
 
-/** catch-up on the import route: the weeks still to save, and where to save them from. Fetches nothing. */
+/**
+ * The second half of catch-up: lists the completed weeks with no recorded
+ * ranking, no recorded preview and no recap (src/catchUp.mjs), asks which
+ * editions and how many weeks (or reads --editions and --weeks, and asks
+ * nothing when either is given or no one is at a terminal), then builds them
+ * oldest first. Rankings chain, so without --generate only the oldest missing
+ * one is built; with it, each is written and recorded before the next.
+ */
+async function catchUpEditions(config, args, ctx, { lastCompleted, choice }) {
+  const { league, store } = ctx;
+  const through = Number.isInteger(args.through) ? Math.min(args.through, lastCompleted) : lastCompleted;
+  if (!(through >= 1) || (choice.editions && choice.editions.length === 0)) return 0;
+  if (config.leagueFormat === 'guillotine') {
+    say(
+      '\nNo missed editions are built for a guillotine league: its survival editions are not built as of a past week. ' +
+        'Build one at a time with --week if you want them.',
+    );
+    return 0;
+  }
+
+  const recapPromptExists = (week) =>
+    existsSync(join(config.outputDir, `${editionFileStem({ task: 'recap', season: league.season, week })}-prompt.md`));
+  const missed = missedEditionWeeks({ store, league, throughWeek: through, hasRecap: recapPromptExists });
+  if (CATCH_UP_EDITIONS.every((edition) => missed[edition].length === 0)) {
+    say(`\nEvery completed week through week ${through} has its rankings, preview and recap.`);
+    return 0;
+  }
+  say(`\nMissed editions through week ${through}:`);
+  for (const edition of [...CATCH_UP_EDITIONS].reverse()) {
+    const weeks = missed[edition];
+    say(`  ${edition.padEnd(9)} ${weeks.length ? `week${weeks.length === 1 ? '' : 's'} ${describeWeekList(weeks)}` : 'none missed'}`);
+  }
+
+  const asks = choice.editions === null && choice.weeks === null && Boolean(process.stdin.isTTY);
+  const { editions, weeks } = asks
+    ? await askCatchUpChoices()
+    : { editions: choice.editions ?? [...DEFAULT_CATCH_UP_EDITIONS], weeks: choice.weeks ?? { all: true } };
+  const { builds, rankingsHeldBack } = planCatchUp({ missed, editions, weeks, generate: Boolean(args.generate) });
+  if (builds.length === 0) {
+    say(`\nNothing to build: no ${editions.join(', ') || 'edition'} is missed in the weeks chosen.`);
+    return 0;
+  }
+  say(`\nBuilding ${builds.length} edition${builds.length === 1 ? '' : 's'}, oldest week first.`);
+
+  // Each build opens the league again; the player list was refreshed above if asked.
+  const buildArgs = { ...args, refreshPlayers: false };
+  let failed = 0;
+  let rankingsStopped = false;
+  const rankingsBuilt = [];
+  for (const { week, task } of builds) {
+    if (task === 'rankings' && rankingsStopped) continue;
+    say(`\n— Week ${week} ${task} —`);
+    try {
+      const result = await buildCliEdition(config, buildArgs, task, week);
+      if (task === 'rankings') rankingsBuilt.push(week);
+      if (task === 'rankings' && args.generate && !result.recorded) {
+        rankingsStopped = true;
+        warn(`Week ${week}'s ranking was not recorded, so no later ranking is built: each measures from the one before.`);
+      }
+    } catch (error) {
+      failed += 1;
+      warn(`Week ${week}'s ${task} was not built: ${error.message}`);
+      if (task === 'rankings') {
+        rankingsStopped = true;
+        warn('No later ranking is built: each measures from the one before.');
+      }
+    }
+  }
+
+  if (!args.generate && rankingsBuilt.length) {
+    const [week] = rankingsBuilt;
+    say(
+      `\nRecord week ${week}'s ranking once you have the reply ` +
+        `(${CLI_COMMAND} record <file> --task rankings --week ${week}), then run catch-up again` +
+        (rankingsHeldBack.length ? ` for week ${rankingsHeldBack[0]}: each week's arrows measure from the week before.` : '.'),
+    );
+    if (rankingsHeldBack.length) say('Or add --generate to write, record and build them all in one run.');
+  }
+  return failed ? 1 : 0;
+}
+
+/**
+ * Asks, the way init does, which editions to build and how many weeks, each
+ * with a default that Enter keeps. A wrong answer is asked again.
+ */
+async function askCatchUpChoices() {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const askUntil = async (question, parse) => {
+      while (true) {
+        try {
+          return parse(await rl.question(question));
+        } catch (error) {
+          say(`  ${error.message}`);
+        }
+      }
+    };
+    say('');
+    const editions = await askUntil(
+      `Which editions? ${CATCH_UP_EDITIONS.join(', ')} or none, joined by commas [${DEFAULT_CATCH_UP_EDITIONS.join(',')}]: `,
+      (answer) => (answer.trim() === '' ? [...DEFAULT_CATCH_UP_EDITIONS] : parseCatchUpEditions(answer)),
+    );
+    if (editions.length === 0) return { editions, weeks: { all: true } };
+    const weeks = await askUntil('How many weeks, oldest first? A number, a range (8-10) or all [all]: ', parseCatchUpWeeks);
+    return { editions, weeks };
+  } finally {
+    rl.close();
+  }
+}
+
+/**
+ * catch-up on the import route: the weeks still to save, and where to save
+ * them from. Fetches nothing. → `{ missing, last }`.
+ */
 async function reportCatchUpImports(config, ctx, through) {
   const last = await lastCompletedWeek(ctx);
   const upTo = Number.isInteger(through) ? Math.min(through, last) : last;
   const have = new Set(savedWeeks(ctx));
   const missing = Array.from({ length: upTo }, (_, index) => index + 1).filter((week) => !have.has(week));
   if (missing.length === 0) {
-    say(`Every completed week${upTo > 0 ? ` (1-${upTo})` : ''} has its pages saved. Nothing to do.`);
-    return 0;
+    say(`Every completed week${upTo > 0 ? ` (1-${upTo})` : ''} has its pages saved. Nothing to import.`);
+    return { missing, last };
   }
   say(`Weeks without saved pages: ${missing.join(', ')}. Nothing was requested from ESPN.`);
   for (const line of describeImportToSave(config, { season: ctx.league.season, weeks: [...have], linkWeeks: missing })) say(line);
   say("\nSave each week's pages, then import them one week at a time:");
   say(`  ${CLI_COMMAND} import-espn --week <n> <the saved files>`);
-  return 0;
+  return { missing, last };
 }
 
 /** What fetch and import-espn print about a captured week. */
@@ -812,10 +960,23 @@ async function commandImportEspn(config, args) {
  */
 async function commandEdition(config, args, task) {
   requireLeague(config);
+  await buildCliEdition(config, args, task, args.week);
+  return 0;
+}
+
+/**
+ * One edition, built as the edition commands build it: the prompt written to
+ * output/, and with --generate the posts written and the reply recorded. An
+ * edition built for a past week gets its catch-up label line (catchUpLabel):
+ * named in the console for a pasted reply, prepended to generated posts.
+ *
+ * → `{ built, recorded, label }`.
+ */
+async function buildCliEdition(config, args, task, requestedWeek) {
   const assets = diskAssets(config);
   const prepared = await prepareEdition({
     task,
-    week: args.week,
+    week: requestedWeek,
     options: editionOptions(task, args),
     settings: config,
     store: fileStore(config),
@@ -827,9 +988,10 @@ async function commandEdition(config, args, task) {
   });
   if (!prepared.built) {
     say(prepared.message);
-    return 0;
+    return { built: false, recorded: false, label: null };
   }
   const { week, format, prompt, context, fileStem, league, teams, store, previousRankings, tankWatchPath } = prepared;
+  const label = catchUpLabel(task, context);
 
   const promptPath = writeOutput(config, `${fileStem}-prompt.md`, prompt);
   say(`\nPrompt written to ${promptPath}`);
@@ -841,7 +1003,8 @@ async function commandEdition(config, args, task) {
     } else {
       say('Paste that file into a chat, or re-run with --generate to have it written for you.');
     }
-    return 0;
+    if (label) say(`This is a catch-up edition. When you post the reply, post this line first:\n  ${label}`);
+    return { built: true, recorded: false, label };
   }
 
   if (!detectProvider(config.ai)) {
@@ -859,12 +1022,15 @@ async function commandEdition(config, args, task) {
     user: [taskPromptOnly(task, context.league.format?.type, { assets, context }),'', '# LEAGUE CONTEXT', '', '```json', JSON.stringify(context, null, 2), '```'].join('\n'),
   });
 
-  const body = stripJsonBlock(result.text);
+  // A past week's posts carry their catch-up label line, outside what the model wrote.
+  const body = withCatchUpLabel(stripJsonBlock(result.text), task, context);
   const outPath = writeOutput(config, `${fileStem}-${format}.txt`, body);
   say(`Posts written to ${outPath}`);
+  if (label) say(`It starts with its catch-up label line: ${label}`);
 
+  let recorded = false;
   if (prepared.recordsBlock) {
-    recordEdition({
+    recorded = recordEdition({
       task,
       week,
       text: result.text,
@@ -880,7 +1046,7 @@ async function commandEdition(config, args, task) {
   }
 
   reportLengths(body, config, format, context);
-  return 0;
+  return { built: true, recorded, label };
 }
 
 function reportLengths(body, config, format, context = null) {

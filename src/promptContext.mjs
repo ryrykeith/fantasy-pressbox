@@ -2923,6 +2923,59 @@ const MATCHUP_ONLY_TASKS = ['preview', 'recap'];
  */
 export const ELIMINATION_ONLY_TASKS = ['survival-preview', 'chop-recap', 'survival-rankings'];
 
+/** How a catch-up label names each edition built as of a past week. */
+const CATCH_UP_EDITION_NAMES = {
+  rankings: 'power rankings',
+  postseason: 'postseason rankings',
+  preview: 'preview',
+  recap: 'recap',
+};
+
+/**
+ * The line posted above an edition built for a past week
+ * (`context.writtenAfterTheFact`), outside what the model writes:
+ * `Week 9 power rankings (catch-up edition)`. It names only the week and the
+ * edition, nothing from a later week. Null for a current week's edition.
+ */
+export function catchUpLabel(task, context) {
+  const week = context?.writtenAfterTheFact?.week;
+  if (!Number.isInteger(week)) return null;
+  const name = CATCH_UP_EDITION_NAMES[task] ?? task.replace(/-/g, ' ');
+  return `Week ${week} ${name} (catch-up edition)`;
+}
+
+/**
+ * The finished posts with the catch-up label line above them, for an edition
+ * built for a past week; unchanged otherwise. A reply that already starts
+ * with the label keeps it once.
+ */
+export function withCatchUpLabel(text, task, context) {
+  const label = catchUpLabel(task, context);
+  if (!label) return text;
+  const body = String(text).replace(/^\s+/, '');
+  return body.startsWith(label) ? body : `${label}\n\n${body}`;
+}
+
+/**
+ * The prompt file's note to whoever posts the reply, for an edition built
+ * for a past week: post the label line first. Addressed to the person, and
+ * the model is told the line is not its to write, so the body stays written
+ * as of its week (system.md's "Written after the fact").
+ */
+function catchUpPostingNote(task, context) {
+  const label = catchUpLabel(task, context);
+  if (!label) return [];
+  return [
+    '> **For the person posting this, not the model.** This is a catch-up edition,',
+    '> written after its week. When you post the reply, post this line first, on its own:',
+    '>',
+    `> ${label}`,
+    '>',
+    '> Model: do not write that line or mention it. It is added outside your reply.',
+    '',
+  ];
+}
+
 /** The complete text to paste into a chat, or send to an API. */
 export function buildPrompt({ task, context, assets }) {
   const file = TASK_PROMPTS[task];
@@ -3058,6 +3111,7 @@ export function buildPrompt({ task, context, assets }) {
   }
 
   return [
+    ...catchUpPostingNote(task, context),
     // A pasted or attached file arrives with no surrounding instruction, and a
     // chat assistant will happily treat it as a document to review — summarise
     // it, then ask what you wanted. Saying plainly what the file is, before

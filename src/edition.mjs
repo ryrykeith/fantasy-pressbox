@@ -953,7 +953,11 @@ export async function prepareEdition({
       bracket = previewBracket({ league, teams: teamsShown(), week, captured });
       if (bracket?.unavailable) warn(`The playoff bracket is left out of this preview: ${bracket.unavailable}`);
       else if (bracket) say(`Playoff week: ${bracket.roundName} round of the bracket.`);
-      if (captured.played) {
+      // A past week's preview (a catch-up, or --week) is built as of before
+      // its games, so its scores being in is expected, not a warning.
+      if (pastWeek) {
+        say(`Week ${week} has been played: this preview is built as of before its games.`);
+      } else if (captured.played) {
         warn(`Note: week ${week} already has scores. A preview may read strangely.`);
       }
       if (week > 1) {

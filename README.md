@@ -640,6 +640,42 @@ today's team names and records, because Sleeper keeps no history of them; the
 snapshots are flagged `backfilled`. On an ESPN league that imports saved pages,
 it fetches nothing: it lists the weeks still missing and the pages to save.
 
+Then it fills in the editions those weeks never had. It lists the completed
+weeks with no recorded ranking, no recorded preview and no recap, and asks
+which editions to build (rankings, previews, recaps; rankings is the default)
+and how many weeks, oldest first:
+
+```text
+Missed editions through week 14:
+  rankings  weeks 8-14
+  recap     weeks 8-14
+  preview   weeks 8-14
+
+Which editions? preview, recap, rankings or none, joined by commas [rankings]:
+How many weeks, oldest first? A number, a range (8-10) or all [all]:
+```
+
+In a script, or to skip the questions, say it with flags: `--editions
+rankings,preview,recap` (or `none`) and `--weeks 2` (the oldest two missed
+weeks) or `--weeks 8-10`. Given either flag, or run without a terminal, it
+asks nothing; the defaults are rankings for every missed week.
+
+Rankings chain: week 9's arrows measure from week 8's recorded ranking. So
+without `--generate` only the oldest missing ranking is built. Paste it into
+a chat, `record` the reply with `--week 8`, and run `catch-up` again for week
+9. With `--generate`, each week is written, recorded and followed by the next,
+up to the number of weeks you chose. Previews and recaps don't chain, so every
+week you choose is built in one run. Each prompt lands in `output/` under the
+usual name (`2026-week08-rankings-prompt.md`).
+
+Every edition built for a past week (by `catch-up` or by `--week`) is written
+as of its own week: that week's records, rosters and team names, nothing from
+later. It is also labelled as a catch-up. The prompt file opens with one line
+for you to post first, above the reply, such as `Week 8 power rankings
+(catch-up edition)`, and with `--generate` that line is already at the top of
+the finished posts. The model never writes it. `record` accepts a reply with
+or without the label line.
+
 If you forget, the editions that look back over the season (`recap`,
 `rankings`, the trade and waiver reports, and the rest that are about a
 finished week) do it for you: before building, they save every earlier week
@@ -673,7 +709,7 @@ terminal). Only `init`, `import-league` and `check` work without one.
 | `fantasy-pressbox init` | Set up a league folder. Run this first. With `--workspace <folder>` it creates that folder. |
 | `fantasy-pressbox doctor` | Check your settings, league config and connection, and see where the league stands: the week, what was recorded for last week, every week since the newest recorded ranking that has none, whether its predictions can be graded, and what this week still needs. Run this when something is wrong. |
 | `fantasy-pressbox fetch` | Just download and save a week of league data. |
-| `fantasy-pressbox catch-up` | Save every completed week that is not on disk yet, in order: for a mid-season start or a skipped week. `--through <n>` stops at week `n`. See [Starting mid-season or missed a week](#starting-mid-season-or-missed-a-week). |
+| `fantasy-pressbox catch-up` | Save every completed week that is not on disk yet, in order: for a mid-season start or a skipped week. Then build the missed rankings, previews and recaps you choose, oldest first (`--editions`, `--weeks`). `--through <n>` stops at week `n`. See [Starting mid-season or missed a week](#starting-mid-season-or-missed-a-week). |
 | `fantasy-pressbox import-espn --week <n> <files>` | ESPN leagues (experimental): import pages you saved from ESPN yourself. Fantasy Pressbox never contacts ESPN on this route. Run it with no files to see the addresses to open in your signed-in browser; save each page into your league folder, never into the Fantasy Pressbox folder. Save the league page each week along with the week's two pages: a league page older than the newest week page is refused, because its standings and rosters would be out of date. This is your own manual, personal use of your league's pages. |
 | `fantasy-pressbox preview` | Build this week's matchup previews. |
 | `fantasy-pressbox survival-preview` | Build this week's survival preview. Guillotine leagues only — it replaces `preview`. |
@@ -705,6 +741,8 @@ Useful options:
 | `--early` | Run the tank watch before its start week. |
 | `--team 3` | Which team a `five-year-plan` is about: its name (`--team "Punt Intended"`, or a name it used before), its manager's username, or its roster id. A name that has meant more than one team is refused; use the roster id. Only that edition uses it. |
 | `--through 5` | The last week `catch-up` saves (default: the last completed week). |
+| `--editions rankings,preview` | Which missed editions `catch-up` builds: `rankings`, `preview`, `recap`, or `none` (default: `rankings`). |
+| `--weeks 2` | How many missed weeks `catch-up` builds, oldest first, or a range such as `--weeks 8-10` (default: all of them). |
 | `--refresh-market` | Fetch trade values again instead of reusing the ones saved for that week. |
 | `--refresh-players` | Re-download the NFL player list instead of using the cached copy. |
 | `--workspace <folder>` | Use a league folder other than the one you are in. `PRESSBOX_WORKSPACE` does the same. |
