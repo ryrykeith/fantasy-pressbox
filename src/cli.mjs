@@ -751,7 +751,7 @@ async function catchUpEditions(config, args, ctx, { lastCompleted, choice }) {
     if (task === 'rankings' && rankingsStopped) continue;
     say(`\n— Week ${week} ${task} —`);
     try {
-      const result = await buildCliEdition(config, buildArgs, task, week);
+      const result = await buildCliEdition(config, buildArgs, task, week, { fromCatchUp: true });
       if (task === 'rankings') rankingsBuilt.push(week);
       if (task === 'rankings' && args.generate && !result.recorded) {
         rankingsStopped = true;
@@ -960,8 +960,32 @@ async function commandImportEspn(config, args) {
  */
 async function commandEdition(config, args, task) {
   requireLeague(config);
-  await buildCliEdition(config, args, task, args.week);
+  await buildCliEdition(config, args, task, args.week, { offerCatchUp: catchUpOfferFor(config, args) });
   return 0;
+}
+
+/**
+ * The y/N offer to run catch-up before the requested edition: only in a
+ * terminal and never with --generate (nothing is asked of an unattended run).
+ * Null when no offer can be made. Default is No.
+ */
+export function catchUpOfferFor(config, args, { isTTY = Boolean(process.stdin.isTTY && process.stdout.isTTY), ask = askYesNo } = {}) {
+  if (args.generate || !isTTY) return null;
+  return async () => {
+    if (!(await ask('Run catch-up first? [y/N] '))) return false;
+    await commandCatchUp(config, { ...args, week: undefined, through: undefined, editions: undefined, weeks: undefined });
+    say('\nContinuing with the edition you asked for.');
+    return true;
+  };
+}
+
+async function askYesNo(question) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return /^y(es)?$/i.test((await rl.question(question)).trim());
+  } finally {
+    rl.close();
+  }
 }
 
 /**
@@ -972,7 +996,7 @@ async function commandEdition(config, args, task) {
  *
  * → `{ built, recorded, label }`.
  */
-async function buildCliEdition(config, args, task, requestedWeek) {
+async function buildCliEdition(config, args, task, requestedWeek, { fromCatchUp = false, offerCatchUp = null } = {}) {
   const assets = diskAssets(config);
   const prepared = await prepareEdition({
     task,
@@ -985,6 +1009,8 @@ async function buildCliEdition(config, args, task, requestedWeek) {
     surface: 'cli',
     commandFor: cliCommandFor,
     log: { say, warn },
+    weekSource: fromCatchUp ? 'catch-up' : null,
+    offerCatchUp,
   });
   if (!prepared.built) {
     say(prepared.message);

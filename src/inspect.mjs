@@ -400,7 +400,7 @@ export function describeInspection(report) {
           'Rankings',
           `${rankings.newest ? `newest recorded is ${describeRankingEdition(rankings.newest.week)}` : 'none recorded yet'}; ` +
             (rankings.missingWeeks.length
-              ? `✗ none recorded for ${describeWeeks(rankings.missingWeeks)}`
+              ? `✗ none recorded for ${describeWeeks(rankings.missingWeeks)}; run \`${CATCH_UP_COMMAND}\` to build them`
               : 'none missing since'),
         ),
       );

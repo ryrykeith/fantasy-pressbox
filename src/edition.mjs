@@ -543,6 +543,10 @@ export function editionFileStem({ task, season, week, rosterId = null }) {
  *                  OPTIONS marks CLI-only (refuseCliOnly).
  * - `commandFor(name)`  how a refusal names a command to run instead.
  * - `log`          `{ say, warn }` for the progress lines.
+ * - `weekSource`   what the week came from when the caller chose it (catch-up);
+ *                  replaces the "chosen from" label and silences the catch-up line.
+ * - `offerCatchUp` `async ({ weeks }) => boolean`, given only where someone can
+ *                  be asked (a terminal, no --generate); true when it ran.
  *
  * → `{ built: false, message }` for a transaction edition about a quiet week
  *   (nothing was built, and that is a result, not an error), or
@@ -566,6 +570,8 @@ export async function prepareEdition({
   surface = 'core',
   commandFor = bareCommand,
   log = SILENT,
+  weekSource = null,
+  offerCatchUp = null,
 }) {
   const edition = editionNamed(task);
   if (!edition) throw new Error(`Unknown edition "${task}".`);
@@ -647,7 +653,7 @@ export async function prepareEdition({
     });
   }
   if (isFutureStock) refuseFutureStock({ formatType: league.format.type });
-  say(`Building ${task} for week ${week} (week chosen from ${source}).`);
+  say(`Building ${task} for week ${week} (week chosen from ${weekSource ?? source}).`);
   // A week before the current one is built from what was true that week
   // (src/asOfWeek.mjs): its records, rosters and team names, not today's.
   const pastWeek = AS_OF_TASKS.includes(task) && isPastWeek({ league, week, forwardLooking: edition.forwardLooking });
@@ -1056,7 +1062,7 @@ export async function prepareEdition({
   // edition, the names they went by that week), with the published name kept
   // as `formerly`, so a rename reads as a rename and not as a team that
   // appeared from nowhere while another vanished.
-  const previousRankings =
+  const loadPreviousRankings = () =>
     task === 'preseason-rankings' || isTransactionEdition || isTankWatch || isFutureStock || isFiveYearPlan
       ? null
       : withQuotability(
@@ -1066,6 +1072,7 @@ export async function prepareEdition({
           ),
           { store, league },
         );
+  let previousRankings = loadPreviousRankings();
   if (previousRankings) {
     say(`Measuring movement against "${previousRankings.label ?? 'previous'}" rankings.`);
     if (previousRankings.notQuotable) {
@@ -1074,12 +1081,28 @@ export async function prepareEdition({
           'and the edition is told not to quote it.',
       );
     }
-    const gap = rankingGap(previousRankings, week);
+    let gap = rankingGap(previousRankings, week);
     if (gap?.skippedWeeks.length) {
       warn(
         `No ranking was recorded for ${describeWeeks(gap.skippedWeeks)}, so the arrows measure ` +
           `${gap.weeksSpanned} weeks of movement from ${describeRankingEdition(gap.from)}.`,
       );
+      // Not named inside catch-up itself (weekSource set), which is already the fix.
+      if (!weekSource) {
+        const missing = gap.skippedWeeks.length;
+        say(
+          `  ${missing} week${missing === 1 ? ' is' : 's are'} missing a ranking. ` +
+            `Run \`${commandFor('catch-up')}\` to build ${missing === 1 ? 'it' : 'them'}.`,
+        );
+        // Only where the caller can ask (a terminal, no --generate); then continue with this edition.
+        if (offerCatchUp && (await offerCatchUp({ weeks: gap.skippedWeeks }))) {
+          previousRankings = loadPreviousRankings();
+          if (previousRankings) {
+            gap = rankingGap(previousRankings, week);
+            say(`Measuring movement against "${previousRankings.label ?? 'previous'}" rankings.`);
+          }
+        }
+      }
     }
     for (const { from, to } of previousRankings.renamed) say(`  Renamed since then: ${from} → ${to}`);
     if (previousRankings.unresolved.length) {
