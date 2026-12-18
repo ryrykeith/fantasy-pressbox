@@ -12,4 +12,5 @@ priority: "high"
 source: "operator review session 2026-12-17"
 blockedBy:
   - "35da8288-3ae0-4bc9-98d4-2569d6597217"
+  - "7079e41d-119e-44b4-a1ad-eeda753c6c2c"
 ---
