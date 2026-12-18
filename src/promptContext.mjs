@@ -2241,9 +2241,11 @@ export function buildContext({
       shown.unavailable.push({
         field: 'rosterSlots',
         why:
-          `Each roster is as week ${asOf.week}'s matchup data lists it, which does not say who was on ` +
-          `${lists.join(' or ')}.`,
-        instruction: `Do not say a player was on ${lists.map((list) => `a team's ${list}`).join(' or ')}.`,
+          `Each roster is as week ${asOf.week}'s matchup data lists it. That list includes any ` +
+          `${lists.join(' and ')} players, and which ones is not known.`,
+        instruction:
+          `Do not count a whole roster list as available depth or name a player as a starter option on that basis. ` +
+          `Do not say a player was on ${lists.map((list) => `a team's ${list}`).join(' or ')}.`,
       });
     }
   }

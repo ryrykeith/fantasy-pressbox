@@ -1237,6 +1237,16 @@ export async function captureWeek({
   // Saved exactly as fetched, tagged with the provider it came from; analysis
   // reads it as WeekData.
   const bundle = { provider: source.name, ...(await source.fetchWeek(week)) };
+  // A week captured live saves who sat on each taxi squad and injured reserve
+  // as that week had it (Sleeper's matchup list holds every rostered player).
+  // A backfilled capture's lists are today's, so it saves none.
+  if (!backfilled && source.name === 'sleeper') {
+    bundle.slotLists = teams.map((team) => ({
+      rosterId: team.rosterId,
+      taxiIds: [...(team.taxiIds || [])],
+      reserveIds: [...(team.reserveIds || [])],
+    }));
+  }
   const rawPath = store.saveRaw(league.season, week, bundle);
   const weekData = readBundle(bundle, { store, assets, league, teams, players });
 

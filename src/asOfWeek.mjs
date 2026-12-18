@@ -157,7 +157,8 @@ export function teamsAsOfWeek({ teams, week, names, records, rosters }) {
       seasonPotentialPoints: team.seasonPotentialPoints === null ? null : (counted?.potentialPoints ?? 0),
       playerIds: roster ? [...(roster.playerIds ?? [])] : null,
       starterIds: roster ? [...(roster.starterIds ?? [])] : null,
-      taxiIds: null,
+      // Null (unknown) unless a live capture saved the week's slot lists.
+      taxiIds: roster?.taxiIds ? [...roster.taxiIds] : null,
       reserveIds: roster?.reserveIds ? [...roster.reserveIds] : null,
       rosterAsOfWeek: week,
     };

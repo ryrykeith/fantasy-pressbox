@@ -546,9 +546,18 @@ function starterIdsOf(starters) {
  * sent none. `pairingKey` is the matchup_id: two rosters sharing one are
  * opponents (src/league/pairing.mjs), and null is a bye.
  */
-export function normalizeWeekRosters(matchups) {
+export function normalizeWeekRosters(matchups, slotLists = null) {
+  const slotsOf = new Map((Array.isArray(slotLists) ? slotLists : []).map((entry) => [entry.rosterId, entry]));
   return (matchups || []).map((entry) => ({
     rosterId: entry.roster_id,
+    // Present only where the week was captured live and saved who was on the
+    // taxi squad and injured reserve; a bundle without them says nothing.
+    ...(slotsOf.has(entry.roster_id)
+      ? {
+          taxiIds: [...(slotsOf.get(entry.roster_id).taxiIds || [])],
+          reserveIds: [...(slotsOf.get(entry.roster_id).reserveIds || [])],
+        }
+      : {}),
     playerIds: entry.players || [],
     starterIds: starterIdsOf(entry.starters),
     starterPoints: entry.starters_points || [],
@@ -676,7 +685,7 @@ export function normalizeWeek(rawBundle, { league = null, teams = [], players = 
   const brackets = normalizeBrackets(bundle);
   return {
     week: bundle.week ?? null,
-    rosters: normalizeWeekRosters(bundle.matchups),
+    rosters: normalizeWeekRosters(bundle.matchups, bundle.slotLists),
     transactions: normalizeTransactions(bundle.transactions, { teamsByRosterId, players, describePlayer, league }),
     bids: normalizeBids(bundle.transactions),
     ...(brackets ? { brackets } : {}),

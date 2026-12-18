@@ -32,6 +32,7 @@ import { loadConfig, loadDiskAssets } from '../src/config.mjs';
 import { prepareEdition } from '../src/edition.mjs';
 import { createMemoryPlayerCache } from '../src/playerCache.mjs';
 import { createMemoryStore } from '../src/storeCore.mjs';
+import { normalizeWeek } from '../src/sleeper/normalize.mjs';
 
 /* ----------------------------------------------------------- the pieces */
 
@@ -284,7 +285,7 @@ function standingsThrough(rosterId, week) {
 }
 
 /** The Sleeper API as it stands once `lastScored` weeks have been played. */
-function installSeason(lastScored) {
+function installSeason(lastScored, { slots = false } = {}) {
   const renamed = lastScored >= 10;
   const league = `/league/${LEAGUE_ID}`;
   const rosters = [1, 2, 3, 4].map((rosterId) => {
@@ -295,6 +296,8 @@ function installSeason(lastScored) {
       owner_id: `u${rosterId}`,
       players: Object.values(ids),
       starters: [ids.qb, ids.rb, ids.wr, ids.wr2],
+      ...(slots && rosterId === 1 ? { taxi: ['t1te'] } : {}),
+      ...(slots && rosterId === 2 ? { reserve: ['t2te'] } : {}),
       settings: { wins, losses, ties: 0, fpts: Math.floor(pointsFor), fpts_decimal: Math.round((pointsFor % 1) * 100) },
     };
   });
@@ -317,6 +320,7 @@ function installSeason(lastScored) {
         playoff_teams: 2,
         playoff_week_start: 15,
         draft_rounds: 3,
+        ...(slots ? { taxi_slots: 2 } : {}),
       },
     },
     [`${league}/users`]: USERS(renamed),
@@ -474,4 +478,56 @@ test('a current-week edition is built as before: no as-of note, no other names, 
   }
   assert.ok(teamNamed(today.context, NEW_NAME));
   assert.equal(teamNamed(today.context, NEW_NAME).record, `${standingsThrough(1, 14).wins}-${standingsThrough(1, 14).losses}`);
+});
+
+/* ------------------------------------------- taxi squad and injured reserve */
+
+const rosterSlotsEntry = (context) => context.unavailable.find((entry) => entry.field === 'rosterSlots');
+
+test('a past week without saved slot lists says its roster list includes taxi and IR players', async () => {
+  const { store, config } = await season;
+  // Week 12 was backfilled, so it has no lists of its own.
+  const { context } = await build('rankings', 12, { store, config });
+  const entry = rosterSlotsEntry(context);
+  assert.ok(entry, 'the rosterSlots entry is there');
+  assert.match(entry.why, /includes any injured reserve players, and which ones is not known/);
+  assert.match(entry.instruction, /Do not count a whole roster list as available depth/);
+  assert.match(entry.instruction, /starter option/);
+});
+
+test('a backfilled capture saves no slot lists, and an old bundle without them still reads', async () => {
+  const { store } = await season;
+  assert.equal(store.loadRaw(SEASON, 12).slotLists, undefined);
+  assert.equal(store.loadRaw(SEASON, 9).slotLists.length, 4, 'a live capture saves a list per roster');
+  const old = structuredClone(store.loadRaw(SEASON, 9));
+  delete old.slotLists;
+  const rosters = normalizeWeek(old).rosters;
+  assert.equal(rosters.length, 4);
+  assert.equal('taxiIds' in rosters[0], false);
+});
+
+test("a week captured live saves each roster's taxi and reserve ids, and a later past-week edition splits the roster", async () => {
+  const store = createMemoryStore();
+  const config = workspace();
+  installSeason(9, { slots: true });
+  const live = await build('rankings', 9, { store, config });
+  assert.deepEqual(
+    store.loadRaw(SEASON, 9).slotLists.map(({ rosterId, taxiIds, reserveIds }) => [rosterId, taxiIds, reserveIds]),
+    [[1, ['t1te'], []], [2, [], ['t2te']], [3, [], []], [4, [], []]],
+  );
+  // A current-week edition is unchanged: no rosterSlots entry.
+  assert.equal(rosterSlotsEntry(live.context), undefined);
+  installSeason(14, { slots: true });
+  try {
+    const past = await build('rankings', 9, { store, config });
+    assert.equal(rosterSlotsEntry(past.context), undefined);
+    const one = teamNamed(past.context, OLD_NAME);
+    assert.equal(JSON.stringify(one.roster).includes('Gale Quarry'), false);
+    assert.equal(JSON.stringify(one.taxiSquad).includes('Gale Quarry'), true);
+    const two = teamNamed(past.context, 'Waiver Wire Wizards');
+    assert.equal(JSON.stringify(two.roster).includes('Hask Rendle'), false);
+    assert.equal(JSON.stringify(two.injuredReserve).includes('Hask Rendle'), true);
+  } finally {
+    installSeason(14);
+  }
 });

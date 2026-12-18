@@ -81,7 +81,7 @@ test('captureWeek saves the raw bundle exactly as fetched, tagged with its provi
   assert.deepEqual(snapshot.analysis, JSON.parse(JSON.stringify(captured.analysis)));
 
   const saved = store.loadRaw('2026', 2);
-  assert.deepEqual(Object.keys(saved), ['provider', 'fetchedAt', 'leagueId', 'week', 'matchups', 'transactions']);
+  assert.deepEqual(Object.keys(saved), ['provider', 'fetchedAt', 'leagueId', 'week', 'matchups', 'transactions', 'slotLists']);
   assert.equal(saved.provider, 'sleeper');
   assert.deepEqual(saved.matchups, WEEK_2_MATCHUPS);
   assert.deepEqual(saved.transactions, WEEK_2_TRANSACTIONS);
