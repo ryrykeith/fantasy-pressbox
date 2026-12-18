@@ -30,6 +30,7 @@ import {
   snapshotIdSpace,
 } from './fantasycalc/client.mjs';
 import { capabilityGap, hasEliminations, hasFutureDraftCapital } from './format.mjs';
+import { namesInWeek, otherNamesThrough, recordsThrough, teamsAsOfWeek, withoutInjuryTags } from './asOfWeek.mjs';
 import { nearestReceptionRate, receptionRateLabel } from './receptionScoring.mjs';
 
 /**
@@ -240,6 +241,55 @@ export function savedWeeks({ store, assets, league, teams = [], players = {}, de
   return store
     .loadRawThrough(league.season, throughWeek)
     .map((bundle) => readBundle(bundle, { store, assets, league, teams, players, describePlayer }));
+}
+
+/**
+ * One saved week's raw bundle read as WeekData, or null when it is not on
+ * disk. Nothing is fetched. `teams` and `players` decide the names its
+ * transaction lines are written with.
+ */
+export function readSavedWeek({ store, assets, league, teams = [], players = {}, describePlayer, week }) {
+  const bundle = store.loadRaw(league.season, week);
+  return bundle ? readBundle(bundle, { store, assets, league, teams, players, describePlayer }) : null;
+}
+
+/**
+ * The league as it stood in a past `week` (src/asOfWeek.mjs): today's teams
+ * with that week's names, records and rosters, the player dictionary without
+ * today's injury tags, and the week's transactions written with those names.
+ * Reads only what is on disk; the edition has already captured the week.
+ *
+ * A preview is about the week before its games, so its records run through
+ * the week before; its rosters and names are still its own week's.
+ *
+ * → `{ week, recordsThrough, teams, players, transactions (null when the
+ *   week's raw bundle is not on disk), otherNames, missingWeeks,
+ *   liveSnapshot (whether the week's own snapshot was captured at the time) }`
+ */
+export function readLeagueAsOf({ store, assets, league, teams, players, week, forwardLooking = false }) {
+  const recordsThroughWeek = forwardLooking ? week - 1 : week;
+  const snapshot = store.loadSnapshot(league.season, week);
+  const records = recordsThrough({
+    snapshots: store.loadSnapshotsThrough(league.season, recordsThroughWeek),
+    throughWeek: recordsThroughWeek,
+    playoffWeekStart: league.playoffWeekStart,
+  });
+  const playersThen = withoutInjuryTags(players);
+  const asOf = (rosters) => teamsAsOfWeek({ teams, week, names: namesInWeek(snapshot), records: records.byRosterId, rosters });
+  // The names first: the week's transaction lines are written with them.
+  const weekData = readSavedWeek({ store, assets, league, teams: asOf([]), players: playersThen, week });
+  const teamsThen = asOf(weekData?.rosters ?? []);
+  const history = typeof store.loadTeamNameHistory === 'function' ? store.loadTeamNameHistory(league.season) : [];
+  return {
+    week,
+    recordsThrough: recordsThroughWeek,
+    teams: teamsThen,
+    players: playersThen,
+    transactions: weekData ? weekData.transactions : null,
+    otherNames: otherNamesThrough({ history, week, teams: teamsThen }),
+    missingWeeks: records.missingWeeks,
+    liveSnapshot: Boolean(snapshot) && !snapshot.backfilled,
+  };
 }
 
 /** Every week already written down, reduced to the scores the ledger reads. */

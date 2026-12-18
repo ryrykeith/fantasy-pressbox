@@ -210,11 +210,15 @@ function rosterView(team, players, { headToHead = true, taxiSlots = 0 } = {}) {
     // Absent, not null, where the provider reports none (ESPN): the
     // `seasonPotentialPoints` unavailable entry says why.
     ...(team.seasonPotentialPoints === null ? {} : { potentialPoints: team.seasonPotentialPoints }),
-    roster: team.playerIds.filter((id) => !taxi.has(id) && !reserve.has(id)).map(describe),
+    // A past week's roster (src/asOfWeek.mjs) is that week's matchup data,
+    // which does not say who was on the taxi squad, nor on some providers who
+    // was on injured reserve. A list it cannot give is null, and is left out
+    // rather than shown empty; `rosterSlots` in `unavailable` says why.
+    ...(team.playerIds === null ? {} : { roster: team.playerIds.filter((id) => !taxi.has(id) && !reserve.has(id)).map(describe) }),
     // A league with no taxi slots has no taxi squad to report, only an empty
     // array the model might read as a squad that happens to be empty.
-    ...(taxiSlots > 0 ? { taxiSquad: [...taxi].map(describe) } : {}),
-    injuredReserve: [...reserve].map(describe),
+    ...(taxiSlots > 0 && team.taxiIds !== null ? { taxiSquad: [...taxi].map(describe) } : {}),
+    ...(team.reserveIds === null ? {} : { injuredReserve: [...reserve].map(describe) }),
   };
 }
 
@@ -1768,6 +1772,7 @@ export function buildContext({
   rivalryRecords = null,
   fiveYearPlan = null,
   format = 'sleeper',
+  asOf = null,
 }) {
   // What the league's provider can supply. Third line of defence for an
   // edition it cannot support at all (src/edition.mjs refuses before and after
@@ -1925,6 +1930,20 @@ export function buildContext({
       const nameOf = (rosterId) => teams.find((team) => team.rosterId === rosterId)?.name ?? null;
       context.sinceLastEdition = summarizeSkippedWeeks(gap.skippedWeeks, skippedWeekSnapshots, nameOf);
     }
+  }
+
+  // A past week's edition shows each team under the name it went by that
+  // week. A name it went by earlier still turns up in what was published
+  // then, so each is listed with the weeks it was seen: the same team, never
+  // a second one. Names taken after the week are not: they had not happened.
+  if (asOf?.otherNames?.length) {
+    context.otherTeamNames = {
+      note:
+        `Every team in this edition goes by the name it had in week ${asOf.week}. ` +
+        'The names below are other names the same team went by in the weeks shown. ' +
+        'A name from this list is that team, never another one.',
+      teams: asOf.otherNames.map(({ team, otherNames }) => ({ team, otherNames })),
+    };
   }
 
   // A preview is about games that have not happened. It still needs to know
@@ -2213,6 +2232,21 @@ export function buildContext({
     players,
     provider,
   });
+  // A past week's rosters say what the week's matchup data says, and no more.
+  if (asOf && context.teams) {
+    const unknownTaxi = league.taxiSlots > 0 && teams.some((team) => team.taxiIds === null);
+    const unknownReserve = teams.some((team) => team.reserveIds === null);
+    if (unknownTaxi || unknownReserve) {
+      const lists = [unknownTaxi ? 'taxi squad' : null, unknownReserve ? 'injured reserve' : null].filter(Boolean);
+      shown.unavailable.push({
+        field: 'rosterSlots',
+        why:
+          `Each roster is as week ${asOf.week}'s matchup data lists it, which does not say who was on ` +
+          `${lists.join(' or ')}.`,
+        instruction: `Do not say a player was on ${lists.map((list) => `a team's ${list}`).join(' or ')}.`,
+      });
+    }
+  }
 
   return shown;
 }

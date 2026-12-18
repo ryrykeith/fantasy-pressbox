@@ -271,6 +271,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/store.mjs` | The file back end: `createStore({ dataDir })`, data/<kind>/<season>/<file>.json. The CLI makes it and passes it to `openLeague`; the pipeline never makes a store |
 | `src/rankingGrades.mjs` | Ranking movement and prediction grading. Pure, no `node:` imports |
 | `src/teamIdentity.mjs` | Which roster a published team name means, across renames |
+| `src/asOfWeek.mjs` | A past week's league, for a rankings, preview or recap edition built after a later week is scored: records counted from the saved weeks through it (a preview's through the week before), each roster as that week's matchup data lists it, no injury tag unless the week's own live snapshot saved one, and each roster under the name a live snapshot of the week recorded (else today's), with its other names and the weeks they were seen. `src/pipeline.mjs#readLeagueAsOf` reads it from disk. Market values, pick ownership and the strength rating are still today's. No `node:` imports |
 | `src/promptContext.mjs` | Assembles the model's facts and instructions |
 | `src/generate.mjs` | Optional Anthropic / OpenAI call |
 | `src/validate.mjs` | Post splitting, length checking, post formatting (`formatPost`, `looksCollapsed`) and the reply's JSON block (`extractJsonBlock`, `stripJsonBlock`) |

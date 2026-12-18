@@ -25,6 +25,7 @@ import {
   openLeague,
   readAvailability,
   readByeExposure,
+  readLeagueAsOf,
   readLeagueHistory,
   readMarketValues,
   readPickCapital,
@@ -60,6 +61,7 @@ import { findJsonBlock } from './validate.mjs';
 import { gradePredictions, withMovement, movementLabel } from './rankingGrades.mjs';
 import { createTeamIdentity, attachRosterIds, presentPreviousRankings, describeUnresolved } from './teamIdentity.mjs';
 import { describeRankingEdition, describeWeeks, rankingGap } from './rankingGap.mjs';
+import { AS_OF_TASKS, analysisAsOf, isPastWeek } from './asOfWeek.mjs';
 import { resolveRivalries } from './rivalries.mjs';
 import { headToHead, readSavedSeasons } from './analysis/rivalry.mjs';
 import { missingWeeksIn } from './analysis/weekCoverage.mjs';
@@ -578,7 +580,7 @@ export async function prepareEdition({
   // present says nothing about whether the concept exists. Nor for a provider
   // whose traded picks are not read: every team would appear to hold only its
   // own picks, which nothing on file says.
-  const futureDraftCapital = hasFutureDraftCapital(league.format, leagueProvider.capabilities)
+  let futureDraftCapital = hasFutureDraftCapital(league.format, leagueProvider.capabilities)
     ? normalizeFutureDraftCapital({
         tradedPicks,
         league,
@@ -605,6 +607,16 @@ export async function prepareEdition({
   }
   if (isFutureStock) refuseFutureStock({ formatType: league.format.type });
   say(`Building ${task} for week ${week} (week chosen from ${source}).`);
+  // A week before the current one is built from what was true that week
+  // (src/asOfWeek.mjs): its records, rosters and team names, not today's.
+  const pastWeek = AS_OF_TASKS.includes(task) && isPastWeek({ league, week, forwardLooking: edition.forwardLooking });
+  // The league as of the week, read once the week is on disk; null for the current week.
+  let asOf = null;
+  /** The teams an edition shows: as of the week for a past one, else today's. */
+  const teamsShown = () => asOf?.teams ?? teams;
+  /** A saved week's analysis under the teams shown; `live` keeps its injury tags. */
+  const shownAnalysis = (analysis, { live = true } = {}) =>
+    asOf ? analysisAsOf(analysis, new Map(asOf.teams.map((team) => [team.rosterId, team])), { injuries: live }) : analysis;
 
   let weekAnalysis = null;
   let upcomingAnalysis = null;
@@ -667,12 +679,27 @@ export async function prepareEdition({
   } else {
     // Earlier weeks first, oldest first, before this one: captureWeek builds
     // the guillotine ledger and the FAAB market from the weeks already stored.
-    if (!edition.forwardLooking) await captureMissingEarlierWeeks({ ctx, week, config, log, commandFor });
+    // A preview of a past week counts its records from them too.
+    if (!edition.forwardLooking || pastWeek) await captureMissingEarlierWeeks({ ctx, week, config, log, commandFor });
     const captured = await captureWeek({ ...ctx, week });
+    if (pastWeek) {
+      asOf = readLeagueAsOf({ ...ctx, week, forwardLooking: edition.forwardLooking });
+      say(
+        `Week ${week} is before the current week: records through week ${asOf.recordsThrough}, ` +
+          `week ${week}'s rosters and the names teams went by then.`,
+      );
+      if (asOf.missingWeeks.length) {
+        warn(`Records through week ${asOf.recordsThrough} leave out ${describeWeeks(asOf.missingWeeks)}: no results are on disk.`);
+      }
+      if (!asOf.transactions && captured.transactions?.length) {
+        warn(`Week ${week}'s raw data is not on disk, so its moves name teams as they are called today.`);
+      }
+    }
     eliminationLedger = captured.elimination ?? null;
     faabMarket = captured.faab ?? null;
-    // Already normalized by captureWeek, with the same lines describePlayer writes.
-    transactions = captured.transactions;
+    // Already normalized by captureWeek, with the same lines describePlayer
+    // writes; a past week's are read again under that week's names.
+    transactions = asOf?.transactions ?? captured.transactions;
     transactionsUnavailable = Boolean(captured.transactionsUnavailable);
 
     if (isTransactionEdition && transactionsUnavailable) {
@@ -864,8 +891,8 @@ export async function prepareEdition({
       // The week has not been played, so the preview gets the pairings plus
       // last week's results — never this week's partial scores.
       refuseMultiWeekMatchup(captured, { week, edition: task });
-      upcomingAnalysis = captured.analysis;
-      bracket = previewBracket({ league, teams, week, captured });
+      upcomingAnalysis = shownAnalysis(captured.analysis);
+      bracket = previewBracket({ league, teams: teamsShown(), week, captured });
       if (bracket?.unavailable) warn(`The playoff bracket is left out of this preview: ${bracket.unavailable}`);
       else if (bracket) say(`Playoff week: ${bracket.roundName} round of the bracket.`);
       if (captured.played) {
@@ -877,7 +904,7 @@ export async function prepareEdition({
         // single score leaves them out, and says so.
         const priorMultiWeek = describeMultiWeekMatchup(prior, week - 1);
         if (priorMultiWeek) warn(`${priorMultiWeek} Last week's results are left out of this preview.`);
-        priorWeekAnalysis = prior.analysis;
+        priorWeekAnalysis = shownAnalysis(prior.analysis);
       }
     } else if (task === 'survival-preview') {
       // No pairings to fetch and no prior week to fetch either: everything a
@@ -905,9 +932,10 @@ export async function prepareEdition({
       if (!captured.played) {
         warn(`Week ${week} has no scores yet. Re-run once the games are final.`);
       }
-      weekAnalysis = captured.analysis;
+      // A backfilled snapshot's injury tags are the ones at its capture, not the week's.
+      weekAnalysis = shownAnalysis(captured.analysis, { live: asOf?.liveSnapshot ?? true });
       if (task === 'recap') {
-        bracket = recapBracket({ league, teams, week, captured });
+        bracket = recapBracket({ league, teams: teamsShown(), week, captured });
         if (bracket?.unavailable) warn(`The playoff bracket is left out of this recap: ${bracket.unavailable}`);
         else if (bracket) say(`Playoff week: results of the ${bracket.roundName} round of the bracket.`);
       }
@@ -925,9 +953,9 @@ export async function prepareEdition({
         byeExposure = readByeExposure({ ...ctx, throughWeek: week, fromWeek: week + 1 });
       }
       const saved = store.loadPredictions(league.season, week);
-      gradedPredictions = gradePredictions(saved?.predictions, captured.analysis, {
+      gradedPredictions = gradePredictions(saved?.predictions, asOf ? weekAnalysis : captured.analysis, {
         eliminationLedger,
-        identity: teamIdentityFor(ctx),
+        identity: teamIdentityFor(asOf ? { ...ctx, teams: asOf.teams } : ctx),
       });
       if (gradedPredictions) {
         say(`Grading week ${week} predictions: ${gradedPredictions.correct}/${gradedPredictions.total} correct.`);
@@ -951,21 +979,28 @@ export async function prepareEdition({
       present: (seasons.find(({ season }) => season === through.season)?.snapshots ?? []).map((snapshot) => snapshot.week),
       through: through.week,
     });
+    const nameShown = new Map(teamsShown().map((team) => [team.rosterId, team.name]));
     rivalryRecords = rivalries.map((rivalry) => ({
       ...rivalry,
+      // Resolved under today's names; a past week's edition shows that week's.
+      ...(asOf ? { teams: rivalry.rosterIds.map((rosterId, i) => nameShown.get(rosterId) ?? rivalry.teams[i]) } : {}),
       headToHead: headToHead(seasons, rivalry.rosterIds, league),
       through,
       ...(missingWeeks.length ? { missingWeeks } : {}),
     }));
   }
 
-  // Shown to the model under the names teams go by now, with the published
-  // name kept as `formerly`, so a rename reads as a rename and not as a team
-  // that appeared from nowhere while another vanished.
+  // Shown to the model under the names teams go by now (in a past week's
+  // edition, the names they went by that week), with the published name kept
+  // as `formerly`, so a rename reads as a rename and not as a team that
+  // appeared from nowhere while another vanished.
   const previousRankings =
     task === 'preseason-rankings' || isTransactionEdition || isTankWatch || isFutureStock || isFiveYearPlan
       ? null
-      : presentPreviousRankings(store.loadPreviousRankings(league.season, week), teamIdentityFor(ctx));
+      : presentPreviousRankings(
+          store.loadPreviousRankings(league.season, week),
+          teamIdentityFor(asOf ? { ...ctx, teams: asOf.teams } : ctx),
+        );
   if (previousRankings) {
     say(`Measuring movement against "${previousRankings.label ?? 'previous'}" rankings.`);
     const gap = rankingGap(previousRankings, week);
@@ -986,13 +1021,34 @@ export async function prepareEdition({
   const leagueHistory = await readLeagueHistory(ctx);
   if (leagueHistory.unavailable) warn(`How long the league has run is not known: ${leagueHistory.unavailable}`);
 
+  // Each roster under one name throughout a past week's prompt, the picks and
+  // the strength rating included. What they report is still read as it is now.
+  if (asOf) {
+    const shownById = new Map(asOf.teams.map((team) => [team.rosterId, team]));
+    if (futureDraftCapital) {
+      futureDraftCapital = normalizeFutureDraftCapital({
+        tradedPicks,
+        league,
+        teamsByRosterId: shownById,
+        roundsPerDraft: league.draftRounds,
+      });
+    }
+    if (strength?.teams) {
+      strength = {
+        ...strength,
+        teams: strength.teams.map((entry) => ({ ...entry, team: shownById.get(entry.rosterId)?.name ?? entry.team })),
+      };
+    }
+  }
+
   const context = buildContext({
     task,
     config,
     league,
-    teams,
-    players,
+    teams: teamsShown(),
+    players: asOf?.players ?? players,
     week,
+    asOf: asOf ? { week, otherNames: asOf.otherNames } : null,
     leagueHistory,
     weekAnalysis,
     upcomingAnalysis,
