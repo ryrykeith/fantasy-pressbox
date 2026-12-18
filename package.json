@@ -1,6 +1,6 @@
 {
   "name": "fantasy-pressbox",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "AI-powered fantasy football league coverage from Sleeper (and, experimentally, ESPN) data: power rankings, previews, recaps, awards, and trash talk.",
   "keywords": [
     "fantasy-football",
