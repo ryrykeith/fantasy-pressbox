@@ -11,7 +11,7 @@ import { createMemoryPlayerCache } from '../src/playerCache.mjs';
 import { buildContext } from '../src/promptContext.mjs';
 import { gradePredictions } from '../src/rankingGrades.mjs';
 import { createMemoryStore } from '../src/storeCore.mjs';
-import { LEAGUE, PLAYOFF_WEEK_START, TEAMS, installFakeSleeper } from './fixtures/playoff-league.mjs';
+import { LEAGUE, PLAYOFF_WEEK_START, TEAMS, WEEK_15_SCORES, installFakeSleeper } from './fixtures/playoff-league.mjs';
 
 /**
  * The weekly preview in a playoff week: the bracket in the context, the
@@ -229,8 +229,7 @@ const REPLY = [
   `\`\`\`json\n${JSON.stringify(REPLY_PICKS, null, 2)}\n\`\`\``,
 ].join('\n%%%\n');
 
-/** Week 15 as scored: one pick in each bracket right, one wrong. */
-const WEEK_15_SCORES = { 9: 131.4, 1: 102.2, 4: 125.0, 11: 99.9, 5: 118.6, 8: 97.1, 12: 120.3, 3: 88.8, 7: 0, 2: 0, 10: 0, 6: 0 };
+// Week 15 as scored (WEEK_15_SCORES): one pick in each bracket right, one wrong.
 
 test('a recorded playoff-week preview is graded like any other week, both brackets', async () => {
   const store = createMemoryStore();

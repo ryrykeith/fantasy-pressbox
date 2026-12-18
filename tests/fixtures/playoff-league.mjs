@@ -95,6 +95,39 @@ export const LOSERS_BRACKET = [
   { r: 3, m: 7, t1: null, t2: null, t1_from: { l: 3 }, t2_from: { l: 4 }, w: null, l: null, p: 3 },
 ];
 
+/**
+ * Week 15 as scored: Bench Mob (9) beats Bye Week Blues (1), Sunday Scaries
+ * (4) beats Taco Tuesday (11); in the losers bracket Pick Six Appeal (5) and
+ * Sack Lunch (12) score more. The four byes score nothing.
+ */
+export const WEEK_15_SCORES = { 9: 131.4, 1: 102.2, 4: 125.0, 11: 99.9, 5: 118.6, 8: 97.1, 12: 120.3, 3: 88.8, 7: 0, 2: 0, 10: 0, 6: 0 };
+
+/**
+ * Both brackets once round 1 is scored: round 1's w and l set as the scores
+ * have them. With `filled`, Sleeper has also put each round-1 team in its
+ * round-2 slot; without it, those slots still name only the game they are
+ * filled from (as Sleeper may serve them for a while after the week ends).
+ * The losers bracket's w is set as Sleeper would set it; nothing reads it as
+ * a result.
+ */
+export function bracketsAfterRound1({ filled = true } = {}) {
+  const winners = WINNERS_BRACKET.map((row) => ({ ...row }));
+  Object.assign(winners[0], { w: 9, l: 1 });
+  Object.assign(winners[1], { w: 4, l: 11 });
+  const losers = LOSERS_BRACKET.map((row) => ({ ...row }));
+  Object.assign(losers[0], { w: 5, l: 8 });
+  Object.assign(losers[1], { w: 12, l: 3 });
+  if (filled) {
+    Object.assign(winners[2], { t2: 4 });
+    Object.assign(winners[3], { t2: 9 });
+    Object.assign(winners[4], { t1: 1, t2: 11 });
+    Object.assign(losers[2], { t2: 5 });
+    Object.assign(losers[3], { t2: 12 });
+    Object.assign(losers[4], { t1: 8, t2: 3 });
+  }
+  return { winners, losers };
+}
+
 /** Matchup id for each round-1 game, by its two rosters; the four byes have none. */
 export const WEEK_15_PAIRINGS = [
   { matchupId: 3, rosterIds: [9, 1] }, // winners match 1
@@ -189,21 +222,28 @@ const WEEK_14_MATCHUPS = TEAMS.map((team, index) => ({
  * Replaces the global fetch with this league's Sleeper API on the morning of
  * week 15, before or after the week is scored (`week15Points`). Any address
  * it does not serve is an error, so a test cannot reach the network.
- * `asked` collects every URL.
+ * `asked` collects every URL. `winnersBracket` and `losersBracket` replace
+ * the brackets served (bracketsAfterRound1 gives them once week 15 is scored).
  */
-export function installFakeSleeper({ week15Points = () => 0, asked = [] } = {}) {
+export function installFakeSleeper({
+  week15Points = () => 0,
+  asked = [],
+  winnersBracket = WINNERS_BRACKET,
+  losersBracket = LOSERS_BRACKET,
+  lastScoredLeg = LEAGUE.lastScoredWeek,
+} = {}) {
   const BASE = 'https://api.sleeper.app/v1';
   const league = `/league/${LEAGUE.id}`;
   const routes = {
     '/state/nfl': { season: '2026', season_type: 'regular', week: 15, leg: 15 },
     '/players/nfl': {},
-    [league]: RAW_LEAGUE,
+    [league]: { ...RAW_LEAGUE, settings: { ...RAW_LEAGUE.settings, last_scored_leg: lastScoredLeg } },
     [`${league}/users`]: RAW_USERS,
     [`${league}/rosters`]: RAW_ROSTERS,
     [`${league}/traded_picks`]: [],
     [`${league}/drafts`]: [],
-    [`${league}/winners_bracket`]: WINNERS_BRACKET,
-    [`${league}/losers_bracket`]: LOSERS_BRACKET,
+    [`${league}/winners_bracket`]: winnersBracket,
+    [`${league}/losers_bracket`]: losersBracket,
     [`${league}/matchups/14`]: WEEK_14_MATCHUPS,
     [`${league}/matchups/15`]: week15Matchups({ points: week15Points }),
   };

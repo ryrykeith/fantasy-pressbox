@@ -9,6 +9,7 @@ import {
   PLAYOFF_WEEK_START,
   TEAMS,
   WINNERS_BRACKET,
+  bracketsAfterRound1,
   week15Bundle,
   week15Matchups,
 } from './fixtures/playoff-league.mjs';
@@ -185,6 +186,38 @@ test('in the last round, the teams in no game are out', () => {
   assert.ok(namesOf(result.eliminated).includes('Bye Week Blues'));
   assert.ok(namesOf(result.eliminated).includes('Taco Tuesday'));
   assert.equal(namesOf(result.eliminated).includes('Rebuild Szn'), false);
+});
+
+test('round 2 with slots Sleeper has not filled: those teams are undecided, never out', () => {
+  const { winners, losers } = bracketsAfterRound1({ filled: false });
+  const result = bracketWeek({
+    brackets: normalizeBrackets({ winnersBracket: winners, losersBracket: losers }),
+    league: LEAGUE,
+    week: PLAYOFF_WEEK_START + 1,
+    teams: TEAMS,
+    rosters: [],
+  });
+  assert.deepEqual(result.eliminated, []);
+  assert.deepEqual(namesOf(result.undecided).sort(), [
+    'Bench Mob', 'Bye Week Blues', 'Lowered Expectations', 'Pick Six Appeal', 'Sack Lunch', 'Sunday Scaries',
+    'Taco Tuesday', 'The Waiver Wire',
+  ]);
+  assert.ok(result.unknowns.some((line) => /has not filled the next game for .*Bench Mob.*reported as undecided/.test(line)));
+  // The byes' teams are in half-filled games, so they play.
+  assert.equal(namesOf(result.undecided).includes('Rebuild Szn'), false);
+});
+
+test('round 2 with every slot filled has nobody undecided and nobody out', () => {
+  const { winners, losers } = bracketsAfterRound1({ filled: true });
+  const result = bracketWeek({
+    brackets: normalizeBrackets({ winnersBracket: winners, losersBracket: losers }),
+    league: LEAGUE,
+    week: PLAYOFF_WEEK_START + 1,
+    teams: TEAMS,
+    rosters: [],
+  });
+  assert.deepEqual(result.eliminated, []);
+  assert.deepEqual(result.undecided, []);
 });
 
 test('seeds are withheld when the records count playoff games', () => {
