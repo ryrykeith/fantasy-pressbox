@@ -3,6 +3,50 @@
 Every published version of `fantasy-pressbox`, newest first. Each release is
 also tagged `v<version>` with a GitHub release.
 
+## 0.3.1
+
+- **Playoff recaps** (Sleeper): in a playoff week the recap reads the
+  league's winners bracket.
+  - Each result says who advances and whom they meet, and who is out of the
+    championship race and where they play next.
+  - Each team on a bye gets a line naming its next opponent.
+  - The next round's games are named as the winner or loser of match N until
+    Sleeper fills them in.
+  - In the final round the recap names the champion and every place.
+  - A game is decided by Sleeper's own result, else by the scores, but only
+    once Sleeper reports the week as scored. A recap run before then says the
+    result is not known yet.
+  - Losers-bracket games stay scores only.
+  - The preview now marks a team whose next game Sleeper has not filled in as
+    undecided, not eliminated.
+- **`catch-up` builds missed editions**: after saving missing weeks, it lists
+  the completed weeks with no ranking, preview or recap and builds the ones
+  you choose, oldest first. In a terminal it asks, with rankings selected by
+  default; `--editions` and `--weeks` answer without asking. Rankings chain:
+  without `--generate` only the oldest is built, and with `--generate` each
+  is written, recorded and followed by the next.
+  - Each past week's edition is built as of that week: its records, rosters,
+    starters and team names then. It uses no later injuries, market values,
+    pick trades or results, a preview is as of before its games, and the
+    model is told not to foreshadow.
+  - Each edition carries a label line to post above it ("Week 9 power
+    rankings (catch-up edition)"), which `--generate` adds.
+  - A backfilled ranking sets the next week's arrows but is never quoted as
+    published, unless its week's preview was recorded too.
+  - A weekly edition that finds missed rankings names `catch-up` and, in a
+    terminal, offers to run it.
+  - `record` decides from the edition's saved prompt whether a reply was
+    written after the fact, so a late paste of a current week's reply is not
+    marked backfilled.
+  - `--week` builds for a past week now use that week's facts too.
+
+**Changes for 0.3.0 users**
+
+- If your league folder overrides `weekly-recap.md` or `weekly-preview.md`,
+  compare it with the shipped one. An overridden recap prompt gets no playoff
+  section.
+- Data saved by 0.3.0 is read as it is; nothing needs migrating.
+
 ## 0.3.0
 
 - **Playoff previews** (Sleeper): in a playoff week the preview reads the
