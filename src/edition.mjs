@@ -439,6 +439,27 @@ export function isWrittenAfterTheFact({ task, league, week }) {
 }
 
 /**
+ * Whether a saved edition prompt (output/<stem>-prompt.md) was built for a past
+ * week: its league context, the JSON block that closes the file, carries
+ * `writtenAfterTheFact` when, and only when, it was. `record` asks this of the
+ * edition's own prompt, so a reply pasted late is not judged by today's week.
+ * → true, false, or null when the text holds no readable context.
+ */
+export function promptWrittenAfterTheFact(promptText) {
+  if (typeof promptText !== 'string') return null;
+  const open = promptText.lastIndexOf('\n```json\n');
+  const close = promptText.lastIndexOf('\n```');
+  if (open < 0 || close <= open) return null;
+  try {
+    const context = JSON.parse(promptText.slice(open + '\n```json\n'.length, close));
+    if (!context || typeof context !== 'object') return null;
+    return Boolean(context.writtenAfterTheFact);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The league's teams under the names a past `week`'s edition gave them
  * (namesAsOfWeek, as readLeagueAsOf reads them); a roster no live snapshot
  * names keeps today's name, as it did in that prompt.

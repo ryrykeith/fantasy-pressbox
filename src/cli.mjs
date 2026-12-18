@@ -89,6 +89,7 @@ import {
   refuseSurvivalEditionWithoutEliminations as refuseSurvivalEditionFor,
   describeMultiWeekMatchup,
   editionFileStem,
+  promptWrittenAfterTheFact,
   teamIdentityFor,
 } from './edition.mjs';
 
@@ -1125,6 +1126,19 @@ async function commandRecord(config, args) {
   const { week } = await resolveWeek({ ...ctx, config, requested: args.week, offset });
 
   const text = readFileSync(file, 'utf8');
+
+  // Whether the edition was written after the fact is what its own prompt says,
+  // not how late the reply is pasted. Without that prompt, the week test decides.
+  const promptFile = join(
+    config.outputDir,
+    `${editionFileStem({ task, season: ctx.league.season, week })}-prompt.md`,
+  );
+  const promptSays = existsSync(promptFile) ? promptWrittenAfterTheFact(readFileSync(promptFile, 'utf8')) : null;
+  if (promptSays === null) {
+    say(
+      `No saved prompt for this ${task} (${promptFile}): deciding from the week whether it was written after the fact.`,
+    );
+  }
   const recorded = recordEdition({
     task,
     week,
@@ -1134,6 +1148,7 @@ async function commandRecord(config, args) {
     teams: ctx.teams,
     from: 'pasted',
     writtenBy: CLI_WRITTEN_BY,
+    ...(promptSays === null ? {} : { writtenAfterTheFact: promptSays }),
     log: { say, warn },
   });
   reportLengths(stripJsonBlock(text), config, 'sleeper');
