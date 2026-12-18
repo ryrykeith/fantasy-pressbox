@@ -2,7 +2,7 @@
   "schema": "hench/v1",
   "provider": "cli",
   "model": "sonnet",
-  "maxTurns": 50,
+  "maxTurns": 150,
   "maxTokens": 8192,
   "tokenBudget": 0,
   "rexDir": ".rex",
