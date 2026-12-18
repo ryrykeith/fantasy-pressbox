@@ -63,7 +63,7 @@ import { findJsonBlock } from './validate.mjs';
 import { gradePredictions, withMovement, movementLabel } from './rankingGrades.mjs';
 import { createTeamIdentity, attachRosterIds, presentPreviousRankings, describeUnresolved } from './teamIdentity.mjs';
 import { describeRankingEdition, describeWeeks, rankingGap } from './rankingGap.mjs';
-import { AS_OF_TASKS, analysisAsOf, isPastWeek } from './asOfWeek.mjs';
+import { AS_OF_TASKS, analysisAsOf, isPastWeek, namesAsOfWeek } from './asOfWeek.mjs';
 import { resolveRivalries } from './rivalries.mjs';
 import { headToHead, readSavedSeasons } from './analysis/rivalry.mjs';
 import { missingWeeksIn } from './analysis/weekCoverage.mjs';
@@ -426,6 +426,45 @@ export function teamIdentityFor({ teams, store, league }) {
     teams,
     history: typeof store.loadTeamNameHistory === 'function' ? store.loadTeamNameHistory(league.season) : [],
   });
+}
+
+/**
+ * Whether an edition for `week` is built as of that week (readLeagueAsOf),
+ * so its prompt carried `writtenAfterTheFact`: the same test prepareEdition
+ * makes. `record` asks it of a pasted reply, which carries no prompt.
+ */
+export function isWrittenAfterTheFact({ task, league, week }) {
+  if (!AS_OF_TASKS.includes(task) || !Number.isInteger(week)) return false;
+  return isPastWeek({ league, week, forwardLooking: Boolean(editionNamed(task)?.forwardLooking) });
+}
+
+/**
+ * The league's teams under the names a past `week`'s edition gave them
+ * (namesAsOfWeek, as readLeagueAsOf reads them); a roster no live snapshot
+ * names keeps today's name, as it did in that prompt.
+ */
+function teamsUnderWeekNames({ teams, store, league, week }) {
+  const snapshot = typeof store.loadSnapshot === 'function' ? store.loadSnapshot(league.season, week) : null;
+  const history = typeof store.loadTeamNameHistory === 'function' ? store.loadTeamNameHistory(league.season) : [];
+  const names = namesAsOfWeek({ snapshot, history, week });
+  return teams.map((team) => {
+    const then = names.get(team.rosterId);
+    return then ? { ...team, name: then.name, manager: then.manager ?? team.manager } : team;
+  });
+}
+
+/**
+ * Marks the ranking a new edition measures from as not quotable when it was
+ * written after the fact and recorded on its own: the arrows still measure
+ * from it, but the league never read it at the time, so it is no receipt.
+ * A week whose preview was recorded too counts as live, ranking included
+ * (the operator's rule, 2026-12-17).
+ */
+export function withQuotability(previous, { store, league }) {
+  if (!previous?.backfilled) return previous;
+  const week = previous.week;
+  const previewRecorded = Number.isInteger(week) && Boolean(store.loadPredictions(league.season, week));
+  return previewRecorded ? previous : { ...previous, notQuotable: true };
 }
 
 /**
@@ -1016,12 +1055,21 @@ export async function prepareEdition({
   const previousRankings =
     task === 'preseason-rankings' || isTransactionEdition || isTankWatch || isFutureStock || isFiveYearPlan
       ? null
-      : presentPreviousRankings(
-          store.loadPreviousRankings(league.season, week),
-          teamIdentityFor(asOf ? { ...ctx, teams: asOf.teams } : ctx),
+      : withQuotability(
+          presentPreviousRankings(
+            store.loadPreviousRankings(league.season, week),
+            teamIdentityFor(asOf ? { ...ctx, teams: asOf.teams } : ctx),
+          ),
+          { store, league },
         );
   if (previousRankings) {
     say(`Measuring movement against "${previousRankings.label ?? 'previous'}" rankings.`);
+    if (previousRankings.notQuotable) {
+      say(
+        `  That ranking was written after the fact and the league never read it: it sets the arrows, ` +
+          'and the edition is told not to quote it.',
+      );
+    }
     const gap = rankingGap(previousRankings, week);
     if (gap?.skippedWeeks.length) {
       warn(
@@ -1157,6 +1205,7 @@ export function recordEdition({
   previousRankings = null,
   from = 'pasted',
   writtenBy = null,
+  writtenAfterTheFact = undefined,
   log = SILENT,
 }) {
   // Required: without the roster, a typo'd or renamed team would be filed as
@@ -1185,11 +1234,16 @@ export function recordEdition({
     }
     log.say(`Recording ${task} for week ${week}.`);
   }
-  const recorded = recordBlock({ store, league, week, task, block, previousRankings, say: log.say, teams });
+  const backfilled =
+    writtenAfterTheFact === undefined ? isWrittenAfterTheFact({ task, league, week }) : Boolean(writtenAfterTheFact);
+  if (backfilled) {
+    log.say(`Week ${week} is before the current week: recording this ${task} as written after the fact.`);
+  }
+  const recorded = recordBlock({ store, league, week, task, block, previousRankings, say: log.say, teams, backfilled });
   // The whole reply is kept beside its tail, so the edition can be read again
   // later; the rankings and predictions files hold only what the block said.
   if (recorded) {
-    const path = store.saveEdition(league.season, week, task, { text, from, writtenBy });
+    const path = store.saveEdition(league.season, week, task, { text, from, writtenBy, backfilled });
     log.say(`Saved the whole reply → ${path}`);
   }
   return recorded;
@@ -1204,7 +1258,7 @@ export function recordEdition({
  *
  * Exported so a test can watch what it writes without a real store on disk.
  */
-export function recordBlock({ store, league, week, task, block, previousRankings, say, teams = null }) {
+export function recordBlock({ store, league, week, task, block, previousRankings, say, teams = null, backfilled = false }) {
   if (!Array.isArray(block) || block.length === 0) {
     say('No machine-readable block found in the output — nothing recorded for next week.');
     return false;
@@ -1215,7 +1269,13 @@ export function recordBlock({ store, league, week, task, block, previousRankings
   // and roster ids do not. A name that matches no team is refused outright:
   // filing it would silently turn a typo into a "new" team with no history.
   // Without teams (a bare call, as in some tests) names are filed as written.
-  const identity = teams ? teamIdentityFor({ teams, store, league }) : null;
+  // An edition written after the fact named each team as its week did
+  // (readLeagueAsOf), so its names are read against that week's first: a
+  // team renamed since, or a name another team has taken since, still lands
+  // on the roster the prompt meant.
+  const identity = teams
+    ? teamIdentityFor({ teams: backfilled ? teamsUnderWeekNames({ teams, store, league, week }) : teams, store, league })
+    : null;
 
   // Both previews make a called shot and both file it the same way. What is
   // being called differs — a winner where games are played, the week's chop
@@ -1223,7 +1283,7 @@ export function recordBlock({ store, league, week, task, block, previousRankings
   // the record's own fields, so the storage path does not need to know.
   if (task === 'preview' || task === 'survival-preview') {
     const filed = identity ? pinPredictionsToRosters(block, identity) : block;
-    const path = store.savePredictions(league.season, week, filed);
+    const path = store.savePredictions(league.season, week, filed, backfilled ? { backfilled: true } : undefined);
     say(`Recorded ${block.length} predictions → ${path}`);
     say(
       task === 'survival-preview'
@@ -1265,6 +1325,9 @@ export function recordBlock({ store, league, week, task, block, previousRankings
       label,
       week: seasonLong ? null : week,
       publishedAt: new Date().toISOString(),
+      // Written after its week: it sets the next edition's arrows, but the
+      // league never read it at the time (withQuotability).
+      ...(backfilled ? { backfilled: true } : {}),
       rankings: ranked,
     });
     say(`Recorded ${ranked.length} rankings → ${path}`);

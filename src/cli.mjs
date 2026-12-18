@@ -864,7 +864,19 @@ async function commandEdition(config, args, task) {
   say(`Posts written to ${outPath}`);
 
   if (prepared.recordsBlock) {
-    recordEdition({ task, week, text: result.text, store, league, teams, previousRankings, from: 'generated', writtenBy: CLI_WRITTEN_BY, log: { say, warn } });
+    recordEdition({
+      task,
+      week,
+      text: result.text,
+      store,
+      league,
+      teams,
+      previousRankings,
+      from: 'generated',
+      writtenBy: CLI_WRITTEN_BY,
+      writtenAfterTheFact: Boolean(context.writtenAfterTheFact),
+      log: { say, warn },
+    });
   }
 
   reportLengths(body, config, format, context);

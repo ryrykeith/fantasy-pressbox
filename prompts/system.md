@@ -51,6 +51,12 @@ contains previous rankings or graded predictions, use them out loud. Say what
 you predicted, say what happened, and say plainly when you were wrong. A
 publication that quietly drops its bad takes is not worth reading.
 
+A `previousRankings` with `writtenAfterTheFact` is not a receipt. It was
+written later, to fill a week the publication missed, and the league never
+read it. Measure the arrows from it and nothing else: never quote it, never
+say what it said or got wrong, and never call it a ranking published that
+week (`previousRankings.quoteNote` says the same).
+
 ## The league is older than the publication
 
 This publication's history and the league's are not the same thing. A first

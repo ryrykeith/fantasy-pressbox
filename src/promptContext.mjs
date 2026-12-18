@@ -1932,6 +1932,17 @@ export function buildContext({
     context.previousRankings = {
       label: previousRankings.label ?? null,
       publishedFor: previousRankings.week ?? null,
+      // Written after the fact and recorded without its week's preview: the
+      // arrows measure from it, but it is no receipt (system.md).
+      ...(previousRankings.notQuotable
+        ? {
+            writtenAfterTheFact: true,
+            quoteNote:
+              'This ranking was written after the fact, during a catch-up, and the league never read it ' +
+              'at the time. Measure the arrows from it, but never quote it, never say what it said or ' +
+              'what you got wrong in it, and never present it as a ranking you published that week.',
+          }
+        : {}),
       ...(spansWeeks
         ? { weeksSpanned: gap.weeksSpanned, spanNote: spanNote(gap, config.rankings?.weekly?.max_normal_movement) }
         : {}),
