@@ -342,7 +342,8 @@ export function bracketWeek({ brackets, league, week, teams = [], rosters = [] }
  * round the places the bracket decides. Pure: reads nothing, fetches nothing.
  *
  * A winners-bracket game is decided by Sleeper's w when it is set (it settles
- * a tie, and it is what the bracket advances), else by the scores. When the
+ * a tie, and it is what the bracket advances), else by the scores once the
+ * week is final (`league.lastScoredWeek` reaches it). When the
  * two disagree, Sleeper's w is used and the disagreement is put in
  * `unknowns`; a tie with no w, or a game without both scores and no w, has no
  * result. A losers-bracket game is reported by its scores only: its w is not
@@ -388,6 +389,9 @@ export function bracketResults({ brackets, league, week, teams = [], rosters = [
   const round = roundOfWeek(league, week);
   const last = round === roundsTotal;
   const unknowns = [];
+  // Scores decide a game only once Sleeper has scored the week: before that
+  // they are partial, or 0-0.
+  const final = Number.isInteger(league.lastScoredWeek) && league.lastScoredWeek >= week;
 
   // Who won each of this round's winners-bracket games.
   const outcomes = new Map();
@@ -405,7 +409,7 @@ export function bracketResults({ brackets, league, week, teams = [], rosters = [
     if (Number.isInteger(row.winner) && ids.includes(row.winner)) {
       winner = row.winner;
       decidedBy = 'sleeper';
-      if (byScores !== null && byScores !== row.winner) {
+      if (final && byScores !== null && byScores !== row.winner) {
         disagrees = true;
         unknowns.push(
           `${where}: Sleeper's bracket records ${nameOf(row.winner)} as the winner, but the scores have ` +
@@ -417,7 +421,11 @@ export function bracketResults({ brackets, league, week, teams = [], rosters = [
       if (Number.isInteger(row.winner)) {
         unknowns.push(`${where}: Sleeper's bracket records roster ${row.winner}, a team not in the game, as its winner, so that is not used.`);
       }
-      if (byScores !== null) {
+      if (!final) {
+        unknowns.push(
+          `${where}: the week is not final yet and Sleeper's bracket has no result for it, so its result is not known.`,
+        );
+      } else if (byScores !== null) {
         winner = byScores;
         decidedBy = 'scores';
       } else if (scored) {

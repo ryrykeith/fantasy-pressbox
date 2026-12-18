@@ -49,10 +49,10 @@ const names = (list) => list.map((team) => team.name);
 /* ----------------------------------------------------------- bracketResults */
 
 /** bracketResults for week 15, from raw Sleeper bracket rows and scores. */
-function week15Results({ winners, losers, points = WEEK_15_SCORES } = {}) {
+function week15Results({ winners, losers, points = WEEK_15_SCORES, lastScoredWeek = PLAYOFF_WEEK_START } = {}) {
   return bracketResults({
     brackets: normalizeBrackets({ winnersBracket: winners, losersBracket: losers }),
-    league: LEAGUE,
+    league: { ...LEAGUE, lastScoredWeek },
     week: PLAYOFF_WEEK_START,
     teams: TEAMS,
     rosters: normalizeWeekRosters(week15Matchups()),
@@ -157,6 +157,35 @@ test("Sleeper's w disagreeing with the scores is used, and the disagreement is r
   assert.deepEqual(nextGames(results, 'winners')[1], [4, ['Punt Intended', 'Bye Week Blues']]);
 });
 
+test('before the week is final no game is decided from the scores, and each says so', () => {
+  const results = week15Results({ winners: WINNERS_BRACKET, losers: LOSERS_BRACKET, points: {}, lastScoredWeek: 14 });
+  for (const match of [1, 2]) {
+    const game = winnersGame(results, match);
+    assert.equal(game.result.winner, null);
+    assert.equal(game.result.decidedBy, null);
+  }
+  assert.deepEqual(results.outOfTitleRace, []);
+  assert.equal(results.unknowns.filter((line) => /the week is not final yet/.test(line)).length, 2);
+  assert.ok(!results.unknowns.some((line) => /ended tied/.test(line)));
+});
+
+test("partial scores do not decide a game, and the next round's slots stay open", () => {
+  const results = week15Results({ winners: WINNERS_BRACKET, losers: LOSERS_BRACKET, lastScoredWeek: 14 });
+  assert.equal(winnersGame(results, 1).result.winner, null);
+  assert.deepEqual(results.outOfTitleRace, []);
+  const match4 = results.next.games.find((game) => game.bracket === 'winners' && game.match === 4);
+  assert.equal(match4.teams[1].text, 'the winner of match 1 (Bench Mob vs Bye Week Blues)');
+});
+
+test("Sleeper's w decides a game before the week is final, with no disagreement reported", () => {
+  const brackets = bracketsAfterRound1({ filled: false });
+  Object.assign(brackets.winners[0], { w: 1, l: 9 });
+  const results = week15Results({ ...brackets, lastScoredWeek: 14 });
+  assert.equal(winnersGame(results, 1).result.winner.name, 'Bye Week Blues');
+  assert.equal(winnersGame(results, 1).result.decidedBy, 'sleeper');
+  assert.ok(!results.unknowns.some((line) => /records Bye Week Blues as the winner/.test(line)));
+});
+
 /* -------------------------------------------------------------- the last round */
 
 /** Both brackets after round 2, round 3 filled: the final week's morning. */
@@ -201,7 +230,7 @@ function finalMatchups() {
 function finalResults(brackets = bracketsAfterRound2()) {
   return bracketResults({
     brackets: normalizeBrackets({ winnersBracket: brackets.winners, losersBracket: brackets.losers }),
-    league: LEAGUE,
+    league: { ...LEAGUE, lastScoredWeek: FINAL_WEEK },
     week: FINAL_WEEK,
     teams: TEAMS,
     rosters: normalizeWeekRosters(finalMatchups()),
@@ -267,8 +296,14 @@ test("the final round's context opens on the champion and names every place", ()
 
 /* --------------------------------------------------------- through the edition */
 
-async function recap({ week = PLAYOFF_WEEK_START, filled = true, brackets = bracketsAfterRound1({ filled }) } = {}) {
+async function recap({
+  week = PLAYOFF_WEEK_START,
+  filled = true,
+  brackets = bracketsAfterRound1({ filled }),
+  lastScoredLeg = PLAYOFF_WEEK_START,
+} = {}) {
   installFakeSleeper({
+    lastScoredLeg,
     week15Points: (rosterId) => WEEK_15_SCORES[rosterId],
     winnersBracket: brackets.winners,
     losersBracket: brackets.losers,
@@ -295,7 +330,7 @@ test('a week 15 recap says who advanced, who is out and whom they meet next', as
   assert.equal(game.elimination, true);
   assert.equal(
     game.result,
-    'Bench Mob advance to the semifinal against Punt Intended (seed 2). Bye Week Blues is out of the championship ' +
+    'Bench Mob advances to the semifinal against Punt Intended (seed 2). Bye Week Blues is out of the championship ' +
       'race and plays the fifth-place game against Taco Tuesday (seed 5) next.',
   );
   assert.equal(game.winner, 'Bench Mob');
@@ -347,7 +382,7 @@ test("a disagreement between Sleeper's w and the scores reaches the game's resul
   Object.assign(brackets.winners[0], { w: 1, l: 9 });
   const { context } = await recap({ brackets });
   const game = playedGame(context, 'Bench Mob');
-  assert.match(game.result, /^Bye Week Blues advance to the semifinal/);
+  assert.match(game.result, /^Bye Week Blues advances to the semifinal/);
   assert.match(game.result, /The scores had Bench Mob ahead, but Sleeper's bracket records Bye Week Blues as the winner/);
   assert.ok(context.bracket.unknowns.some((line) => /records Bye Week Blues as the winner/.test(line)));
 });
@@ -355,7 +390,7 @@ test("a disagreement between Sleeper's w and the scores reaches the game's resul
 test("the recap prompt's playoff section leads with the winners bracket and keeps the losers bracket to scores", async () => {
   const { prompt } = await recap();
   assert.match(prompt, /## Playoff weeks/);
-  assert.match(prompt, /Bench Mob advance to the semifinal/);
+  assert.match(prompt, /Bench Mob advances to the semifinal/);
   const text = readFileSync(join(PACKAGE_ROOT, 'prompts', 'weekly-recap.md'), 'utf8');
   const section = text.slice(text.indexOf('## Playoff weeks'), text.indexOf('## Rivalry matchups'));
   assert.match(section, /only when the context has a `bracket` block/);

@@ -230,13 +230,14 @@ export function installFakeSleeper({
   asked = [],
   winnersBracket = WINNERS_BRACKET,
   losersBracket = LOSERS_BRACKET,
+  lastScoredLeg = LEAGUE.lastScoredWeek,
 } = {}) {
   const BASE = 'https://api.sleeper.app/v1';
   const league = `/league/${LEAGUE.id}`;
   const routes = {
     '/state/nfl': { season: '2026', season_type: 'regular', week: 15, leg: 15 },
     '/players/nfl': {},
-    [league]: RAW_LEAGUE,
+    [league]: { ...RAW_LEAGUE, settings: { ...RAW_LEAGUE.settings, last_scored_leg: lastScoredLeg } },
     [`${league}/users`]: RAW_USERS,
     [`${league}/rosters`]: RAW_ROSTERS,
     [`${league}/traded_picks`]: [],

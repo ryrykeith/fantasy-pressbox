@@ -1604,7 +1604,7 @@ function recapGameView(game, results) {
         : `${result.winner.name} finished ${ordinal(stakes.place)}; ${result.loser.name} finished ${ordinal(stakes.place + 1)}.`;
   } else {
     said =
-      `${result.winner.name} advance to ${meets(routes?.winner) ?? 'the next round'}. ${result.loser.name} ` +
+      `${result.winner.name} advances to ${meets(routes?.winner) ?? 'the next round'}. ${result.loser.name} ` +
       (routes?.loser
         ? `is out of the championship race and plays ${meets(routes.loser)} next.`
         : 'is out of the championship race, and its season is over.');
