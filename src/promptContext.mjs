@@ -20,7 +20,7 @@ import {
   refuseEditionWithoutCapability,
 } from './format.mjs';
 import { providerOf } from './providers.mjs';
-import { renderFormatBlocks } from './promptTemplate.mjs';
+import { renderContextBlocks, renderFormatBlocks } from './promptTemplate.mjs';
 import { describePlayer } from './league/players.mjs';
 import { currentSeeds, seedsByWinsThenPointsFor } from './analysis/standings.mjs';
 import { prospectBoardView } from './prospectBoard.mjs';
@@ -150,12 +150,15 @@ export const RIVALRY_TASKS = ['preview', 'recap', 'trade-report'];
  * one is decided by the readText the assets were loaded with (the CLI's is
  * diskReadText in src/config.mjs), so an override's text goes through
  * renderFormatBlocks exactly as the shipped prompt's does.
+ *
+ * Its `<!-- if: field -->` sections are kept only when `context` has the
+ * field (renderContextBlocks); with no context, none is.
  */
-function readPrompt(file, formatType, assets) {
+function readPrompt(file, formatType, assets, context = null) {
   if (!assets || typeof assets.prompt !== 'function') {
     throw new Error('Building a prompt needs the loaded assets: pass loadAssets(readText) (src/assets.mjs).');
   }
-  const text = renderFormatBlocks(assets.prompt(file).trim(), formatType, file);
+  const text = renderContextBlocks(renderFormatBlocks(assets.prompt(file).trim(), formatType, file), context, file);
   if (!text) throw new Error(`Prompt file prompts/${file} is empty.`);
   return text;
 }
@@ -1687,6 +1690,19 @@ function unpairedStatus(rosterId, playoff) {
 }
 
 /**
+ * `context.writtenAfterTheFact` for a past week's edition: its week, the last
+ * week scored when it was built, and the moment it is written as of — the end
+ * of the week, or for a preview the moment before its games.
+ */
+function writtenAfterTheFactView({ week, builtAfterWeek = null, forwardLooking = false }) {
+  return {
+    week,
+    builtAfterWeek: Number.isInteger(builtAfterWeek) ? builtAfterWeek : null,
+    writeAsOf: forwardLooking ? `before week ${week}'s games` : `the end of week ${week}`,
+  };
+}
+
+/**
  * @param {object} input
  * @param {string} input.task one of TASKS
  * @param {object|null} input.leagueHistory from
@@ -1739,6 +1755,9 @@ function unpairedStatus(rosterId, playoff) {
  *        output, `{ unavailable }` when it could not be worked out, or null
  *        outside the playoffs; read by `preview`. A `recap` reads
  *        src/edition.mjs#recapBracket's bracketResults output instead.
+ * @param {object|null} input.asOf a past week's edition (src/asOfWeek.mjs):
+ *        `{ week, otherNames, builtAfterWeek, forwardLooking }`; null for the
+ *        current week. Sets `otherTeamNames` and `writtenAfterTheFact`.
  */
 export function buildContext({
   task,
@@ -1827,6 +1846,10 @@ export function buildContext({
     },
     editorial: editorialView(config, league.format, task),
     week,
+    // A past week's edition (src/asOfWeek.mjs) is written as of its week, and
+    // the "Written after the fact" section of system.md, kept only when this
+    // field is here, tells the model so. Absent for the current week.
+    ...(asOf ? { writtenAfterTheFact: writtenAfterTheFactView(asOf) } : {}),
   };
 
   const ranking = RANKING_TASKS.includes(task);
@@ -3038,11 +3061,11 @@ export function buildPrompt({ task, context, assets }) {
     '',
     '---',
     '',
-    readPrompt('system.md', context.league.format?.type, assets),
+    readPrompt('system.md', context.league.format?.type, assets, context),
     '',
     '---',
     '',
-    readPrompt(file, context.league.format?.type, assets),
+    readPrompt(file, context.league.format?.type, assets, context),
     '',
     '---',
     '',
@@ -3063,14 +3086,18 @@ export function buildPrompt({ task, context, assets }) {
   ].join('\n');
 }
 
-/** The system prompt alone, resolved for the league's format type. */
-export function systemPromptOnly(formatType, { assets } = {}) {
-  return readPrompt('system.md', formatType, assets);
+/**
+ * The system prompt alone, resolved for the league's format type. Pass the
+ * edition's `context` so its `<!-- if: field -->` sections are resolved as
+ * buildPrompt resolves them; without it they are left out.
+ */
+export function systemPromptOnly(formatType, { assets, context = null } = {}) {
+  return readPrompt('system.md', formatType, assets, context);
 }
 
-/** One edition's instructions alone, resolved for the league's format type. */
-export function taskPromptOnly(task, formatType, { assets } = {}) {
+/** One edition's instructions alone, resolved for the league's format type (and `context`, as above). */
+export function taskPromptOnly(task, formatType, { assets, context = null } = {}) {
   const file = TASK_PROMPTS[task];
   if (!file) throw new Error(`Unknown task "${task}". Known tasks: ${TASKS.join(', ')}`);
-  return readPrompt(file, formatType, assets);
+  return readPrompt(file, formatType, assets, context);
 }

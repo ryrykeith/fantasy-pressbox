@@ -1065,7 +1065,9 @@ export async function prepareEdition({
     teams: teamsShown(),
     players: asOf?.players ?? players,
     week,
-    asOf: asOf ? { week, otherNames: asOf.otherNames } : null,
+    asOf: asOf
+      ? { week, otherNames: asOf.otherNames, builtAfterWeek: league.lastScoredWeek, forwardLooking: Boolean(edition.forwardLooking) }
+      : null,
     leagueHistory,
     weekAnalysis,
     upcomingAnalysis,

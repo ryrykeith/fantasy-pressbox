@@ -33,6 +33,7 @@ the team strength rating
 declared rivalries, with their head-to-head record
 market values, with the FantasyCalc credit line
 the five-year plan's facts (`fiveYearPlan`)
+writtenAfterTheFact: a past week's edition, the moment it is written as of
 unavailable: what the edition does not know, each with an instruction
 ```
 
@@ -117,6 +118,35 @@ dynasty-only vocabulary.
 In a redraft league, age is still a fair factor where it bears on this season
 (an ageing running back losing touches), but never as an argument about what
 a player is worth later.
+
+## Context-conditional sections
+
+A few instructions apply only when the context carries a particular field.
+They are fenced the same way, naming the field:
+
+```
+<!-- if: writtenAfterTheFact -->
+## Written after the fact
+...
+<!-- end if -->
+```
+
+`renderContextBlocks` in `src/promptTemplate.mjs` keeps such a block only when
+the edition's context has the field (present and not null), after the format
+blocks are resolved. Both `buildPrompt` and the `--generate` path
+(`systemPromptOnly` / `taskPromptOnly` with `context`) resolve them; with no
+context a block is left out. The fields a block may name are listed in
+`CONTEXT_BLOCK_FIELDS`, so a misspelt one is refused rather than never
+matching. Unclosed, nested and stray markers are refused too.
+
+**Written after the fact.** An edition for a week before the current one
+(`src/asOfWeek.mjs`: rankings, postseason, preview, recap) carries
+`writtenAfterTheFact: { week, builtAfterWeek, writeAsOf }`, where `writeAsOf`
+is "the end of week N", or for a preview "before week N's games". The section
+of that name in `system.md` tells the model to write as of that moment: nothing
+later has happened, no foreshadowing, no later trade, injury, rename or result
+(even from real NFL news it knows), and each team under the name the context
+gives it. A current-week edition carries neither the field nor the section.
 
 ## The output contract
 

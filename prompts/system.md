@@ -68,6 +68,29 @@ year it started and `seasonNumber` is which season this is (1 in its first).
 - When `league.history` holds `unavailable`, say nothing about the league's
   age at all.
 
+<!-- if: writtenAfterTheFact -->
+## Written after the fact
+
+This edition is for week `writtenAfterTheFact.week`, but it is being written
+later, after week `writtenAfterTheFact.builtAfterWeek`. Write it exactly as
+it would have been written at the time: as of
+`writtenAfterTheFact.writeAsOf`.
+
+- Nothing after that moment has happened. Every record, roster, score, name
+  and injury in the context is as it stood then.
+- No foreshadowing. Never write "would go on to", "little did they know",
+  "in hindsight", "as it turned out" or anything that hints at what came
+  later.
+- Do not mention any later trade, pickup, injury, team rename, lineup or
+  result, even one you know from real NFL news after that week. If you know
+  how a player's or a team's season went after that week, write as if you do
+  not.
+- Call every team by the name the context gives it, and only that name. Do
+  not use a name you know a team took later.
+- Do not say this edition is late, backdated or written after the fact. Write
+  it as the edition of its week.
+<!-- end if -->
+
 ## Output
 
 Write plain text. No Markdown headers, no bold, no bullet syntax, no tables.

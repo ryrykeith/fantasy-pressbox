@@ -87,3 +87,71 @@ export function renderFormatBlocks(text, formatType, file = 'prompt') {
   // so the rendered prompt reads as if the block had never been there.
   return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
+
+/**
+ * The context fields a prompt section may be conditioned on. Such a section
+ * is kept only when the edition's context has the field; otherwise the model
+ * never reads it:
+ *
+ *   <!-- if: writtenAfterTheFact -->
+ *   ...instructions only a past week's edition should see...
+ *   <!-- end if -->
+ *
+ * Listed so a misspelt field is refused rather than silently never matching.
+ */
+export const CONTEXT_BLOCK_FIELDS = ['writtenAfterTheFact'];
+
+const IF_OPEN = /^<!--\s*if:\s*(.*?)\s*-->$/;
+const IF_CLOSE = /^<!--\s*end if\s*-->$/;
+
+/**
+ * Keeps the `<!-- if: field -->` blocks whose field `context` has (present and
+ * not null), drops the rest, and strips every marker. With no context every
+ * block is dropped: nothing says the field is there. Malformed markup is an
+ * error, as it is for format blocks.
+ */
+export function renderContextBlocks(text, context, file = 'prompt') {
+  const lines = text.split('\n');
+  if (!lines.some((line) => IF_OPEN.test(line.trim()) || IF_CLOSE.test(line.trim()))) return text;
+
+  const has = (field) => context?.[field] !== undefined && context?.[field] !== null;
+  const kept = [];
+  let open = null; // { field, line } while inside a block
+
+  lines.forEach((line, index) => {
+    const lineNumber = index + 1;
+    const opening = line.trim().match(IF_OPEN);
+    if (opening) {
+      if (open) {
+        throw new Error(
+          `prompts/${file} line ${lineNumber}: "if" blocks cannot be nested ` +
+            `(the block opened on line ${open.line} is still open).`,
+        );
+      }
+      if (!CONTEXT_BLOCK_FIELDS.includes(opening[1])) {
+        throw new Error(
+          `prompts/${file} line ${lineNumber}: unknown context field "${opening[1]}" in an "if" block. ` +
+            `Valid fields: ${CONTEXT_BLOCK_FIELDS.join(', ')}.`,
+        );
+      }
+      open = { field: opening[1], line: lineNumber };
+      return;
+    }
+    if (IF_CLOSE.test(line.trim())) {
+      if (!open) {
+        throw new Error(`prompts/${file} line ${lineNumber}: "<!-- end if -->" without a matching "<!-- if: ... -->".`);
+      }
+      open = null;
+      return;
+    }
+    if (!open || has(open.field)) kept.push(line);
+  });
+
+  if (open) {
+    throw new Error(
+      `prompts/${file}: the "if" block opened on line ${open.line} is never closed. End it with "<!-- end if -->".`,
+    );
+  }
+
+  return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}

@@ -480,6 +480,70 @@ test('a current-week edition is built as before: no as-of note, no other names, 
   assert.equal(teamNamed(today.context, NEW_NAME).record, `${standingsThrough(1, 14).wins}-${standingsThrough(1, 14).losses}`);
 });
 
+/* ------------------------------------------------- written after the fact */
+
+const AFTER_THE_FACT_HEADING = '## Written after the fact';
+
+test('a past-week ranking, recap and preview each say they are written as of their week', async () => {
+  const { store, config } = await season;
+  const asOf = { rankings: 'the end of week 9', recap: 'the end of week 9', preview: "before week 9's games" };
+  for (const [task, writeAsOf] of Object.entries(asOf)) {
+    const { context, prompt } = await build(task, 9, { store, config });
+    assert.deepEqual(context.writtenAfterTheFact, { week: 9, builtAfterWeek: 14, writeAsOf }, task);
+    assert.ok(prompt.includes(AFTER_THE_FACT_HEADING), `${task}'s prompt carries the section`);
+    assert.match(prompt, /Nothing after that moment has happened/, task);
+    assert.match(prompt, /No foreshadowing\. Never write "would go on to"/, task);
+    assert.match(prompt, /even one you know from real NFL news after that week/, task);
+    assert.match(prompt, /Call every team by the name the context gives it, and only that name/, task);
+    // The markers are resolved, never handed to the model.
+    assert.doesNotMatch(prompt, /<!--\s*(if|end if)/, task);
+  }
+});
+
+/**
+ * The stand-in API with the pairings of the week after the last scored one
+ * published (at zero points, as Sleeper lists them before kickoff), so a
+ * current-week preview has games to preview.
+ */
+function installSeasonWithUpcomingWeek(lastScored) {
+  installSeason(lastScored);
+  const answer = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith(`/league/${LEAGUE_ID}/matchups/${lastScored + 1}`)) {
+      const upcoming = matchups(lastScored + 1).map((side) => ({
+        ...side,
+        points: 0,
+        starters_points: side.starters_points.map(() => 0),
+        players_points: Object.fromEntries(Object.keys(side.players_points).map((id) => [id, 0])),
+      }));
+      return new Response(JSON.stringify(upcoming), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (String(url).endsWith(`/league/${LEAGUE_ID}/transactions/${lastScored + 1}`)) {
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return answer(url);
+  };
+}
+
+test('a current-week ranking, recap and preview say nothing about being written after the fact', async () => {
+  const { store, config, today } = await season;
+  installSeason(14);
+  const recap = await build('recap', 14, { store, config });
+  const fresh = { store: createMemoryStore(), config: workspace() };
+  installSeasonWithUpcomingWeek(9);
+  try {
+    const preview = await build('preview', 10, fresh);
+    for (const [task, { context, prompt }] of Object.entries({ rankings: today, recap, preview })) {
+      assert.equal('writtenAfterTheFact' in context, false, task);
+      assert.equal(prompt.includes(AFTER_THE_FACT_HEADING), false, `${task}'s prompt has no after-the-fact section`);
+      assert.doesNotMatch(prompt, /would go on to|written after the fact/i, task);
+      assert.doesNotMatch(prompt, /<!--\s*(if|end if)/, task);
+    }
+  } finally {
+    installSeason(14);
+  }
+});
+
 /* ------------------------------------------- taxi squad and injured reserve */
 
 const rosterSlotsEntry = (context) => context.unavailable.find((entry) => entry.field === 'rosterSlots');

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { renderFormatBlocks } from '../src/promptTemplate.mjs';
-import { buildContext, buildPrompt, taskPromptOnly } from '../src/promptContext.mjs';
+import { CONTEXT_BLOCK_FIELDS, renderContextBlocks, renderFormatBlocks } from '../src/promptTemplate.mjs';
+import { buildContext, buildPrompt, systemPromptOnly, taskPromptOnly } from '../src/promptContext.mjs';
 import { PACKAGE_ROOT } from '../src/config.mjs';
 import { FORMAT_TYPES } from '../src/format.mjs';
 import { assets } from './fixtures/assets.mjs';
@@ -78,6 +78,57 @@ test('every prompt file renders cleanly for every format', () => {
       assert.doesNotMatch(rendered, /<!--\s*(end )?format/, `${file} leaked a marker for ${type}`);
     }
   }
+});
+
+/* ------------------------------------------------ renderContextBlocks */
+
+const AFTER_THE_FACT = 'Before.\n\n<!-- if: writtenAfterTheFact -->\nPast week only.\n<!-- end if -->\n\nAfter.';
+
+test('an "if" block is kept, without its markers, only when the context has its field', () => {
+  assert.equal(renderContextBlocks(AFTER_THE_FACT, { writtenAfterTheFact: { week: 9 } }), 'Before.\n\nPast week only.\n\nAfter.');
+  assert.equal(renderContextBlocks(AFTER_THE_FACT, {}), 'Before.\n\nAfter.');
+  assert.equal(renderContextBlocks(AFTER_THE_FACT, { writtenAfterTheFact: null }), 'Before.\n\nAfter.');
+  assert.equal(renderContextBlocks(AFTER_THE_FACT, null), 'Before.\n\nAfter.');
+});
+
+test('an "if" block on an unknown field, or unclosed, nested or stray, is refused', () => {
+  assert.throws(() => renderContextBlocks('<!-- if: writenAfter -->\nx\n<!-- end if -->', {}, 'x.md'), (error) => {
+    assert.match(error.message, /x\.md/);
+    assert.match(error.message, /writenAfter/);
+    assert.match(error.message, new RegExp(CONTEXT_BLOCK_FIELDS.join(', ')));
+    return true;
+  });
+  assert.throws(() => renderContextBlocks('<!-- if: writtenAfterTheFact -->\nNo end.', {}), /never closed/);
+  assert.throws(
+    () =>
+      renderContextBlocks(
+        '<!-- if: writtenAfterTheFact -->\n<!-- if: writtenAfterTheFact -->\nx\n<!-- end if -->\n<!-- end if -->',
+        {},
+      ),
+    /nested/,
+  );
+  assert.throws(() => renderContextBlocks('x\n<!-- end if -->', {}), /without a matching/);
+});
+
+test('every prompt file renders cleanly with and without each context field', () => {
+  const dir = join(PACKAGE_ROOT, 'prompts');
+  const contexts = [{}, Object.fromEntries(CONTEXT_BLOCK_FIELDS.map((field) => [field, {}]))];
+  for (const file of readdirSync(dir).filter((name) => name.endsWith('.md'))) {
+    const text = readFileSync(join(dir, file), 'utf8');
+    for (const type of FORMAT_TYPES) {
+      for (const context of contexts) {
+        const rendered = renderContextBlocks(renderFormatBlocks(text, type, file), context, file);
+        assert.doesNotMatch(rendered, /<!--\s*(end )?(if|format)\b/, `${file} leaked a marker for ${type}`);
+      }
+    }
+  }
+});
+
+test('the API path resolves the after-the-fact section from the context, as the pasted prompt does', () => {
+  const past = { writtenAfterTheFact: { week: 9, builtAfterWeek: 14, writeAsOf: 'the end of week 9' } };
+  assert.match(systemPromptOnly('redraft', { assets, context: past }), /## Written after the fact/);
+  assert.doesNotMatch(systemPromptOnly('redraft', { assets, context: {} }), /Written after the fact/);
+  assert.doesNotMatch(systemPromptOnly('redraft', { assets }), /Written after the fact/);
 });
 
 /* ------------------------------------------------ the ranking prompts */
