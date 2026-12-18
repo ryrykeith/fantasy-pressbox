@@ -28,11 +28,13 @@ import {
   readLeagueAsOf,
   readLeagueHistory,
   readMarketValues,
+  readMarketValuesAsOf,
   readPickCapital,
   readProjectedRoles,
   readRosterWindow,
   readStarterValues,
   readStrength,
+  readTradedPicksAsOf,
   readTransactions,
   resolveWeek,
   settledWeeks,
@@ -612,6 +614,9 @@ export async function prepareEdition({
   const pastWeek = AS_OF_TASKS.includes(task) && isPastWeek({ league, week, forwardLooking: edition.forwardLooking });
   // The league as of the week, read once the week is on disk; null for the current week.
   let asOf = null;
+  // A past week's future pick ownership (readTradedPicksAsOf): `{ tradedPicks }`
+  // or `{ unavailable }`; null for the current week or a league without picks.
+  let picksAsOf = null;
   /** The teams an edition shows: as of the week for a past one, else today's. */
   const teamsShown = () => asOf?.teams ?? teams;
   /** A saved week's analysis under the teams shown; `live` keeps its injury tags. */
@@ -652,6 +657,12 @@ export async function prepareEdition({
    * the priced components out, saying so; it never stops the edition.
    */
   const rateStrength = async ({ preseason = false } = {}) => {
+    if (!marketValues && asOf) {
+      // A past week rates on a market saved that week, or none: never on
+      // today's values, and never fetching them to save as that week's.
+      marketValues = readMarketValuesAsOf({ store, league, week });
+      if (marketValues.unavailable) warn(`Trade values are left out of week ${week}'s strength rating: ${marketValues.unavailable}.`);
+    }
     if (!marketValues) {
       marketValues = await readMarketValues({ store, league, teams, week, refresh: options.refreshMarket });
       if (marketValues.unavailable) {
@@ -662,12 +673,14 @@ export async function prepareEdition({
       store,
       assets,
       league,
-      teams,
-      players,
+      // A past week's rosters, records (for a projected draft order) and ages.
+      teams: teamsShown(),
+      players: asOf?.players ?? players,
       config,
       throughWeek: week,
       market: marketValues,
-      tradedPicks,
+      tradedPicks: picksAsOf?.tradedPicks ?? tradedPicks,
+      ...(picksAsOf?.unavailable ? { pickOwnershipUnavailable: picksAsOf.unavailable } : {}),
       ...(pickCapital ? { pickCapital } : {}),
       preseason,
     });
@@ -693,6 +706,12 @@ export async function prepareEdition({
       }
       if (!asOf.transactions && captured.transactions?.length) {
         warn(`Week ${week}'s raw data is not on disk, so its moves name teams as they are called today.`);
+      }
+      // Who held which future pick at the end of the week: today's list with
+      // every later pick trade undone, or unavailable when one cannot be.
+      if (hasFutureDraftCapital(league.format, leagueProvider.capabilities)) {
+        picksAsOf = await readTradedPicksAsOf({ ...ctx, config, tradedPicks, week });
+        if (picksAsOf.unavailable) warn(`Future draft capital is left out of week ${week}'s edition: ${picksAsOf.unavailable}.`);
       }
     }
     eliminationLedger = captured.elimination ?? null;
@@ -1021,23 +1040,21 @@ export async function prepareEdition({
   const leagueHistory = await readLeagueHistory(ctx);
   if (leagueHistory.unavailable) warn(`How long the league has run is not known: ${leagueHistory.unavailable}`);
 
-  // Each roster under one name throughout a past week's prompt, the picks and
-  // the strength rating included. What they report is still read as it is now.
-  if (asOf) {
-    const shownById = new Map(asOf.teams.map((team) => [team.rosterId, team]));
-    if (futureDraftCapital) {
+  // A past week's picks as that week held them, each roster under one name
+  // throughout the prompt; null, and said so, when they cannot be rebuilt.
+  // The strength rating was built from the week's teams already.
+  let futureDraftCapitalUnavailable = null;
+  if (asOf && picksAsOf) {
+    if (picksAsOf.unavailable) {
+      futureDraftCapital = null;
+      futureDraftCapitalUnavailable = picksAsOf.unavailable;
+    } else {
       futureDraftCapital = normalizeFutureDraftCapital({
-        tradedPicks,
+        tradedPicks: picksAsOf.tradedPicks,
         league,
-        teamsByRosterId: shownById,
+        teamsByRosterId: new Map(asOf.teams.map((team) => [team.rosterId, team])),
         roundsPerDraft: league.draftRounds,
       });
-    }
-    if (strength?.teams) {
-      strength = {
-        ...strength,
-        teams: strength.teams.map((entry) => ({ ...entry, team: shownById.get(entry.rosterId)?.name ?? entry.team })),
-      };
     }
   }
 
@@ -1064,6 +1081,7 @@ export async function prepareEdition({
     availability,
     projectedRoles,
     futureDraftCapital,
+    futureDraftCapitalUnavailable,
     eliminationLedger,
     faabMarket,
     dangerBoard,

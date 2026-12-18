@@ -30,7 +30,17 @@ import {
   snapshotIdSpace,
 } from './fantasycalc/client.mjs';
 import { capabilityGap, hasEliminations, hasFutureDraftCapital } from './format.mjs';
-import { namesInWeek, otherNamesThrough, recordsThrough, teamsAsOfWeek, withoutInjuryTags } from './asOfWeek.mjs';
+import {
+  marketSavedDuring,
+  namesInWeek,
+  nflTeamsInWeek,
+  otherNamesThrough,
+  playersAsOfWeek,
+  recordsThrough,
+  teamsAsOfWeek,
+  undoPickTrades,
+  withoutInjuryTags,
+} from './asOfWeek.mjs';
 import { nearestReceptionRate, receptionRateLabel } from './receptionScoring.mjs';
 
 /**
@@ -274,7 +284,13 @@ export function readLeagueAsOf({ store, assets, league, teams, players, week, fo
     throughWeek: recordsThroughWeek,
     playoffWeekStart: league.playoffWeekStart,
   });
-  const playersThen = withoutInjuryTags(players);
+  // Ages on the week's kickoff and, where the week's live snapshot recorded
+  // them, the NFL teams players were on then; no injury tag of today's.
+  const playersThen = playersAsOfWeek(withoutInjuryTags(players), {
+    season: league.season,
+    week,
+    nflTeams: nflTeamsInWeek(snapshot),
+  });
   const asOf = (rosters) => teamsAsOfWeek({ teams, week, names: namesInWeek(snapshot), records: records.byRosterId, rosters });
   // The names first: the week's transaction lines are written with them.
   const weekData = readSavedWeek({ store, assets, league, teams: asOf([]), players: playersThen, week });
@@ -290,6 +306,68 @@ export function readLeagueAsOf({ store, assets, league, teams, players, week, fo
     missingWeeks: records.missingWeeks,
     liveSnapshot: Boolean(snapshot) && !snapshot.backfilled,
   };
+}
+
+/**
+ * The market a past `week`'s edition may price with: the one saved for the
+ * week, when it was fetched during the week or just after it
+ * (asOfWeek.mjs#marketSavedDuring). Never fetches and never saves: today's
+ * values saved as week N are exactly what this refuses. Anything else is
+ * `{ unavailable, asOfWeek }`, which the strength rating and pick capital
+ * report as left out, never as zero.
+ */
+export function readMarketValuesAsOf({ store, league, week }) {
+  const provider = providerOf(league);
+  const idSpace = provider.playerIdSpace;
+  if (!MARKET_ID_SPACES.includes(idSpace)) {
+    return { unavailable: `FantasyCalc values are not matched to ${provider.displayName} player IDs in this version` };
+  }
+  const saved = store.loadMarketValues(league.season, week);
+  if (!saved || snapshotIdSpace(saved) !== idSpace) {
+    return {
+      unavailable: `no FantasyCalc values were saved during week ${week}, and today's would price what happened after it`,
+      asOfWeek: week,
+    };
+  }
+  const placed = marketSavedDuring({ fetchedAt: saved.fetchedAt, season: league.season, week });
+  return placed.ok ? saved : { unavailable: placed.reason, asOfWeek: week };
+}
+
+/**
+ * Today's traded future picks as they stood at the end of `week`: every pick
+ * trade recorded in a later week, through the current one, undone
+ * (asOfWeek.mjs#undoPickTrades). A later week's transactions are read from
+ * its saved raw bundle, or fetched (and not saved) when it has none.
+ *
+ * → `{ tradedPicks }`, or `{ unavailable }` when a later week's trades cannot
+ *   be read or a pick they moved cannot be traced back.
+ */
+export async function readTradedPicksAsOf({ provider = null, client = null, store, assets, league, teams, players, config = null, tradedPicks = [], week }) {
+  const last = Math.max(
+    Number.isInteger(league.currentWeek) ? league.currentWeek : 0,
+    Number.isInteger(league.lastScoredWeek) ? league.lastScoredWeek : 0,
+  );
+  const laterTrades = [];
+  let source = null;
+  for (let later = week + 1; later <= last; later += 1) {
+    let bundle = store.loadRaw(league.season, later);
+    if (!bundle) {
+      try {
+        source ??= providerInstance({ provider, client, league, config });
+        bundle = { provider: source.name, ...(await source.fetchWeek(later)) };
+      } catch (error) {
+        return { unavailable: `week ${later}'s trades could not be read (${error.message}), so later pick trades cannot be undone` };
+      }
+    }
+    const weekData = readBundle(bundle, { store, assets, league, teams, players });
+    if (weekData.transactionsUnavailable) {
+      return { unavailable: `week ${later}'s transactions are not on file, so later pick trades cannot be undone` };
+    }
+    for (const transaction of weekData.transactions ?? []) {
+      if (transaction.type === 'trade') laterTrades.push({ ...transaction, week: transaction.week ?? later });
+    }
+  }
+  return undoPickTrades({ tradedPicks, laterTrades });
 }
 
 /** Every week already written down, reduced to the scores the ledger reads. */
@@ -1101,6 +1179,8 @@ export function settledWeeks({ store, assets, league, teams, players, throughWee
  *   lineup, depth and age window are unavailable, saying so.
  * - `pickCapital`: readPickCapital's result when the caller already has it;
  *   left undefined, it is read here from `tradedPicks` and `market`.
+ * - `pickOwnershipUnavailable`: why a past week's pick ownership could not be
+ *   rebuilt (readTradedPicksAsOf); draft_capital is then left out with it.
  */
 export function readStrength({
   store,
@@ -1113,6 +1193,7 @@ export function readStrength({
   market = null,
   tradedPicks = [],
   pickCapital = undefined,
+  pickOwnershipUnavailable = null,
   preseason = false,
 }) {
   const choice = resolveStrengthChoice(config.rankings, league.format?.type);
@@ -1120,11 +1201,17 @@ export function readStrength({
   const weeks = preseason
     ? { settled: [], unavailable: "a preseason ranking reads none of this season's results" }
     : { settled: settledWeeks({ store, assets, league, teams, players, throughWeek }), unavailable: null, throughWeek };
-  const capital = pickCapital === undefined ? readPickCapital({ league, teams, tradedPicks, market, config }) : pickCapital;
+  // A past week whose pick ownership cannot be rebuilt has no capital to rate.
+  const capital = pickOwnershipUnavailable
+    ? null
+    : pickCapital === undefined
+      ? readPickCapital({ league, teams, tradedPicks, market, config })
+      : pickCapital;
   const provider = providerOf(league);
   const draftCapitalUnavailable = capital
     ? null
-    : (capabilityGap('futurePicks', { capabilities: provider.capabilities, provider: provider.displayName }) ??
+    : (pickOwnershipUnavailable ??
+      capabilityGap('futurePicks', { capabilities: provider.capabilities, provider: provider.displayName }) ??
       `a ${league.format.type} league holds no future draft picks`);
   return buildStrength({
     formatType: league.format.type,

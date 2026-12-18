@@ -325,6 +325,8 @@ export function normalizePlayer(id, player) {
     position: player.position ?? null,
     team: player.team ?? null,
     age: player.age ?? null,
+    // What a past week's edition works his age then out from (src/asOfWeek.mjs).
+    birthDate: player.birth_date ?? null,
     yearsExp: player.years_exp ?? null,
     injuryStatus: player.injury_status ?? null,
     status: player.status ?? null,

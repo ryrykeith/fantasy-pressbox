@@ -1700,6 +1700,9 @@ function unpairedStatus(rosterId, playoff) {
  *        src/pipeline.mjs#readTransactions; only read by TRANSACTION_TASKS.
  * @param {object|null} input.marketValues from src/pipeline.mjs#readMarketValues:
  *        a snapshot, or `{ unavailable }` when the fetch failed.
+ * @param {string|null} input.futureDraftCapitalUnavailable why a past week's
+ *        pick ownership could not be rebuilt (src/pipeline.mjs#readTradedPicksAsOf);
+ *        futureDraftCapital is then null and the ranking says why.
  * @param {object|null} input.eliminationLedger built by
  *        src/analysis/elimination.mjs#buildEliminationLedger; only read for a
  *        format where teams are eliminated (src/format.mjs#hasEliminations).
@@ -1755,6 +1758,7 @@ export function buildContext({
   transactions = null,
   transactionsUnavailable = false,
   futureDraftCapital = null,
+  futureDraftCapitalUnavailable = null,
   eliminationLedger = null,
   faabMarket = null,
   dangerBoard = null,
@@ -2227,6 +2231,7 @@ export function buildContext({
     fiveYearPlan: context.fiveYearPlan ? fiveYearPlan : null,
     pickMarketUnavailable: pickCapital?.marketUnavailable ?? null,
     transactionsUnavailable,
+    futureDraftCapitalUnavailable,
     bracket: task === 'preview' || task === 'recap' ? bracket : null,
     league,
     players,
@@ -2290,6 +2295,7 @@ function describeMissingContext({
   fiveYearPlan = null,
   pickMarketUnavailable = null,
   transactionsUnavailable = false,
+  futureDraftCapitalUnavailable = null,
   bracket = null,
   league = null,
   players = {},
@@ -2497,6 +2503,18 @@ function describeMissingContext({
           'entirely. Do not discuss picks, future picks or long-term assets, and do not rank a ' +
           'team higher for what it might be worth next year. Judge every roster on what it can ' +
           'score this week.',
+      });
+    } else if (futureDraftCapitalUnavailable) {
+      // A past week whose pick ownership cannot be rebuilt: today's would
+      // count trades made after the week.
+      missing.push({
+        field: 'futureDraftCapital',
+        why:
+          `Who held which future pick at week ${week} is not known: ${futureDraftCapitalUnavailable}. ` +
+          "Today's ownership includes pick trades made after this week, so it is left out.",
+        instruction:
+          'Give the future_draft_capital factor no weight, and do not move any team up or down for draft picks. ' +
+          'Do not say which picks any team holds, has traded or has kept, and do not say that no picks have been traded.',
       });
     } else if (context.league.format?.type === 'redraft') {
       missing.push({

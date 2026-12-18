@@ -295,16 +295,23 @@ export function buildStrength({
     leagueGap.age_window = noWeeks;
   }
   const hasMarket = Boolean(market?.players);
+  // A past week's edition withholds a market not saved during that week
+  // (src/pipeline.mjs#readMarketValuesAsOf): it was readable, just not then.
+  const withheld = Number.isInteger(market?.asOfWeek);
   if (!hasMarket) {
     leagueGap.market_value = market?.unavailable
-      ? `FantasyCalc values could not be read (${market.unavailable})`
+      ? withheld
+        ? `FantasyCalc values as of week ${market.asOfWeek} are not known: ${market.unavailable}`
+        : `FantasyCalc values could not be read (${market.unavailable})`
       : 'no FantasyCalc values are on file for this week';
   }
   if (!pickCapital) {
     leagueGap.draft_capital = draftCapitalUnavailable ?? 'future draft capital is not known for this league';
   } else if (!pickCapital.valueSource) {
     leagueGap.draft_capital = pickCapital.marketUnavailable
-      ? `pick values could not be read (${pickCapital.marketUnavailable})`
+      ? withheld
+        ? `pick values as of week ${market.asOfWeek} are not known: ${pickCapital.marketUnavailable}`
+        : `pick values could not be read (${pickCapital.marketUnavailable})`
       : 'no FantasyCalc pick values are on file for this week';
   }
 

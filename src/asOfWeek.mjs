@@ -20,7 +20,12 @@
  *   the other names it went by through the week are listed beside it, so a
  *   published name from an earlier week reads as the same team.
  *
- * Market values, pick ownership and the strength rating are not covered here.
+ * - a market (FantasyCalc values) only when it was saved during the week
+ *   (marketSavedDuring); otherwise market values are unavailable for it;
+ * - future pick ownership with every pick trade recorded after the week
+ *   undone (undoPickTrades), or unavailable when one cannot be;
+ * - each player's age on the week's kickoff, from his birth date, and his
+ *   NFL team as the week's own live snapshot recorded it (playersAsOfWeek).
  *
  * This module has no node: imports and reads nothing itself:
  * src/pipeline.mjs#readLeagueAsOf hands it the saved weeks.
@@ -251,6 +256,165 @@ export function analysisAsOf(analysis, teamsByRosterId, { injuries = true } = {}
     return copy;
   };
   return walk(analysis);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The Thursday (00:00 UTC) week `week` of the NFL season `season` kicks off:
+ * the season opens the Thursday after Labor Day (the first Monday in
+ * September) and each week starts seven days after the last. Null for a
+ * season or week that is not a number.
+ */
+export function nflWeekKickoff(season, week) {
+  const year = Number(season);
+  if (!Number.isInteger(year) || !Number.isInteger(week) || week < 1) return null;
+  const firstOfSeptember = new Date(Date.UTC(year, 8, 1)).getUTCDay();
+  const laborDay = 1 + ((1 - firstOfSeptember + 7) % 7);
+  return Date.UTC(year, 8, laborDay + 3 + 7 * (week - 1));
+}
+
+/**
+ * Whether a market fetched at `fetchedAt` belongs to `week`: fetched in the
+ * week (from the Tuesday before its Thursday kickoff) or just after it, before
+ * the next week's games (the end of that Thursday, UTC, which is before its
+ * evening kickoff). A market fetched later has seen games after the week; one
+ * with no fetch time cannot be placed.
+ *
+ * → `{ ok: true }` or `{ ok: false, reason }`
+ */
+export function marketSavedDuring({ fetchedAt, season, week }) {
+  const kickoff = nflWeekKickoff(season, week);
+  const at = typeof fetchedAt === 'string' ? Date.parse(fetchedAt) : NaN;
+  if (kickoff === null || !Number.isFinite(at)) {
+    return { ok: false, reason: `the FantasyCalc values saved for week ${week} carry no fetch time, so they cannot be placed in the week` };
+  }
+  const from = kickoff - 2 * DAY_MS;
+  const until = kickoff + 8 * DAY_MS;
+  if (at < from) {
+    return { ok: false, reason: `the FantasyCalc values saved for week ${week} were fetched ${fetchedAt.slice(0, 10)}, before the week` };
+  }
+  if (at >= until) {
+    return {
+      ok: false,
+      reason:
+        `the FantasyCalc values saved for week ${week} were fetched ${fetchedAt.slice(0, 10)}, ` +
+        `after week ${week + 1}'s games began, so they price what happened later`,
+    };
+  }
+  return { ok: true };
+}
+
+const pickKey = (pick) => `${pick.season}:${pick.round}:${pick.originalRosterId}`;
+
+/**
+ * Future pick ownership as it stood before `laterTrades`: today's traded
+ * picks (`{ season, round, originalRosterId, ownerRosterId }`) with every pick
+ * those trades moved handed back, latest trade first.
+ *
+ * `laterTrades` are normalized trades (WeekData transactions of type
+ * 'trade', with `sides`), each carrying `week`. A pick a trade says it gave a
+ * side that does not hold it now (by today's list and the trades already
+ * undone) cannot be undone, and the whole ownership is unavailable: guessing
+ * one pick would misstate every team's capital.
+ *
+ * → `{ tradedPicks, undone }` (only picks not with their original team) or
+ *   `{ unavailable }`
+ */
+export function undoPickTrades({ tradedPicks, laterTrades }) {
+  const owner = new Map();
+  const shape = new Map();
+  for (const pick of tradedPicks ?? []) {
+    owner.set(pickKey(pick), pick.ownerRosterId);
+    shape.set(pickKey(pick), pick);
+  }
+  const at = (transaction) => (transaction.completedAt ? Date.parse(transaction.completedAt) : 0);
+  const order = [...(laterTrades ?? [])].sort((a, b) => (b.week ?? 0) - (a.week ?? 0) || at(b) - at(a));
+  let undone = 0;
+  for (const trade of order) {
+    for (const side of trade.sides ?? []) {
+      for (const pick of side.received?.picks ?? []) {
+        const key = pickKey(pick);
+        const holder = owner.has(key) ? owner.get(key) : pick.originalRosterId;
+        if (holder !== side.rosterId || !Number.isInteger(pick.from)) {
+          return {
+            unavailable:
+              `a ${pick.season} round ${pick.round} pick traded in week ${trade.week} cannot be traced back: ` +
+              'the saved trades do not match who holds it now',
+          };
+        }
+        owner.set(key, pick.from);
+        if (!shape.has(key)) shape.set(key, { season: String(pick.season), round: pick.round, originalRosterId: pick.originalRosterId });
+        undone += 1;
+      }
+    }
+  }
+  const picks = [];
+  for (const [key, ownerRosterId] of owner) {
+    const pick = shape.get(key);
+    if (ownerRosterId === pick.originalRosterId) continue;
+    picks.push(ownerRosterId === pick.ownerRosterId ? pick : { ...pick, ownerRosterId, previousOwnerRosterId: null });
+  }
+  return { tradedPicks: picks, undone };
+}
+
+/** Whole years from a `YYYY-MM-DD` birth date to `at` (ms), or null. */
+function ageOn(birthDate, at) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(typeof birthDate === 'string' ? birthDate : '');
+  if (!match) return null;
+  const [year, month, day] = match.slice(1).map(Number);
+  const then = new Date(at);
+  let age = then.getUTCFullYear() - year;
+  if (then.getUTCMonth() + 1 < month || (then.getUTCMonth() + 1 === month && then.getUTCDate() < day)) age -= 1;
+  return age >= 0 ? age : null;
+}
+
+/**
+ * Each player's NFL team as a live snapshot's analysis recorded it, by name
+ * and position (the analysis lists players by name): `Map<"name|position",
+ * nflTeam>`. A backfilled snapshot's teams are the ones at its capture, so it
+ * gives none; a name and position seen with two teams is left out.
+ */
+export function nflTeamsInWeek(snapshot) {
+  const teams = new Map();
+  if (!snapshot || snapshot.backfilled) return teams;
+  const seen = (entry) => {
+    if (!entry || typeof entry.name !== 'string' || !('nflTeam' in entry)) return;
+    const key = `${entry.name}|${entry.position ?? ''}`;
+    teams.set(key, teams.has(key) && teams.get(key) !== entry.nflTeam ? undefined : entry.nflTeam);
+  };
+  for (const side of snapshot.analysis?.teamWeeks ?? []) {
+    for (const list of [side.starters, side.benchHighlights, side.pointsUnreported]) (list ?? []).forEach(seen);
+  }
+  for (const [key, team] of teams) if (team === undefined) teams.delete(key);
+  return teams;
+}
+
+/**
+ * The player dictionary as of `week`: each player's age on the week's
+ * kickoff where his birth date is known (else today's age, at most a year
+ * off), and his NFL team where `nflTeams` (nflTeamsInWeek) records it for
+ * exactly one player of that name and position.
+ */
+export function playersAsOfWeek(players, { season, week, nflTeams = new Map() }) {
+  const kickoff = nflWeekKickoff(season, week);
+  const byKey = new Map();
+  for (const [id, player] of Object.entries(players ?? {})) {
+    if (!player) continue;
+    const key = `${player.name}|${player.position ?? ''}`;
+    if (nflTeams.has(key)) byKey.set(key, byKey.has(key) ? null : id);
+  }
+  const teamOf = new Map();
+  for (const [key, id] of byKey) if (id !== null) teamOf.set(id, nflTeams.get(key));
+  return Object.fromEntries(
+    Object.entries(players ?? {}).map(([id, player]) => {
+      if (!player) return [id, player];
+      const age = kickoff === null ? null : ageOn(player.birthDate, kickoff);
+      const changed = (age !== null && age !== player.age) || (teamOf.has(id) && teamOf.get(id) !== player.team);
+      if (!changed) return [id, player];
+      return [id, { ...player, ...(age !== null ? { age } : {}), ...(teamOf.has(id) ? { team: teamOf.get(id) } : {}) }];
+    }),
+  );
 }
 
 /**
