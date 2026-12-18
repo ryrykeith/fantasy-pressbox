@@ -235,7 +235,7 @@ after(() => {
   for (const root of folders) rmSync(root, { recursive: true, force: true });
 });
 
-async function buildRankings(week, store) {
+async function buildRankings(week, store, extra = {}) {
   await import('./fixtures/fake-sleeper-api-fetch.mjs');
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'pressbox-gap-')));
   folders.push(root);
@@ -250,6 +250,7 @@ async function buildRankings(week, store) {
     store,
     assets: loadDiskAssets({ promptsDir: config.promptsDir }),
     log: { say: (line) => said.push(line), warn: (line) => warnings.push(line) },
+    ...extra,
   });
   return { ...prepared, said, warnings };
 }
@@ -281,6 +282,51 @@ test('the CLI names the weeks since the preseason edition when that is all there
   assert.deepEqual(warnings.filter((line) => /No ranking was recorded/.test(line)), [
     'No ranking was recorded for weeks 1 and 2, so the arrows measure 3 weeks of movement from the preseason rankings.',
   ]);
+});
+
+/* ------------------------------------------------------- the catch-up offer */
+
+test('a gap names catch-up with the command and how many weeks are missing', async () => {
+  const one = createMemoryStore();
+  one.saveRankings(SEASON, 'preseason', PRESEASON);
+  const { said } = await buildRankings(2, one);
+  assert.ok(said.some((line) => /1 week is missing a ranking\. Run `catch-up` to build it\./.test(line)), said.join('\n'));
+  const two = createMemoryStore();
+  two.saveRankings(SEASON, 'preseason', PRESEASON);
+  assert.ok((await buildRankings(3, two)).said.some((line) => /2 weeks are missing a ranking\. Run `catch-up` to build them\./.test(line)));
+});
+
+test('no catch-up line when no week is missing, and none inside catch-up itself', async () => {
+  const store = createMemoryStore();
+  store.saveRankings(SEASON, 'week-2', weekRanking(2));
+  assert.equal((await buildRankings(3, store)).said.some((line) => /missing a ranking/.test(line)), false);
+  const gap = createMemoryStore();
+  gap.saveRankings(SEASON, 'week-1', weekRanking(1));
+  const { said } = await buildRankings(3, gap, { weekSource: 'catch-up' });
+  assert.equal(said.some((line) => /missing a ranking/.test(line)), false);
+  assert.ok(said.includes('Building rankings for week 3 (week chosen from catch-up).'));
+});
+
+test('the offer is made only for a gap', async () => {
+  const asked = [];
+  const offerCatchUp = async ({ weeks }) => (asked.push(weeks), false);
+  const gap = createMemoryStore();
+  gap.saveRankings(SEASON, 'week-1', weekRanking(1));
+  await buildRankings(3, gap, { offerCatchUp });
+  assert.deepEqual(asked, [[2]]);
+  const none = createMemoryStore();
+  none.saveRankings(SEASON, 'week-2', weekRanking(2));
+  await buildRankings(3, none, { offerCatchUp });
+  assert.deepEqual(asked, [[2]]);
+});
+
+test('catchUpOfferFor makes no offer with --generate or without a terminal', async () => {
+  const { catchUpOfferFor } = await import('../src/cli.mjs');
+  const ask = async () => assert.fail('must not prompt');
+  assert.equal(catchUpOfferFor({}, { generate: true }, { isTTY: true, ask }), null);
+  assert.equal(catchUpOfferFor({}, {}, { isTTY: false, ask }), null);
+  const offer = catchUpOfferFor({}, {}, { isTTY: true, ask: async () => false });
+  assert.equal(await offer({ weeks: [2] }), false);
 });
 
 /* ------------------------------------------------------------------ doctor */

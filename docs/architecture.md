@@ -271,7 +271,9 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/store.mjs` | The file back end: `createStore({ dataDir })`, data/<kind>/<season>/<file>.json. The CLI makes it and passes it to `openLeague`; the pipeline never makes a store |
 | `src/rankingGrades.mjs` | Ranking movement and prediction grading. Pure, no `node:` imports |
 | `src/teamIdentity.mjs` | Which roster a published team name means, across renames |
-| `src/promptContext.mjs` | Assembles the model's facts and instructions |
+| `src/asOfWeek.mjs` | A past week's league, for a rankings, preview or recap edition built after a later week is scored: records counted from the saved weeks through it (a preview's through the week before), each roster as that week's matchup data lists it, no injury tag unless the week's own live snapshot saved one, and each roster under the name a live snapshot of the week recorded (else today's), with its other names and the weeks they were seen. `src/pipeline.mjs#readLeagueAsOf` reads it from disk. Market values, pick ownership and the strength rating are still today's. No `node:` imports |
+| `src/catchUp.mjs` | Which missed editions `catch-up` builds: the weeks each of rankings, previews and recaps is missing (no recorded ranking, no recorded predictions, no recap prompt or recorded recap), `--editions` and `--weeks` read, and the build order, oldest week first. Rankings chain, so without `--generate` only the oldest missing one is planned. No `node:` imports |
+| `src/promptContext.mjs` | Assembles the model's facts and instructions. `catchUpLabel` is the line posted above an edition built for a past week (`Week 9 power rankings (catch-up edition)`): the prompt file tells the operator to post it first, and `--generate` prepends it to the finished posts |
 | `src/generate.mjs` | Optional Anthropic / OpenAI call |
 | `src/validate.mjs` | Post splitting, length checking, post formatting (`formatPost`, `looksCollapsed`) and the reply's JSON block (`extractJsonBlock`, `stripJsonBlock`) |
 | `src/pipeline.mjs` | Opening the league, resolving and capturing a week, and the `read*` helpers over saved history |

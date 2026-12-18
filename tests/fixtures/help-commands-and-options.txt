@@ -23,7 +23,8 @@ Commands
   grade                         Score last week's predictions against what happened
   check <file>                  Check a file of finished posts against the league's post length limit
   fetch                         Download and save a week of league data
-  catch-up                      Save every completed week not on disk yet (mid-season start, missed week)
+  catch-up                      Save every completed week not on disk yet (mid-season start, missed week),
+                                then build the missed rankings, previews and recaps you choose, oldest first
   import-espn [--week <n>] <files>
                                 ESPN leagues: import pages you saved from ESPN in your browser
                                 (run it with no files to see the addresses to save)
@@ -32,6 +33,10 @@ Options
   --week <n>                    Which week to work on (default: worked out from Sleeper)
   --through <n>                 The last week catch-up saves
                                 (default: the last completed week)
+  --editions <list>             Which missed editions catch-up builds: rankings, preview,
+                                recap or none, joined by commas (default: rankings)
+  --weeks <n|a-b>               How many missed weeks catch-up builds, oldest first,
+                                or a range of weeks (default: all of them)
   --format <sleeper|imessage>   Who the output is for (default: sleeper)
   --emoji <default|none>        Rank emoji for this run: the shipped table or none
                                 (default: the league's setting)

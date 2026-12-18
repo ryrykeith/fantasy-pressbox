@@ -164,6 +164,7 @@ export function createStoreOver(backend) {
             week: snapshot.week,
             rosterId: team.rosterId,
             name: team.name,
+            ...(team.manager !== undefined ? { manager: team.manager } : {}),
             // Captured after the week (catch-up): the name is the one the team
             // went by at capture, not that week. src/teamIdentity.mjs skips it.
             ...(snapshot.backfilled ? { backfilled: true } : {}),
@@ -188,11 +189,13 @@ export function createStoreOver(backend) {
       return store.loadRankings(season, 'preseason');
     },
 
-    savePredictions(season, week, predictions) {
+    /** `backfilled`: the preview was written after its week (recordBlock). */
+    savePredictions(season, week, predictions, { backfilled = false } = {}) {
       return write('predictions', season, weekFile(week), {
         season: String(season),
         week,
         savedAt: new Date().toISOString(),
+        ...(backfilled ? { backfilled: true } : {}),
         predictions,
       });
     },
@@ -265,12 +268,14 @@ export function createStoreOver(backend) {
      * machine-readable tail. `from` is 'pasted' or 'generated'. Recording the
      * same edition again replaces it, as it replaces the rankings.
      */
-    saveEdition(season, week, task, { text, from, writtenBy = null }) {
+    saveEdition(season, week, task, { text, from, writtenBy = null, backfilled = false }) {
       return write('editions', season, editionFile(week, task), {
         season: String(season),
         week,
         task,
         from,
+        // Written after its week (recordEdition): built as of that week.
+        ...(backfilled ? { backfilled: true } : {}),
         // Who filed it, as a league file names its writer: { package, version, surface }.
         ...(writtenBy ? { writtenBy } : {}),
         savedAt: new Date().toISOString(),

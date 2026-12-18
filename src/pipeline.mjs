@@ -30,6 +30,17 @@ import {
   snapshotIdSpace,
 } from './fantasycalc/client.mjs';
 import { capabilityGap, hasEliminations, hasFutureDraftCapital } from './format.mjs';
+import {
+  marketSavedDuring,
+  namesAsOfWeek,
+  nflTeamsInWeek,
+  otherNamesThrough,
+  playersAsOfWeek,
+  recordsThrough,
+  teamsAsOfWeek,
+  undoPickTrades,
+  withoutInjuryTags,
+} from './asOfWeek.mjs';
 import { nearestReceptionRate, receptionRateLabel } from './receptionScoring.mjs';
 
 /**
@@ -240,6 +251,124 @@ export function savedWeeks({ store, assets, league, teams = [], players = {}, de
   return store
     .loadRawThrough(league.season, throughWeek)
     .map((bundle) => readBundle(bundle, { store, assets, league, teams, players, describePlayer }));
+}
+
+/**
+ * One saved week's raw bundle read as WeekData, or null when it is not on
+ * disk. Nothing is fetched. `teams` and `players` decide the names its
+ * transaction lines are written with.
+ */
+export function readSavedWeek({ store, assets, league, teams = [], players = {}, describePlayer, week }) {
+  const bundle = store.loadRaw(league.season, week);
+  return bundle ? readBundle(bundle, { store, assets, league, teams, players, describePlayer }) : null;
+}
+
+/**
+ * The league as it stood in a past `week` (src/asOfWeek.mjs): today's teams
+ * with that week's names, records and rosters, the player dictionary without
+ * today's injury tags, and the week's transactions written with those names.
+ * Reads only what is on disk; the edition has already captured the week.
+ *
+ * A preview is about the week before its games, so its records run through
+ * the week before; its rosters and names are still its own week's.
+ *
+ * → `{ week, recordsThrough, teams, players, transactions (null when the
+ *   week's raw bundle is not on disk), otherNames, missingWeeks,
+ *   liveSnapshot (whether the week's own snapshot was captured at the time) }`
+ */
+export function readLeagueAsOf({ store, assets, league, teams, players, week, forwardLooking = false }) {
+  const recordsThroughWeek = forwardLooking ? week - 1 : week;
+  const snapshot = store.loadSnapshot(league.season, week);
+  const records = recordsThrough({
+    snapshots: store.loadSnapshotsThrough(league.season, recordsThroughWeek),
+    throughWeek: recordsThroughWeek,
+    playoffWeekStart: league.playoffWeekStart,
+  });
+  // Ages on the week's kickoff and, where the week's live snapshot recorded
+  // them, the NFL teams players were on then; no injury tag of today's.
+  const playersThen = playersAsOfWeek(withoutInjuryTags(players), {
+    season: league.season,
+    week,
+    nflTeams: nflTeamsInWeek(snapshot),
+  });
+  const history = typeof store.loadTeamNameHistory === 'function' ? store.loadTeamNameHistory(league.season) : [];
+  const names = namesAsOfWeek({ snapshot, history, week });
+  const asOf = (rosters) => teamsAsOfWeek({ teams, week, names, records: records.byRosterId, rosters });
+  // The names first: the week's transaction lines are written with them.
+  const weekData = readSavedWeek({ store, assets, league, teams: asOf([]), players: playersThen, week });
+  const teamsThen = asOf(weekData?.rosters ?? []);
+  return {
+    week,
+    recordsThrough: recordsThroughWeek,
+    teams: teamsThen,
+    players: playersThen,
+    transactions: weekData ? weekData.transactions : null,
+    otherNames: otherNamesThrough({ history, week, teams: teamsThen }),
+    missingWeeks: records.missingWeeks,
+    liveSnapshot: Boolean(snapshot) && !snapshot.backfilled,
+  };
+}
+
+/**
+ * The market a past `week`'s edition may price with: the one saved for the
+ * week, when it was fetched during the week or just after it
+ * (asOfWeek.mjs#marketSavedDuring). Never fetches and never saves: today's
+ * values saved as week N are exactly what this refuses. Anything else is
+ * `{ unavailable, asOfWeek }`, which the strength rating and pick capital
+ * report as left out, never as zero.
+ */
+export function readMarketValuesAsOf({ store, league, week }) {
+  const provider = providerOf(league);
+  const idSpace = provider.playerIdSpace;
+  if (!MARKET_ID_SPACES.includes(idSpace)) {
+    return { unavailable: `FantasyCalc values are not matched to ${provider.displayName} player IDs in this version` };
+  }
+  const saved = store.loadMarketValues(league.season, week);
+  if (!saved || snapshotIdSpace(saved) !== idSpace) {
+    return {
+      unavailable: `no FantasyCalc values were saved during week ${week}, and today's would price what happened after it`,
+      asOfWeek: week,
+    };
+  }
+  const placed = marketSavedDuring({ fetchedAt: saved.fetchedAt, season: league.season, week });
+  return placed.ok ? saved : { unavailable: placed.reason, asOfWeek: week };
+}
+
+/**
+ * Today's traded future picks as they stood at the end of `week`: every pick
+ * trade recorded in a later week, through the current one, undone
+ * (asOfWeek.mjs#undoPickTrades). A later week's transactions are read from
+ * its saved raw bundle, or fetched (and not saved) when it has none.
+ *
+ * → `{ tradedPicks }`, or `{ unavailable }` when a later week's trades cannot
+ *   be read or a pick they moved cannot be traced back.
+ */
+export async function readTradedPicksAsOf({ provider = null, client = null, store, assets, league, teams, players, config = null, tradedPicks = [], week }) {
+  const last = Math.max(
+    Number.isInteger(league.currentWeek) ? league.currentWeek : 0,
+    Number.isInteger(league.lastScoredWeek) ? league.lastScoredWeek : 0,
+  );
+  const laterTrades = [];
+  let source = null;
+  for (let later = week + 1; later <= last; later += 1) {
+    let bundle = store.loadRaw(league.season, later);
+    if (!bundle) {
+      try {
+        source ??= providerInstance({ provider, client, league, config });
+        bundle = { provider: source.name, ...(await source.fetchWeek(later)) };
+      } catch (error) {
+        return { unavailable: `week ${later}'s trades could not be read (${error.message}), so later pick trades cannot be undone` };
+      }
+    }
+    const weekData = readBundle(bundle, { store, assets, league, teams, players });
+    if (weekData.transactionsUnavailable) {
+      return { unavailable: `week ${later}'s transactions are not on file, so later pick trades cannot be undone` };
+    }
+    for (const transaction of weekData.transactions ?? []) {
+      if (transaction.type === 'trade') laterTrades.push({ ...transaction, week: transaction.week ?? later });
+    }
+  }
+  return undoPickTrades({ tradedPicks, laterTrades });
 }
 
 /** Every week already written down, reduced to the scores the ledger reads. */
@@ -1051,6 +1180,8 @@ export function settledWeeks({ store, assets, league, teams, players, throughWee
  *   lineup, depth and age window are unavailable, saying so.
  * - `pickCapital`: readPickCapital's result when the caller already has it;
  *   left undefined, it is read here from `tradedPicks` and `market`.
+ * - `pickOwnershipUnavailable`: why a past week's pick ownership could not be
+ *   rebuilt (readTradedPicksAsOf); draft_capital is then left out with it.
  */
 export function readStrength({
   store,
@@ -1063,6 +1194,7 @@ export function readStrength({
   market = null,
   tradedPicks = [],
   pickCapital = undefined,
+  pickOwnershipUnavailable = null,
   preseason = false,
 }) {
   const choice = resolveStrengthChoice(config.rankings, league.format?.type);
@@ -1070,11 +1202,17 @@ export function readStrength({
   const weeks = preseason
     ? { settled: [], unavailable: "a preseason ranking reads none of this season's results" }
     : { settled: settledWeeks({ store, assets, league, teams, players, throughWeek }), unavailable: null, throughWeek };
-  const capital = pickCapital === undefined ? readPickCapital({ league, teams, tradedPicks, market, config }) : pickCapital;
+  // A past week whose pick ownership cannot be rebuilt has no capital to rate.
+  const capital = pickOwnershipUnavailable
+    ? null
+    : pickCapital === undefined
+      ? readPickCapital({ league, teams, tradedPicks, market, config })
+      : pickCapital;
   const provider = providerOf(league);
   const draftCapitalUnavailable = capital
     ? null
-    : (capabilityGap('futurePicks', { capabilities: provider.capabilities, provider: provider.displayName }) ??
+    : (pickOwnershipUnavailable ??
+      capabilityGap('futurePicks', { capabilities: provider.capabilities, provider: provider.displayName }) ??
       `a ${league.format.type} league holds no future draft picks`);
   return buildStrength({
     formatType: league.format.type,
@@ -1162,7 +1300,8 @@ async function readSettledWeek({ provider, store, assets, league, teams, players
  *
  * `provider` is openLeague's; a caller holding only a `client` gets the
  * league's provider wrapped around it. `backfilled` flags the snapshot as
- * written to fill a gap (see catchUpWeeks).
+ * written to fill a gap (see catchUpWeeks); a week before
+ * `league.lastScoredWeek` is flagged whatever the caller passes.
  */
 export async function captureWeek({
   provider = null,
@@ -1175,7 +1314,7 @@ export async function captureWeek({
   week,
   config = null,
   draftCapital = null,
-  backfilled = false,
+  backfilled: callerBackfilled = false,
 }) {
   const source = providerInstance({ provider, client, league, config });
   const tradedPicks = draftCapital?.tradedPicks ?? [];
@@ -1184,9 +1323,26 @@ export async function captureWeek({
     return readSettledWeek({ provider: source, store, assets, league, teams, players, week, config, tradedPicks, snapshot: stored });
   }
 
+  // A week fetched after the league has scored a later week carries today's
+  // names and lists, whoever asked for it, so it is saved backfilled. The week
+  // just scored and the current week stay live; a league that reports no last
+  // scored week keeps the caller's flag.
+  const backfilled =
+    callerBackfilled || (Number.isInteger(league.lastScoredWeek) && week < league.lastScoredWeek);
+
   // Saved exactly as fetched, tagged with the provider it came from; analysis
   // reads it as WeekData.
   const bundle = { provider: source.name, ...(await source.fetchWeek(week)) };
+  // A week captured live saves who sat on each taxi squad and injured reserve
+  // as that week had it (Sleeper's matchup list holds every rostered player).
+  // A backfilled capture's lists are today's, so it saves none.
+  if (!backfilled && source.name === 'sleeper') {
+    bundle.slotLists = teams.map((team) => ({
+      rosterId: team.rosterId,
+      taxiIds: [...(team.taxiIds || [])],
+      reserveIds: [...(team.reserveIds || [])],
+    }));
+  }
   const rawPath = store.saveRaw(league.season, week, bundle);
   const weekData = readBundle(bundle, { store, assets, league, teams, players });
 

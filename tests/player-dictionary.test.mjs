@@ -30,7 +30,7 @@ test('each Sleeper player becomes the record normalizePlayer has always returned
   assert.deepEqual(Object.keys(PLAYERS), Object.keys(RAW_PLAYERS));
   for (const [id, raw] of Object.entries(RAW_PLAYERS)) {
     assert.deepEqual(PLAYERS[id], normalizePlayer(id, raw));
-    assert.deepEqual(Object.keys(PLAYERS[id]), ['id', 'name', 'position', 'team', 'age', 'yearsExp', 'injuryStatus', 'status', 'depthChart']);
+    assert.deepEqual(Object.keys(PLAYERS[id]), ['id', 'name', 'position', 'team', 'age', 'birthDate', 'yearsExp', 'injuryStatus', 'status', 'depthChart']);
   }
   assert.deepEqual(PLAYERS.rb1, {
     id: 'rb1',
@@ -38,6 +38,7 @@ test('each Sleeper player becomes the record normalizePlayer has always returned
     position: 'RB',
     team: 'DAL',
     age: 24,
+    birthDate: null,
     yearsExp: 2,
     injuryStatus: 'Questionable',
     status: 'Active',

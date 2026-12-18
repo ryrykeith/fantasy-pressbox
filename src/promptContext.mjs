@@ -20,7 +20,7 @@ import {
   refuseEditionWithoutCapability,
 } from './format.mjs';
 import { providerOf } from './providers.mjs';
-import { renderFormatBlocks } from './promptTemplate.mjs';
+import { renderContextBlocks, renderFormatBlocks } from './promptTemplate.mjs';
 import { describePlayer } from './league/players.mjs';
 import { currentSeeds, seedsByWinsThenPointsFor } from './analysis/standings.mjs';
 import { prospectBoardView } from './prospectBoard.mjs';
@@ -150,12 +150,15 @@ export const RIVALRY_TASKS = ['preview', 'recap', 'trade-report'];
  * one is decided by the readText the assets were loaded with (the CLI's is
  * diskReadText in src/config.mjs), so an override's text goes through
  * renderFormatBlocks exactly as the shipped prompt's does.
+ *
+ * Its `<!-- if: field -->` sections are kept only when `context` has the
+ * field (renderContextBlocks); with no context, none is.
  */
-function readPrompt(file, formatType, assets) {
+function readPrompt(file, formatType, assets, context = null) {
   if (!assets || typeof assets.prompt !== 'function') {
     throw new Error('Building a prompt needs the loaded assets: pass loadAssets(readText) (src/assets.mjs).');
   }
-  const text = renderFormatBlocks(assets.prompt(file).trim(), formatType, file);
+  const text = renderContextBlocks(renderFormatBlocks(assets.prompt(file).trim(), formatType, file), context, file);
   if (!text) throw new Error(`Prompt file prompts/${file} is empty.`);
   return text;
 }
@@ -210,11 +213,15 @@ function rosterView(team, players, { headToHead = true, taxiSlots = 0 } = {}) {
     // Absent, not null, where the provider reports none (ESPN): the
     // `seasonPotentialPoints` unavailable entry says why.
     ...(team.seasonPotentialPoints === null ? {} : { potentialPoints: team.seasonPotentialPoints }),
-    roster: team.playerIds.filter((id) => !taxi.has(id) && !reserve.has(id)).map(describe),
+    // A past week's roster (src/asOfWeek.mjs) is that week's matchup data,
+    // which does not say who was on the taxi squad, nor on some providers who
+    // was on injured reserve. A list it cannot give is null, and is left out
+    // rather than shown empty; `rosterSlots` in `unavailable` says why.
+    ...(team.playerIds === null ? {} : { roster: team.playerIds.filter((id) => !taxi.has(id) && !reserve.has(id)).map(describe) }),
     // A league with no taxi slots has no taxi squad to report, only an empty
     // array the model might read as a squad that happens to be empty.
-    ...(taxiSlots > 0 ? { taxiSquad: [...taxi].map(describe) } : {}),
-    injuredReserve: [...reserve].map(describe),
+    ...(taxiSlots > 0 && team.taxiIds !== null ? { taxiSquad: [...taxi].map(describe) } : {}),
+    ...(team.reserveIds === null ? {} : { injuredReserve: [...reserve].map(describe) }),
   };
 }
 
@@ -1683,6 +1690,19 @@ function unpairedStatus(rosterId, playoff) {
 }
 
 /**
+ * `context.writtenAfterTheFact` for a past week's edition: its week, the last
+ * week scored when it was built, and the moment it is written as of — the end
+ * of the week, or for a preview the moment before its games.
+ */
+function writtenAfterTheFactView({ week, builtAfterWeek = null, forwardLooking = false }) {
+  return {
+    week,
+    builtAfterWeek: Number.isInteger(builtAfterWeek) ? builtAfterWeek : null,
+    writeAsOf: forwardLooking ? `before week ${week}'s games` : `the end of week ${week}`,
+  };
+}
+
+/**
  * @param {object} input
  * @param {string} input.task one of TASKS
  * @param {object|null} input.leagueHistory from
@@ -1696,6 +1716,9 @@ function unpairedStatus(rosterId, playoff) {
  *        src/pipeline.mjs#readTransactions; only read by TRANSACTION_TASKS.
  * @param {object|null} input.marketValues from src/pipeline.mjs#readMarketValues:
  *        a snapshot, or `{ unavailable }` when the fetch failed.
+ * @param {string|null} input.futureDraftCapitalUnavailable why a past week's
+ *        pick ownership could not be rebuilt (src/pipeline.mjs#readTradedPicksAsOf);
+ *        futureDraftCapital is then null and the ranking says why.
  * @param {object|null} input.eliminationLedger built by
  *        src/analysis/elimination.mjs#buildEliminationLedger; only read for a
  *        format where teams are eliminated (src/format.mjs#hasEliminations).
@@ -1732,6 +1755,9 @@ function unpairedStatus(rosterId, playoff) {
  *        output, `{ unavailable }` when it could not be worked out, or null
  *        outside the playoffs; read by `preview`. A `recap` reads
  *        src/edition.mjs#recapBracket's bracketResults output instead.
+ * @param {object|null} input.asOf a past week's edition (src/asOfWeek.mjs):
+ *        `{ week, otherNames, builtAfterWeek, forwardLooking }`; null for the
+ *        current week. Sets `otherTeamNames` and `writtenAfterTheFact`.
  */
 export function buildContext({
   task,
@@ -1751,6 +1777,7 @@ export function buildContext({
   transactions = null,
   transactionsUnavailable = false,
   futureDraftCapital = null,
+  futureDraftCapitalUnavailable = null,
   eliminationLedger = null,
   faabMarket = null,
   dangerBoard = null,
@@ -1768,6 +1795,7 @@ export function buildContext({
   rivalryRecords = null,
   fiveYearPlan = null,
   format = 'sleeper',
+  asOf = null,
 }) {
   // What the league's provider can supply. Third line of defence for an
   // edition it cannot support at all (src/edition.mjs refuses before and after
@@ -1818,6 +1846,10 @@ export function buildContext({
     },
     editorial: editorialView(config, league.format, task),
     week,
+    // A past week's edition (src/asOfWeek.mjs) is written as of its week, and
+    // the "Written after the fact" section of system.md, kept only when this
+    // field is here, tells the model so. Absent for the current week.
+    ...(asOf ? { writtenAfterTheFact: writtenAfterTheFactView(asOf) } : {}),
   };
 
   const ranking = RANKING_TASKS.includes(task);
@@ -1900,6 +1932,17 @@ export function buildContext({
     context.previousRankings = {
       label: previousRankings.label ?? null,
       publishedFor: previousRankings.week ?? null,
+      // Written after the fact and recorded without its week's preview: the
+      // arrows measure from it, but it is no receipt (system.md).
+      ...(previousRankings.notQuotable
+        ? {
+            writtenAfterTheFact: true,
+            quoteNote:
+              'This ranking was written after the fact, during a catch-up, and the league never read it ' +
+              'at the time. Measure the arrows from it, but never quote it, never say what it said or ' +
+              'what you got wrong in it, and never present it as a ranking you published that week.',
+          }
+        : {}),
       ...(spansWeeks
         ? { weeksSpanned: gap.weeksSpanned, spanNote: spanNote(gap, config.rankings?.weekly?.max_normal_movement) }
         : {}),
@@ -1925,6 +1968,20 @@ export function buildContext({
       const nameOf = (rosterId) => teams.find((team) => team.rosterId === rosterId)?.name ?? null;
       context.sinceLastEdition = summarizeSkippedWeeks(gap.skippedWeeks, skippedWeekSnapshots, nameOf);
     }
+  }
+
+  // A past week's edition shows each team under the name it went by that
+  // week. A name it went by earlier still turns up in what was published
+  // then, so each is listed with the weeks it was seen: the same team, never
+  // a second one. Names taken after the week are not: they had not happened.
+  if (asOf?.otherNames?.length) {
+    context.otherTeamNames = {
+      note:
+        `Every team in this edition goes by the name it had in week ${asOf.week}. ` +
+        'The names below are other names the same team went by in the weeks shown. ' +
+        'A name from this list is that team, never another one.',
+      teams: asOf.otherNames.map(({ team, otherNames }) => ({ team, otherNames })),
+    };
   }
 
   // A preview is about games that have not happened. It still needs to know
@@ -2208,11 +2265,29 @@ export function buildContext({
     fiveYearPlan: context.fiveYearPlan ? fiveYearPlan : null,
     pickMarketUnavailable: pickCapital?.marketUnavailable ?? null,
     transactionsUnavailable,
+    futureDraftCapitalUnavailable,
     bracket: task === 'preview' || task === 'recap' ? bracket : null,
     league,
     players,
     provider,
   });
+  // A past week's rosters say what the week's matchup data says, and no more.
+  if (asOf && context.teams) {
+    const unknownTaxi = league.taxiSlots > 0 && teams.some((team) => team.taxiIds === null);
+    const unknownReserve = teams.some((team) => team.reserveIds === null);
+    if (unknownTaxi || unknownReserve) {
+      const lists = [unknownTaxi ? 'taxi squad' : null, unknownReserve ? 'injured reserve' : null].filter(Boolean);
+      shown.unavailable.push({
+        field: 'rosterSlots',
+        why:
+          `Each roster is as week ${asOf.week}'s matchup data lists it. That list includes any ` +
+          `${lists.join(' and ')} players, and which ones is not known.`,
+        instruction:
+          `Do not count a whole roster list as available depth or name a player as a starter option on that basis. ` +
+          `Do not say a player was on ${lists.map((list) => `a team's ${list}`).join(' or ')}.`,
+      });
+    }
+  }
 
   return shown;
 }
@@ -2254,6 +2329,7 @@ function describeMissingContext({
   fiveYearPlan = null,
   pickMarketUnavailable = null,
   transactionsUnavailable = false,
+  futureDraftCapitalUnavailable = null,
   bracket = null,
   league = null,
   players = {},
@@ -2461,6 +2537,18 @@ function describeMissingContext({
           'entirely. Do not discuss picks, future picks or long-term assets, and do not rank a ' +
           'team higher for what it might be worth next year. Judge every roster on what it can ' +
           'score this week.',
+      });
+    } else if (futureDraftCapitalUnavailable) {
+      // A past week whose pick ownership cannot be rebuilt: today's would
+      // count trades made after the week.
+      missing.push({
+        field: 'futureDraftCapital',
+        why:
+          `Who held which future pick at week ${week} is not known: ${futureDraftCapitalUnavailable}. ` +
+          "Today's ownership includes pick trades made after this week, so it is left out.",
+        instruction:
+          'Give the future_draft_capital factor no weight, and do not move any team up or down for draft picks. ' +
+          'Do not say which picks any team holds, has traded or has kept, and do not say that no picks have been traded.',
       });
     } else if (context.league.format?.type === 'redraft') {
       missing.push({
@@ -2835,6 +2923,59 @@ const MATCHUP_ONLY_TASKS = ['preview', 'recap'];
  */
 export const ELIMINATION_ONLY_TASKS = ['survival-preview', 'chop-recap', 'survival-rankings'];
 
+/** How a catch-up label names each edition built as of a past week. */
+const CATCH_UP_EDITION_NAMES = {
+  rankings: 'power rankings',
+  postseason: 'postseason rankings',
+  preview: 'preview',
+  recap: 'recap',
+};
+
+/**
+ * The line posted above an edition built for a past week
+ * (`context.writtenAfterTheFact`), outside what the model writes:
+ * `Week 9 power rankings (catch-up edition)`. It names only the week and the
+ * edition, nothing from a later week. Null for a current week's edition.
+ */
+export function catchUpLabel(task, context) {
+  const week = context?.writtenAfterTheFact?.week;
+  if (!Number.isInteger(week)) return null;
+  const name = CATCH_UP_EDITION_NAMES[task] ?? task.replace(/-/g, ' ');
+  return `Week ${week} ${name} (catch-up edition)`;
+}
+
+/**
+ * The finished posts with the catch-up label line above them, for an edition
+ * built for a past week; unchanged otherwise. A reply that already starts
+ * with the label keeps it once.
+ */
+export function withCatchUpLabel(text, task, context) {
+  const label = catchUpLabel(task, context);
+  if (!label) return text;
+  const body = String(text).replace(/^\s+/, '');
+  return body.startsWith(label) ? body : `${label}\n\n${body}`;
+}
+
+/**
+ * The prompt file's note to whoever posts the reply, for an edition built
+ * for a past week: post the label line first. Addressed to the person, and
+ * the model is told the line is not its to write, so the body stays written
+ * as of its week (system.md's "Written after the fact").
+ */
+function catchUpPostingNote(task, context) {
+  const label = catchUpLabel(task, context);
+  if (!label) return [];
+  return [
+    '> **For the person posting this, not the model.** This is a catch-up edition,',
+    '> written after its week. When you post the reply, post this line first, on its own:',
+    '>',
+    `> ${label}`,
+    '>',
+    '> Model: do not write that line or mention it. It is added outside your reply.',
+    '',
+  ];
+}
+
 /** The complete text to paste into a chat, or send to an API. */
 export function buildPrompt({ task, context, assets }) {
   const file = TASK_PROMPTS[task];
@@ -2970,6 +3111,7 @@ export function buildPrompt({ task, context, assets }) {
   }
 
   return [
+    ...catchUpPostingNote(task, context),
     // A pasted or attached file arrives with no surrounding instruction, and a
     // chat assistant will happily treat it as a document to review — summarise
     // it, then ask what you wanted. Saying plainly what the file is, before
@@ -2984,11 +3126,11 @@ export function buildPrompt({ task, context, assets }) {
     '',
     '---',
     '',
-    readPrompt('system.md', context.league.format?.type, assets),
+    readPrompt('system.md', context.league.format?.type, assets, context),
     '',
     '---',
     '',
-    readPrompt(file, context.league.format?.type, assets),
+    readPrompt(file, context.league.format?.type, assets, context),
     '',
     '---',
     '',
@@ -3009,14 +3151,18 @@ export function buildPrompt({ task, context, assets }) {
   ].join('\n');
 }
 
-/** The system prompt alone, resolved for the league's format type. */
-export function systemPromptOnly(formatType, { assets } = {}) {
-  return readPrompt('system.md', formatType, assets);
+/**
+ * The system prompt alone, resolved for the league's format type. Pass the
+ * edition's `context` so its `<!-- if: field -->` sections are resolved as
+ * buildPrompt resolves them; without it they are left out.
+ */
+export function systemPromptOnly(formatType, { assets, context = null } = {}) {
+  return readPrompt('system.md', formatType, assets, context);
 }
 
-/** One edition's instructions alone, resolved for the league's format type. */
-export function taskPromptOnly(task, formatType, { assets } = {}) {
+/** One edition's instructions alone, resolved for the league's format type (and `context`, as above). */
+export function taskPromptOnly(task, formatType, { assets, context = null } = {}) {
   const file = TASK_PROMPTS[task];
   if (!file) throw new Error(`Unknown task "${task}". Known tasks: ${TASKS.join(', ')}`);
-  return readPrompt(file, formatType, assets);
+  return readPrompt(file, formatType, assets, context);
 }
