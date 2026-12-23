@@ -20,10 +20,13 @@ import {
   describeRootingReport,
   parseOrderAnswer,
   parseRootingLeagues,
+  ROOTING_PAGE_WARNING,
+  rootingPageName,
   rootingRepeatCommand,
   shownName,
   withLeaguesLeftOut,
 } from './rootingCommand.mjs';
+import { renderRootingHtml, rootingBuiltAtText, rootingView } from './rootingView.mjs';
 import { createDiskPlayerCache, userCacheDir } from './diskPlayerCache.mjs';
 import { ESPN_COOKIE_HELP } from './init.mjs';
 import {
@@ -1358,8 +1361,10 @@ function formatBytes(bytes) {
  * The rooting report (src/rooting.mjs): who to root for this week across
  * every Sleeper league a person plays in. Arithmetic only: no AI provider,
  * no prompt. It needs no league folder: no .env is read, nothing is written
- * to the current folder (the player list is cached in the OS cache folder),
- * and the report is saved only to the file --out names.
+ * to the current folder (the player list is cached in the OS cache folder)
+ * unless asked: --out saves the plain text, and --html saves the page
+ * (renderRootingHtml) to --out or rooting-week-<n>.html, printing its path
+ * and the repeat command instead of the report. Nothing is opened.
  *
  * In a terminal it asks what it was not told (the order of importance, or
  * which team is theirs in each league); without one it uses Sleeper's order,
@@ -1403,10 +1408,30 @@ async function commandRooting(args, { isTTY = Boolean(process.stdin.isTTY && pro
   }
   report = withLeaguesLeftOut(report, plan.leftOut);
 
-  const repeat = rootingRepeatCommand({ cli: CLI_COMMAND, username, week: report.week, leagues: plan.leagues });
+  const html = args.html === true;
+  const out = typeof args.out === 'string' && args.out ? args.out : null;
+  const repeat = rootingRepeatCommand({ cli: CLI_COMMAND, username, week: report.week, leagues: plan.leagues, html, out });
+  if (html) {
+    const path = resolve(out ?? rootingPageName(report.week));
+    writeFileSync(path, renderRootingHtml(rootingView(report), { who: plan.who, builtAtText: `Built ${rootingBuiltAtText(report.builtAt)}.` }));
+    const counted = report.players.for.length + report.players.against.length + report.players.neutral.length;
+    const lines = [
+      `Rooting report${plan.who ? ` for ${shownName(plan.who, 'this manager')}` : ''}: ${report.season ? `${report.season} ` : ''}week ${report.week}`,
+      ...plan.notes,
+      '',
+      `Saved the page (${counted} ${counted === 1 ? 'player' : 'players'}, ${report.leagues.length} of ${report.leagues.length + report.leftOut.length} leagues counted) to`,
+      `  ${path}`,
+      ROOTING_PAGE_WARNING,
+      '',
+      'To save it again without questions:',
+      `  ${repeat}`,
+    ];
+    say(`\n${lines.join('\n')}`);
+    return 0;
+  }
   const text = describeRootingReport(report, { who: plan.who, repeat, notes: plan.notes });
   say(`\n${text.trimEnd()}`);
-  if (args.out) {
+  if (out) {
     const path = resolve(args.out);
     writeFileSync(path, text);
     say(`Saved to ${path}`);
@@ -1463,7 +1488,7 @@ async function planRootingByUsername(username, listed, { isTTY }) {
     if (isTTY) {
       ordered = await askLeagueOrder({ who: shownWho, season: found.season, countable, leftOut });
     } else {
-      notes.push('No terminal to ask in, so the leagues count in the order Sleeper returned them, most important first.');
+      notes.push('No terminal to ask in, so the leagues count in the order Sleeper returned them: first is heaviest.');
       notes.push('Choose the order with --leagues <id>,<id>, or give your own weights with --leagues <id>:<weight>.');
     }
   }

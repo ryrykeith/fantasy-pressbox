@@ -10,6 +10,7 @@
  * Pure: no `node:` imports, no clock, no network.
  */
 import { shownText } from './lib/safeInput.mjs';
+import { rootingBuiltAtText, rootingView } from './rootingView.mjs';
 
 /** A name from Sleeper as it may be printed, or `fallback` when it has none. */
 export const shownName = (name, fallback) => {
@@ -110,73 +111,105 @@ export function parseOrderAnswer(answer, count) {
 /** A weight as typed and printed: 3, 0.5. */
 const weightText = (weight) => String(Number(weight.toFixed(6)));
 
-/** A score with its sign: +5, -2, 0. */
-const scoreText = (score) => (score > 0 ? `+${weightText(score)}` : weightText(score));
-
-/** "QB, BUF" or "QB, free agent", from what Sleeper knows. */
-function playerDetail(row) {
-  const position = row.position ? shownText(row.position) : 'position unknown';
-  const team = row.team ? shownText(row.team) : 'no NFL team';
-  return `${position}, ${team}`;
-}
-
 const leagueName = (league) => shownName(league.name, `League ${league.leagueId}`);
+const playerName = (row) => shownName(row.name, `Player ${row.playerId}`);
 
-/** Which leagues decide a player: "Quill Cup (yours, 3); Ink Bowl (theirs, 1)". */
-function decidingLeagues(row) {
-  return row.leagues
-    .map((entry) => `${leagueName(entry)} (${entry.side === 'mine' ? 'yours' : 'theirs'}, ${weightText(entry.weight)})`)
-    .join('; ');
-}
+/** "QB KC": the position, then the NFL team; '-' when the position is unknown, FA with no team. */
+const playerDetail = (row) => `${shownName(row.position, '-')} ${shownName(row.team, 'FA')}`;
 
-function playerBlock(title, rows) {
-  const lines = [`${title} (${rows.length})`];
-  if (!rows.length) return [...lines, '  nobody'];
-  for (const row of rows) {
-    lines.push(`  ${scoreText(row.score).padStart(4)}  ${shownName(row.name, `Player ${row.playerId}`)} (${playerDetail(row)})`);
-    lines.push(`        ${decidingLeagues(row)}`);
-  }
-  return lines;
+/** The letters of the leagues where a player starts on one side: "A, C". */
+const lettersOn = (row, side) =>
+  row.leagues
+    .filter((entry) => entry.side === side)
+    .map((entry) => entry.letter ?? '?')
+    .join(', ');
+
+const VERDICT_WORDS = Object.freeze({ for: 'root for', against: 'root against', neutral: 'neutral' });
+
+/** The widest a name column grows for alignment; a longer name pushes only its own line. */
+const NAME_COLUMN = 24;
+
+/**
+ * Player lines in aligned columns: name, position and team, (verdict,) 'yours A, B', 'theirs C'.
+ * Widths are taken over every player in the report so all sections line up.
+ */
+function playerColumns(allRows) {
+  const widest = (texts, cap = Infinity) => Math.min(cap, texts.reduce((most, text) => Math.max(most, text.length), 0));
+  const yoursOf = (row) => (lettersOn(row, 'mine') ? `yours ${lettersOn(row, 'mine')}` : '');
+  const widths = {
+    name: widest(allRows.map(playerName), NAME_COLUMN),
+    detail: widest(allRows.map(playerDetail)),
+    verdict: widest(Object.values(VERDICT_WORDS)),
+    yours: widest(allRows.map(yoursOf)),
+  };
+  return (row, { verdict = null } = {}) => {
+    const theirs = lettersOn(row, 'opponent') ? `theirs ${lettersOn(row, 'opponent')}` : '';
+    const cells = [playerName(row).padEnd(widths.name), playerDetail(row).padEnd(widths.detail)];
+    if (verdict) cells.push(VERDICT_WORDS[verdict].padEnd(widths.verdict));
+    cells.push(yoursOf(row).padEnd(widths.yours), theirs);
+    return cells.join('  ').trimEnd();
+  };
 }
 
 /**
- * The report as plain text: Root for, Root against and Neutral, strongest
- * first; the leagues counted, with weights and opponents; the leagues left
- * out and why; when it was built; then the command that repeats it.
+ * The report as plain text, grouped as the page is (rootingView): the leagues
+ * counted, each with its letter, weight and matchup; the players on both
+ * sides; Root for and Root against by group; Neutral; the leagues left out
+ * and why; when it was built; then the command that repeats it. One line per
+ * player, leagues only by letter, no score and no colour codes.
  *
  * @param {object} report        buildRootingReport's output, `leftOut` already holding every league
  * @param {object} [options]
  * @param {string|null} [options.who]       whose report it is (a display name)
  * @param {string|null} [options.repeat]    the command that repeats it without questions
  * @param {string[]} [options.notes]        lines printed before the report (how the order was chosen)
+ * @param {string} [options.timeZone]       the reader's time zone (default: the runtime's)
  */
-export function describeRootingReport(report, { who = null, repeat = null, notes = [] } = {}) {
+export function describeRootingReport(report, { who = null, repeat = null, notes = [], timeZone } = {}) {
+  const view = rootingView(report);
   const lines = [];
   const whose = who ? ` for ${shownName(who, 'this manager')}` : '';
-  lines.push(`Rooting report${whose}: ${report.season ? `${report.season} ` : ''}week ${report.week}`);
+  lines.push(`Rooting report${whose}: ${view.season ? `${view.season} ` : ''}week ${view.week}`);
   for (const note of notes) lines.push(note);
   lines.push('');
-  lines.push(...playerBlock('Root for', report.players.for));
-  lines.push('');
-  lines.push(...playerBlock('Root against', report.players.against));
-  lines.push('');
-  lines.push(...playerBlock('Neutral', report.players.neutral));
-  lines.push('');
-  lines.push(`Leagues counted (${report.leagues.length})`);
-  if (!report.leagues.length) lines.push('  none');
-  for (const league of report.leagues) {
+  lines.push(`Leagues counted (${view.leagues.length}), most important first`);
+  if (!view.leagues.length) lines.push('  none');
+  for (const league of view.leagues) {
     const team = shownName(league.team, 'your team');
-    const opponent = shownName(league.opponent, 'their opponent');
-    const race = league.titleRace === false ? ' [out of the title race]' : '';
-    lines.push(`  ${leagueName(league)}, weight ${weightText(league.weight)}${race}`);
-    lines.push(`    ${team} against ${opponent}`);
+    const opponent = shownName(league.opponent, 'your opponent');
+    const race = league.titleRace === false ? ', out of the title race' : '';
+    lines.push(`  ${league.letter.padEnd(2)} ${leagueName(league)} (weight ${weightText(league.weight)}): ${team} vs ${opponent}${race}`);
+  }
+
+  const groupedRows = (groups) => groups.flatMap((group) => group.players);
+  const line = playerColumns([...view.bothSides, ...groupedRows(view.for), ...groupedRows(view.against), ...view.neutral]);
+  if (view.bothSides.length) {
+    lines.push('');
+    lines.push(`On both sides (${view.bothSides.length})`);
+    for (const row of view.bothSides) lines.push(`  ${line(row, { verdict: row.verdict })}`);
+  }
+  for (const [title, groups] of [
+    ['Root for', view.for],
+    ['Root against', view.against],
+  ]) {
+    lines.push('');
+    lines.push(`${title} (${groupedRows(groups).length})`);
+    if (!groups.length) lines.push('  nobody');
+    for (const group of groups) {
+      lines.push(`  ${group.label} (${group.players.length})`);
+      for (const row of group.players) lines.push(`    ${line(row)}`);
+    }
   }
   lines.push('');
-  lines.push(`Leagues left out (${report.leftOut.length})`);
-  if (!report.leftOut.length) lines.push('  none');
-  for (const league of report.leftOut) lines.push(`  ${leagueName(league)}: ${league.reason}`);
+  lines.push(`Neutral (${view.neutral.length})`);
+  if (!view.neutral.length) lines.push('  nobody');
+  for (const row of view.neutral) lines.push(`  ${line(row)}`);
   lines.push('');
-  lines.push(`Built ${report.builtAt}. Lineups can change until kickoff, so run it again before the games.`);
+  lines.push(`Leagues left out (${view.leftOut.length})`);
+  if (!view.leftOut.length) lines.push('  none');
+  for (const league of view.leftOut) lines.push(`  ${leagueName(league)}: ${league.reason}`);
+  lines.push('');
+  lines.push(`Built ${rootingBuiltAtText(view.builtAt, { timeZone })}. Lineups can change until kickoff, so run it again before the games.`);
   if (repeat) {
     lines.push('');
     lines.push('To build it again without questions:');
@@ -203,18 +236,26 @@ export function withLeaguesLeftOut(report, extra) {
 /**
  * The command that builds the same report again without a question: the
  * week, and every league with its weight (and the team, when no username
- * names it).
+ * names it), and --html and --out as they were given, so the same file is saved again.
  */
-export function rootingRepeatCommand({ cli, username = null, week, leagues }) {
+export function rootingRepeatCommand({ cli, username = null, week, leagues, html = false, out = null }) {
   const parts = leagues.map(
     ({ leagueId, rosterId = null, weight }) => `${leagueId}${!username && rosterId !== null ? `@${rosterId}` : ''}:${weightText(weight)}`,
   );
   const who = username ? ` --username ${quoteForShell(username)}` : '';
-  return `${cli} rooting${who} --week ${week} --leagues ${parts.join(',')}`;
+  const page = html ? ' --html' : '';
+  const file = out ? ` --out ${quoteForShell(out)}` : '';
+  return `${cli} rooting${who} --week ${week} --leagues ${parts.join(',')}${page}${file}`;
 }
+
+/** The file --html saves to when --out names none: in the current folder. */
+export const rootingPageName = (week) => `rooting-week-${week}.html`;
+
+/** Said once, beside the saved page's path. */
+export const ROOTING_PAGE_WARNING = 'The page shows your Sleeper username and your league and team names, so think before sharing it.';
 
 /** A word as a shell reads it back: quoted when it holds anything but plain characters. */
 function quoteForShell(word) {
   const text = String(word);
-  return /^[A-Za-z0-9_.-]+$/.test(text) ? text : `'${text.split("'").join(`'\\''`)}'`;
+  return /^[A-Za-z0-9_./-]+$/.test(text) ? text : `'${text.split("'").join(`'\\''`)}'`;
 }

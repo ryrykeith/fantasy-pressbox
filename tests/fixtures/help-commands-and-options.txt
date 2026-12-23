@@ -51,7 +51,8 @@ Options
   --username <name>             Whose Sleeper leagues the rooting report reads
   --leagues <list>              Rooting report leagues, without asking: IDs in order of importance,
                                 or <id>:<weight> each (0 ignores one); <id>@<roster id> names your team
-  --out <file>                  Also save the rooting report to this file
+  --out <file>                  Also save the rooting report to this file (with --html, the page)
+  --html                        Save the rooting report as a web page (rooting-week-<n>.html, or --out)
   --workspace <folder>          The league folder: its .env, config, data and output
                                 (default: $PRESSBOX_WORKSPACE, else the current folder)
   --help                        Show this message
