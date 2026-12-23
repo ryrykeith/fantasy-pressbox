@@ -21,7 +21,13 @@ GET /league/{league_id}/drafts              draft metadata
 GET /draft/{draft_id}/picks                 draft results
 GET /state/nfl                              the current NFL week
 GET /players/nfl                            every NFL player (~15 MB)
+GET /user/{username}                        a person's user ID and display name (rooting report only)
+GET /user/{user_id}/leagues/nfl/{season}    the leagues a person is in (rooting report only)
 ```
+
+The two `/user` endpoints are used only by the rooting report, which starts
+from a person rather than a league. See
+[the rooting report reads a person](#the-rooting-report-reads-a-person-not-a-league).
 
 Two more, outside `/v1` and outside Sleeper's documented API, are listed under
 [Observed, not documented](#observed-not-documented-player-stats-and-projections).
@@ -186,6 +192,57 @@ Two things are **not known**, and nothing in the code assumes either:
 `roster.taxi` and `roster.reserve` hold IDs also present in `roster.players`.
 They are separated in the roster view so a taxi stash is not mistaken for
 active depth.
+
+## The rooting report reads a person, not a league
+
+`src/sleeper/rooting.mjs` (through `createAccountClient` in
+`src/sleeper/client.mjs`) starts from a username and reads, per league, only
+endpoints already listed above, plus the two user endpoints.
+
+### The user endpoints
+
+- `GET /user/{username}` answers the user object. The username is
+  percent-encoded into the path.
+- `GET /user/{user_id}/leagues/nfl/{season}` answers an array of league
+  objects. The season comes from `/state/nfl`, never typed.
+
+**An unknown username is HTTP 200 with the body `null`, not a 404.** Both
+`getJson` paths therefore end in null (404 returns null, and a 200 whose JSON
+is `null` returns it too), and `findManagerLeagues` treats a null user, or one
+with no `user_id`, as "no such user" and says so by the name the person typed.
+A league ID Sleeper does not know is a 404 and is also null; the league is then
+left out as unreadable (by username) or refused (by league ID).
+
+### Keys never read
+
+The user object carries private fields (observed: `email`, `phone`,
+`real_name`, `token`). Only `user_id` and `display_name` are read from it.
+Nothing else is kept, returned, written or put into an error message;
+`tests/rooting.test.mjs` plants all four in a stub and fails if any value
+appears in a result or a message.
+
+### Matchup shapes the report must tell apart
+
+All from `/league/{league_id}/matchups/{week}`, read for the person's roster
+and its opponent (rosters sharing a `matchup_id`, as in
+[Matchup pairing](#matchup-pairing)). The empty-slot marker `"0"` in
+`starters` is dropped, so only real starters are counted. The report counts
+starters only, never `players`.
+
+| Case | What Sleeper sends | What the report does |
+|---|---|---|
+| Head-to-head | two entries share a `matchup_id`, each with `starters` | counted: mine against theirs |
+| Bye | the roster's `matchup_id` is `null` | left out: `no-opponent` |
+| Guillotine | every roster has a `matchup_id` and no other roster shares it | left out: `no-opponent` (it also finds no other roster to pair) |
+| Best ball | `league.settings.best_ball` is truthy; lineups are chosen for you after the games | left out: `best-ball`, before any matchup is read |
+| Not started | `league.status` is `pre_draft` or `drafting`; there are no lineups | left out: `not-started` |
+| No lineup | the person's `starters` hold only `"0"` or are empty | left out: `no-lineup` |
+| No team | no roster has the person as `owner_id` or in `co_owners` | left out: `no-team` |
+| Unreadable | a request throws, or the league or rosters answer null | left out: `unreadable`; other leagues still count |
+
+A weight of 0 is left out as `ignored` without fetching the league's rosters
+or matchups. A league the person did not list in `--leagues` is left out by
+the command as `not-listed` and never read.
 
 ## Observed, not documented: player stats and projections
 

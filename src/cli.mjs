@@ -12,7 +12,19 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { getProvider, providerDisplayName } from './providers.mjs';
+import { askUntil } from './ask.mjs';
+import { findManagerLeagues, getProvider, leagueTeams, loadRootingReport, providerDisplayName } from './providers.mjs';
+import { buildRootingReport, weightsFromOrder } from './rooting.mjs';
+import {
+  NOT_LISTED,
+  describeRootingReport,
+  parseOrderAnswer,
+  parseRootingLeagues,
+  rootingRepeatCommand,
+  shownName,
+  withLeaguesLeftOut,
+} from './rootingCommand.mjs';
+import { createDiskPlayerCache, userCacheDir } from './diskPlayerCache.mjs';
 import { ESPN_COOKIE_HELP } from './init.mjs';
 import {
   LEAGUE_ID_KEYS,
@@ -169,6 +181,13 @@ const OTHER_COMMANDS = [
     [
       'ESPN leagues: import pages you saved from ESPN in your browser',
       '(run it with no files to see the addresses to save)',
+    ],
+  ],
+  [
+    'rooting --username <name>',
+    [
+      'Who to root for this week across all your Sleeper leagues',
+      '(no league folder needed, and no AI: asks which leagues matter most)',
     ],
   ],
 ];
@@ -785,28 +804,14 @@ async function catchUpEditions(config, args, ctx, { lastCompleted, choice }) {
  * with a default that Enter keeps. A wrong answer is asked again.
  */
 async function askCatchUpChoices() {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    const askUntil = async (question, parse) => {
-      while (true) {
-        try {
-          return parse(await rl.question(question));
-        } catch (error) {
-          say(`  ${error.message}`);
-        }
-      }
-    };
-    say('');
-    const editions = await askUntil(
-      `Which editions? ${CATCH_UP_EDITIONS.join(', ')} or none, joined by commas [${DEFAULT_CATCH_UP_EDITIONS.join(',')}]: `,
-      (answer) => (answer.trim() === '' ? [...DEFAULT_CATCH_UP_EDITIONS] : parseCatchUpEditions(answer)),
-    );
-    if (editions.length === 0) return { editions, weeks: { all: true } };
-    const weeks = await askUntil('How many weeks, oldest first? A number, a range (8-10) or all [all]: ', parseCatchUpWeeks);
-    return { editions, weeks };
-  } finally {
-    rl.close();
-  }
+  say('');
+  const editions = await askUntil(
+    `Which editions? ${CATCH_UP_EDITIONS.join(', ')} or none, joined by commas [${DEFAULT_CATCH_UP_EDITIONS.join(',')}]: `,
+    (answer) => (answer.trim() === '' ? [...DEFAULT_CATCH_UP_EDITIONS] : parseCatchUpEditions(answer)),
+  );
+  if (editions.length === 0) return { editions, weeks: { all: true } };
+  const weeks = await askUntil('How many weeks, oldest first? A number, a range (8-10) or all [all]: ', parseCatchUpWeeks);
+  return { editions, weeks };
 }
 
 /**
@@ -1349,6 +1354,194 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/**
+ * The rooting report (src/rooting.mjs): who to root for this week across
+ * every Sleeper league a person plays in. Arithmetic only: no AI provider,
+ * no prompt. It needs no league folder: no .env is read, nothing is written
+ * to the current folder (the player list is cached in the OS cache folder),
+ * and the report is saved only to the file --out names.
+ *
+ * In a terminal it asks what it was not told (the order of importance, or
+ * which team is theirs in each league); without one it uses Sleeper's order,
+ * and says so, or refuses when a team cannot be known. Everything typed is
+ * checked before the report is built. It ends with the command that builds
+ * the same report again without a question.
+ */
+async function commandRooting(args, { isTTY = Boolean(process.stdin.isTTY && process.stdout.isTTY) } = {}) {
+  for (const option of OPTIONS) {
+    if (!option.flag || option.name === 'help' || args[option.name] === undefined) continue;
+    if (!option.commands.includes('rooting')) {
+      throw new Error(`rooting does not take ${option.flag}. It reads only Sleeper, and calls no AI.`);
+    }
+  }
+  if (args._.length > 1) throw new Error(`rooting takes no "${shownName(args._[1], '')}". Options start with --; try --help.`);
+  if (args.week !== undefined && !(Number.isInteger(args.week) && args.week > 0)) {
+    throw new Error('--week must be a week number (1, 2, 3, ...).');
+  }
+  const listed = args.leagues === undefined ? null : parseRootingLeagues(args.leagues);
+  const username = typeof args.username === 'string' && args.username.trim() ? args.username.trim() : null;
+  if (!username && !listed) {
+    throw new Error(
+      `rooting needs a Sleeper username: ${CLI_COMMAND} rooting --username <name>\n` +
+        'Or name the leagues with --leagues <id>,<id> and pick your team in each.',
+    );
+  }
+
+  const plan = username
+    ? await planRootingByUsername(username, listed, { isTTY })
+    : await planRootingByLeagueIds(listed, { isTTY });
+
+  const playerCache = createDiskPlayerCache({ cacheDir: userCacheDir() });
+  const week = args.week ?? null;
+  let report;
+  if (plan.leagues.length) {
+    report = await loadRootingReport({ leagues: plan.leagues, week, playerCache });
+  } else {
+    const theWeek = week ?? plan.week;
+    if (!theWeek) throw new Error('Sleeper did not say which week it is; pass --week <n>.');
+    report = buildRootingReport({ season: plan.season, week: theWeek, builtAt: new Date().toISOString(), leagues: [] });
+  }
+  report = withLeaguesLeftOut(report, plan.leftOut);
+
+  const repeat = rootingRepeatCommand({ cli: CLI_COMMAND, username, week: report.week, leagues: plan.leagues });
+  const text = describeRootingReport(report, { who: plan.who, repeat, notes: plan.notes });
+  say(`\n${text.trimEnd()}`);
+  if (args.out) {
+    const path = resolve(args.out);
+    writeFileSync(path, text);
+    say(`Saved to ${path}`);
+  }
+  return 0;
+}
+
+/**
+ * The leagues of a username, and their weights: from --leagues, from the
+ * order typed at the prompt, or (no terminal) Sleeper's order. Every league
+ * the person has ends up in `leagues` (read for the report) or `leftOut`
+ * (with its reason). An ID in --leagues that is not theirs is refused.
+ */
+async function planRootingByUsername(username, listed, { isTTY }) {
+  const found = await findManagerLeagues({ username });
+  const who = found.account.displayName;
+  const shownWho = shownName(who, username);
+  const all = found.leagues;
+  const notes = [];
+  const reasonOf = (league) => ({ leagueId: league.leagueId, name: league.name, reason: league.reason, code: league.code });
+
+  if (listed) {
+    for (const entry of listed.leagues) {
+      if (!all.some((league) => league.leagueId === entry.leagueId)) {
+        throw new Error(
+          `--leagues: league ${entry.leagueId} is not one of ${shownWho}'s Sleeper leagues in ${found.season}.` +
+            (all.length ? ` Theirs are ${all.map((league) => league.leagueId).join(', ')}.` : ' Sleeper lists none.'),
+        );
+      }
+      if (entry.rosterId !== null) {
+        throw new Error(`--leagues: "@${entry.rosterId}" names a team, which is only for use without --username.`);
+      }
+    }
+    const weights = listed.weighted
+      ? new Map(listed.leagues.map((entry) => [entry.leagueId, entry.weight]))
+      : weightsFromOrder(listed.leagues.map((entry) => entry.leagueId));
+    const leagues = [];
+    const leftOut = [];
+    for (const entry of listed.leagues) {
+      const league = all.find((candidate) => candidate.leagueId === entry.leagueId);
+      if (league.canCount) leagues.push({ leagueId: league.leagueId, rosterId: league.rosterId, weight: weights.get(league.leagueId) });
+      else leftOut.push(reasonOf(league));
+    }
+    for (const league of all.filter((candidate) => !weights.has(candidate.leagueId))) {
+      leftOut.push(league.canCount ? { leagueId: league.leagueId, name: league.name, ...NOT_LISTED } : reasonOf(league));
+    }
+    return { who, season: found.season, week: found.week, leagues, leftOut, notes };
+  }
+
+  const countable = all.filter((league) => league.canCount);
+  const leftOut = all.filter((league) => !league.canCount).map(reasonOf);
+  let ordered = countable;
+  if (countable.length > 1) {
+    if (isTTY) {
+      ordered = await askLeagueOrder({ who: shownWho, season: found.season, countable, leftOut });
+    } else {
+      notes.push('No terminal to ask in, so the leagues count in the order Sleeper returned them, most important first.');
+      notes.push('Choose the order with --leagues <id>,<id>, or give your own weights with --leagues <id>:<weight>.');
+    }
+  }
+  const weights = weightsFromOrder(ordered.map((league) => league.leagueId));
+  const leagues = ordered.map((league) => ({ leagueId: league.leagueId, rosterId: league.rosterId, weight: weights.get(league.leagueId) }));
+  return { who, season: found.season, week: found.week, leagues, leftOut, notes };
+}
+
+/** Lists the leagues numbered and asks their order of importance. Enter keeps the order shown. */
+async function askLeagueOrder({ who, season, countable, leftOut }) {
+  say(`\n${who}'s Sleeper leagues in ${season}:`);
+  countable.forEach((league, index) => {
+    const teams = Number.isInteger(league.teams) ? ` (${league.teams} teams)` : '';
+    say(`  ${index + 1}. ${shownName(league.name, `League ${league.leagueId}`)}${teams}`);
+  });
+  if (leftOut.length) {
+    say('Not counted:');
+    for (const league of leftOut) say(`  ${shownName(league.name, `League ${league.leagueId}`)}: ${league.reason}`);
+  }
+  const answer = await askUntil(
+    'Order of importance, most important first: the numbers joined by commas ' +
+      `[${countable.map((_, index) => index + 1).join(',')}]: `,
+    (text) => parseOrderAnswer(text, countable.length),
+  );
+  return answer.map((index) => countable[index]);
+}
+
+/**
+ * League IDs without a username: each league is looked up (an unknown ID is
+ * refused), and the person's team in each is the one named with @<roster id>
+ * or, in a terminal, the one they pick. Without a terminal and without the
+ * team named, a username is needed.
+ */
+async function planRootingByLeagueIds(listed, { isTTY }) {
+  const weights = listed.weighted
+    ? new Map(listed.leagues.map((entry) => [entry.leagueId, entry.weight]))
+    : weightsFromOrder(listed.leagues.map((entry) => entry.leagueId));
+  const looked = [];
+  for (const entry of listed.leagues) {
+    const info = await leagueTeams({ leagueId: entry.leagueId });
+    if (entry.rosterId !== null && !info.teams.some((team) => team.rosterId === entry.rosterId)) {
+      throw new Error(
+        `--leagues: ${shownName(info.name, `league ${entry.leagueId}`)} (${entry.leagueId}) has no roster ${entry.rosterId}; ` +
+          `its roster ids are ${info.teams.map((team) => team.rosterId).join(', ')}.`,
+      );
+    }
+    looked.push({ entry, info });
+  }
+  const unnamed = looked.filter(({ entry }) => entry.rosterId === null && weights.get(entry.leagueId) > 0);
+  if (unnamed.length && !isTTY) {
+    throw new Error(
+      'A Sleeper username is needed to know which team is yours: add --username <name>, ' +
+        `or name your team in each league as <id>@<roster id> (league ${unnamed[0].entry.leagueId} names none).`,
+    );
+  }
+  const leagues = [];
+  for (const { entry, info } of looked) {
+    let rosterId = entry.rosterId;
+    if (rosterId === null && weights.get(entry.leagueId) > 0) rosterId = await askTeam(info);
+    leagues.push({ leagueId: entry.leagueId, rosterId, weight: weights.get(entry.leagueId) });
+  }
+  return { who: null, season: null, week: null, leagues, leftOut: [], notes: [] };
+}
+
+/** Lists a league's teams by roster id and asks which is theirs. */
+async function askTeam(info) {
+  say(`\nWhich team is yours in ${shownName(info.name, `league ${info.leagueId}`)}?`);
+  for (const team of info.teams) {
+    const manager = team.manager ? ` (${shownName(team.manager, '')})` : '';
+    say(`  ${team.rosterId}. ${shownName(team.team, `Roster ${team.rosterId}`)}${manager}`);
+  }
+  return askUntil('Your team\'s number: ', (text) => {
+    const rosterId = Number(text.trim());
+    if (!info.teams.some((team) => team.rosterId === rosterId)) throw new Error('Type one of the numbers shown.');
+    return rosterId;
+  });
+}
+
 /* -------------------------------------------------------------------- main */
 
 async function main() {
@@ -1368,6 +1561,8 @@ async function main() {
   // neither may the one a league file is imported into.
   if (command === 'init') return commandInit(args);
   if (command === 'import-league') return commandImportLeague(args);
+  // No league folder: no .env, so no AI provider setting, is ever read.
+  if (command === 'rooting') return commandRooting(args);
 
   const config = loadConfig({ workspaceRoot: resolveWorkspaceRoot({ flag: args.workspace }) });
 

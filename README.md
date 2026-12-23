@@ -28,6 +28,7 @@ comes from your league's real data.
 - [Your first edition](#your-first-edition)
 - [Your weekly routine](#your-weekly-routine)
 - [Commands](#commands)
+- [The rooting report](#the-rooting-report)
 - [Two ways to write the posts](#two-ways-to-write-the-posts)
 - [Configuration](#configuration)
   - [Changing the rank emoji](#-changing-the-rank-emoji)
@@ -725,6 +726,7 @@ terminal). Only `init`, `import-league` and `check` work without one.
 | `fantasy-pressbox record <file> --task <name>` | File a finished edition you pasted back from a chat. `<name>` is `preview`, `survival-preview`, `rankings`, `survival-rankings`, `preseason-rankings` or `postseason` (the final rankings, which no command builds yet). |
 | `fantasy-pressbox check <file>` | Check a file of posts against the league's post length limit (`POST_MAX_LENGTH`). It warns when a reply has lost its blank lines, which is what highlighting and copying does; use the chat's copy button. |
 | `fantasy-pressbox grade` | Show how last week's predictions actually did. |
+| `fantasy-pressbox rooting --username <name>` | Who to root for this week across every Sleeper league you play in. Separate from the league coverage, needs no league folder and calls no AI. See [The rooting report](#the-rooting-report). |
 | `fantasy-pressbox migrate <folder>` | Copy this league — `.env`, league settings, `data/` and `output/` — into a new folder. Nothing is removed. See [Moving a league](#moving-a-league). |
 | `fantasy-pressbox export-league [file]` | Save this league's history and settings as one league file (by default in `output/`). It never holds your AI key or ESPN cookies. See [A league file](#a-league-file). |
 | `fantasy-pressbox import-league <file>` | Turn a league file into a league folder: this folder, or the one `--workspace` names. It refuses a folder that already holds a league. |
@@ -745,7 +747,114 @@ Useful options:
 | `--weeks 2` | How many missed weeks `catch-up` builds, oldest first, or a range such as `--weeks 8-10` (default: all of them). |
 | `--refresh-market` | Fetch trade values again instead of reusing the ones saved for that week. |
 | `--refresh-players` | Re-download the NFL player list instead of using the cached copy. |
+| `--username <name>` | Whose Sleeper leagues `rooting` reads. |
+| `--leagues 111,222` | The leagues `rooting` counts, in order of importance, without asking. `111:3,222:1` gives your own weights; `111@4` names your team (roster id 4) in a league. |
+| `--out <file>` | Also save the rooting report to this file. |
 | `--workspace <folder>` | Use a league folder other than the one you are in. `PRESSBOX_WORKSPACE` does the same. |
+
+---
+
+## The rooting report
+
+If you play in several Sleeper leagues, a player on your team in one league is
+often on your opponent's in another. The rooting report answers one question:
+**who should I root for this week, and who against?**
+
+It is separate from the league coverage. It is not an edition, it builds no
+prompt and it calls no AI, so `--generate`, your API key and your league's
+`.env` have nothing to do with it. It needs no league folder: it reads Sleeper
+for the username (or league IDs) you give it, writes nothing into the folder
+you are in (the NFL player list is cached in your system's cache folder), and
+saves the report only if you pass `--out`. It is Sleeper only; an ESPN league is
+never read or counted.
+
+### How the weights work
+
+Each league gets a weight, a number of 0 or more. By default the weights come
+from the order you put the leagues in, most important first: with *n* leagues
+the first weighs *n*, the next *n* − 1, and the last 1. Or give your own
+numbers with `--leagues <id>:<weight>`; a weight of 0 ignores that league.
+
+A player's score is:
+
+- **plus** the league's weight for every league where *you* start him, and
+- **minus** the league's weight for every league where *your opponent* starts him.
+
+Above 0, root for him. Below 0, root against him. Exactly 0 with a start on
+each side is neutral. Only starters count; a player on a bench, or in an empty
+slot, does not.
+
+**A worked example.** Three invented leagues, in order of importance, so
+the weights are 3, 2 and 1:
+
+| League | Weight | Your starters | Your opponent's starters |
+|---|---|---|---|
+| Quill Cup | 3 | Avery Quill, Cato Wren | Bram Ostler |
+| Ink Bowl | 2 | Avery Quill | Cato Wren |
+| Margin League | 1 | Bram Ostler | Avery Quill, Cato Wren |
+
+| Player | Sum | Verdict |
+|---|---|---|
+| Avery Quill | 3 + 2 - 1 = +4 | root for |
+| Bram Ostler | -3 + 1 = -2 | root against |
+| Cato Wren | 3 - 2 - 1 = 0 | neutral |
+
+Avery is yours in the two heaviest leagues and against you in the lightest,
+so he is worth rooting for. Bram is yours only in the lightest league and
+against you in the heaviest. Cato is yours in the heaviest league and against
+you in the other two, which cancel it out. A big weight on one league has the
+same effect as "my top league always wins": give it a 10 and it outvotes the
+rest.
+
+`tests/rooting-readme.test.mjs` runs this example through the same code the
+command uses, so the table cannot drift from what the report returns.
+
+### Running it
+
+```bash
+fantasy-pressbox rooting --username quillfan
+```
+
+In a terminal it lists your leagues and asks for their order of importance
+(Enter keeps the order shown). Without a terminal it uses the order Sleeper
+returned them in, and says so. It finishes by printing the command that
+repeats the same report without a question.
+
+| Option | What it does |
+|---|---|
+| `--username <name>` | Whose Sleeper leagues to read. |
+| `--leagues <list>` | Which leagues count, without asking. `111,222` lists them in order of importance (the first weighs most); `111:3,222:1` gives each its own weight, 0 or more (every league needs one, or none does). `111@4` names your team by roster id, for use **without** `--username`. |
+| `--week <n>` | A specific week instead of Sleeper's current one. |
+| `--out <file>` | Also save the report to this file. |
+
+With only league IDs and no username, it asks which team is yours in each
+league, or reads it from `<id>@<roster id>`. Every other option belongs to the
+league editions, and `rooting` refuses it rather than ignore it.
+
+The report lists who to root for, root against and feel neutral about, strongest
+first, with the leagues that decide each player. Below them are the leagues it
+counted (weight, your team, your opponent, and in a playoff week whether the
+title is still in reach), and the leagues it left out.
+
+### What is left out, and why
+
+Every league you play in is either counted or listed as left out with its
+reason; none disappears silently.
+
+| Left out | Why |
+|---|---|
+| Not started | The league has not finished its draft, so nobody has a lineup yet. |
+| Best ball | Lineups are not set in advance, so there is no "starts him" to count. |
+| No opponent this week | A bye week, or a format with no head-to-head games, such as guillotine. There is nobody to root against. |
+| No team | You have no team in that league. |
+| Empty lineup | Your lineup for the week is empty. |
+| Weight 0 | You chose to ignore it. Nothing more is fetched for it. |
+| Not in `--leagues` | You named some of your leagues and not this one. |
+| Could not be read | Sleeper failed on that league. The others still count. |
+
+Names that come from Sleeper (players, leagues, teams, managers) are printed
+with control characters removed. Sleeper's user record also carries an email,
+phone number, real name and token; none of those is ever read, kept or printed.
 
 ---
 

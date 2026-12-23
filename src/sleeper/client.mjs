@@ -126,4 +126,34 @@ export function createClient({ leagueId, playerCache = null }) {
   };
 }
 
+/**
+ * The calls the rooting report needs (src/sleeper/rooting.mjs), which start
+ * from a person rather than a league, so they cannot go through createClient.
+ * Every league call takes its league ID. The same getJson as above: its
+ * retries, its 429 handling, and null for a 404.
+ *
+ * `user` answers null for a name Sleeper does not know: Sleeper says HTTP 200
+ * with a null body for it (observed 2026-12-23), and 404 is read as null too.
+ * The user object also carries private fields (email, phone, real_name,
+ * token); callers read user_id and display_name only.
+ *
+ * `players` fetches the whole player file every time: the caller puts it
+ * behind a playerCache.
+ */
+export function createAccountClient() {
+  const id = (value) => encodeURIComponent(String(value));
+  return {
+    state: () => getJson(`${BASE}/state/nfl`),
+    user: (username) => getJson(`${BASE}/user/${id(username)}`),
+    userLeagues: (userId, season) => getJson(`${BASE}/user/${id(userId)}/leagues/nfl/${id(season)}`),
+    league: (leagueId) => getJson(`${BASE}/league/${id(leagueId)}`),
+    users: (leagueId) => getJson(`${BASE}/league/${id(leagueId)}/users`),
+    rosters: (leagueId) => getJson(`${BASE}/league/${id(leagueId)}/rosters`),
+    matchups: (leagueId, week) => getJson(`${BASE}/league/${id(leagueId)}/matchups/${id(week)}`),
+    winnersBracket: (leagueId) => getJson(`${BASE}/league/${id(leagueId)}/winners_bracket`),
+    losersBracket: (leagueId) => getJson(`${BASE}/league/${id(leagueId)}/losers_bracket`),
+    players: () => getJson(PLAYERS_URL),
+  };
+}
+
 export { SleeperError };

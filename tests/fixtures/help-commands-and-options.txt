@@ -28,6 +28,8 @@ Commands
   import-espn [--week <n>] <files>
                                 ESPN leagues: import pages you saved from ESPN in your browser
                                 (run it with no files to see the addresses to save)
+  rooting --username <name>     Who to root for this week across all your Sleeper leagues
+                                (no league folder needed, and no AI: asks which leagues matter most)
 
 Options
   --week <n>                    Which week to work on (default: worked out from Sleeper)
@@ -46,6 +48,10 @@ Options
   --refresh-market              Fetch trade values again instead of reusing the week's saved ones
   --early                       Run the tank watch before its start week
   --team <name|id>              Which team a five-year plan is about: its name or roster id
+  --username <name>             Whose Sleeper leagues the rooting report reads
+  --leagues <list>              Rooting report leagues, without asking: IDs in order of importance,
+                                or <id>:<weight> each (0 ignores one); <id>@<roster id> names your team
+  --out <file>                  Also save the rooting report to this file
   --workspace <folder>          The league folder: its .env, config, data and output
                                 (default: $PRESSBOX_WORKSPACE, else the current folder)
   --help                        Show this message

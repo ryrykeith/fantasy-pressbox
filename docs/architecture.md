@@ -280,6 +280,9 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/options.mjs` | `EDITIONS` and `OPTIONS`, the descriptors both surfaces read: each edition's command, formats, and whether it is recordable or forward-looking; each option's flag, values, default, help line, the editions it changes, and whether only the CLI offers it. `parseArgs` is built from them. No `node:` imports |
 | `src/edition.mjs` | The steps of an edition, shared by the CLI and the website: `prepareEdition` (every refusal, open, resolve the week, capture, build the context and the prompt), `openLeagueOnSurface` (the league opened for a surface: `refuseCliOnly` first, so off the command line an ESPN league on `ESPN_ROUTE=fetch` is refused before any client exists; the CLI passes `surface: 'cli'`, and `fantasy-pressbox/core` exports it as `openLeague`) and `recordEdition` (file a reply's machine-readable tail, then keep the whole reply). No `node:` imports, directly or through anything it imports |
 | `src/cli.mjs` | Commands and human-facing output: finds the league folder, calls `prepareEdition`/`recordEdition`, writes files, and makes the optional AI call. `--help` is built from the descriptors |
+| `src/rooting.mjs` | The rooting report's platform-free half: `weightsFromOrder`, `buildRootingReport` and the written-down reasons a league is left out ([The rooting report](#the-rooting-report)). Pure, no `node:` imports, no prompt |
+| `src/sleeper/rooting.mjs` | The rooting report's Sleeper half: a person's leagues by username, one league's teams, and each counted league's matchup turned into `buildRootingReport`'s input. Reached through `src/providers.mjs` |
+| `src/rootingCommand.mjs` | The `rooting` command's words: reading `--leagues` and the order typed at the prompt, and printing the report as plain text. The command itself is in `src/cli.mjs` |
 | `src/core/index.mjs` | The `fantasy-pressbox/core` browser entry. Re-exports only; `tests/core-purity.test.mjs` fails if anything it reaches imports `node:` or the AI call |
 | `src/welcome.mjs` | How the CLI talks someone through starting: the command line its advice prints (global install, npx, a project's node_modules, or a clone), the banner, the getting-started steps and the weekly routine |
 
@@ -1181,6 +1184,37 @@ matchups gets no rivalry blocks, whatever is passed in.
 How hot a rivals' matchup is written is editorial: the preview and recap
 prompts take it one step above `roast_intensity`, for that post only, and
 `config/editorial.yml` says so. The code does not compute an intensity.
+
+### The rooting report
+
+The one thing here that is not an edition and not about one league. It takes a
+person's Sleeper leagues and says which players to root for, against, or feel
+neutral about this week. It is not part of the pipeline above: no league folder,
+no store, no snapshot, and nothing is recorded.
+
+- **Where it sits.** `src/rooting.mjs` is the arithmetic and knows no platform:
+  it takes leagues already read (`{ leagueId, weight, starters: { mine,
+  opponent } }` or a left-out code) and returns the report. Sleeper's half,
+  `src/sleeper/rooting.mjs`, fetches and normalizes, and `src/providers.mjs`
+  is the only door to it, as for every provider. Sleeper's field names stop in
+  that half.
+- **Shared.** `src/core/index.mjs` exports `weightsFromOrder`,
+  `buildRootingReport` and the three reads, so the CLI (`rooting` in
+  `src/cli.mjs`, with its words in `src/rootingCommand.mjs`) and the website
+  give the same answer from the same code. The reads take a `client`, so the
+  website supplies its own pacing; the CLI uses `createAccountClient`.
+- **It never builds a prompt.** It calls no AI provider, imports nothing from
+  `src/generate.mjs` or `src/promptContext.mjs`, and has no prompt file. Each
+  score is a sum of league weights (weight where the person starts the player,
+  minus weight where the opponent does), so the same facts always give the same
+  report; `builtAt` is passed in, never read from a clock.
+- **Nothing is dropped silently.** A league is counted or listed as left out
+  with a reason from `LEFT_OUT_REASONS`; an unreadable league leaves out only
+  itself.
+
+Sleeper only. ESPN is refused in the coverage matrix (`docs/espn-data.md`).
+The Sleeper endpoints and the matchup shapes it reads are in
+[`docs/sleeper-data.md`](sleeper-data.md#the-rooting-report-reads-a-person-not-a-league).
 
 ## State
 

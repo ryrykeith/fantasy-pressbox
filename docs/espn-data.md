@@ -1015,6 +1015,7 @@ editions that no command builds yet.
 | `survival-rankings` | **Refused**: "guillotine leagues are not supported on ESPN in this version (v1)" (decision 9). | **verified**: `tests/espn-capability-gates.test.mjs`. |
 | `record` | **Supported.** It files a pasted preview's predictions or a pasted ranking. It opens the league, so it refuses whatever opening the league refuses (below). | **assumed**: it opens the league from ESPN's responses. `tests/espn-editions.test.mjs`. |
 | `check` | **Supported.** It counts a pasted reply's posts against the post length limit. It needs no league and reads no ESPN data. | **verified**: `tests/espn-editions.test.mjs` runs it on both routes. |
+| `rooting` | **Supported** on Sleeper only: not offered for ESPN. It reads no league folder and no `LEAGUE_PROVIDER`; it looks up a Sleeper username or Sleeper league IDs, so an ESPN league is never read or counted. | **assumed**: it calls only Sleeper's API. `tests/rooting-command.test.mjs`. |
 | `grade` | **Supported.** It scores recorded predictions against the week's results. **Refused** for a multi-week matchup period. | **assumed**: as `recap`. `tests/espn-editions.test.mjs`, `tests/espn-multi-week.test.mjs`. |
 
 Opening the league refuses every command that needs it (all but `init`,

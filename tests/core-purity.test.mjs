@@ -152,7 +152,8 @@ test('core exports the documented surface and nothing that fetches from ESPN', a
     'recordEdition', 'gradePredictions', 'inspectLeague', 'loadAssets', 'readSavedFiles',
     'classifySaved', 'parseSavedFile', 'importedWeekBundle', 'leaguePageFreshness',
     'staleLeagueNotice', 'espnImportLinks', 'EspnImportError', 'EspnStaleLeagueError',
-    'EspnShapeError',
+    'EspnShapeError', 'weightsFromOrder', 'buildRootingReport', 'findManagerLeagues', 'leagueTeams',
+    'loadRootingReport',
   ];
   assert.deepEqual(Object.keys(core).sort(), [...expected].sort());
 });
