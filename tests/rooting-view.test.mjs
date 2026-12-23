@@ -1,0 +1,268 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { buildRootingReport } from '../src/rooting.mjs';
+import { leagueLetter, renderRootingHtml, rootingGroup, rootingView } from '../src/rootingView.mjs';
+import * as core from '../src/core/index.mjs';
+
+// Every league, team, player and account name here is invented.
+
+const BUILT_AT = '2026-12-20T17:00:00.000Z';
+
+const PLAYERS = {
+  p1: { name: 'Avery Quill', position: 'QB', team: 'KC' },
+  p2: { name: 'Bram Ostler', position: 'RB', team: 'DET' },
+  p3: { name: 'Cato Wren', position: 'WR', team: 'MIA' },
+  p4: { name: 'Dace Holloway', position: 'TE', team: 'SF' },
+  p5: { name: 'Ezra Pell', position: 'WR', team: 'BUF' },
+  p6: { name: 'Fenn Marlow', position: 'RB', team: 'PHI' },
+  p7: { name: 'Gale Thorn', position: 'K', team: 'GB' },
+};
+
+const league = (leagueId, name, weight, mine, opponent, extra = {}) => ({
+  leagueId,
+  name,
+  weight,
+  team: `${name} Team`,
+  opponent: `${name} Rival`,
+  titleRace: null,
+  starters: { mine, opponent },
+  ...extra,
+});
+
+/** Four leagues weighted 4, 3, 2 and 1; one player per score, plus both-sides and neutral cases. */
+function sampleReport({ names = {}, players = PLAYERS } = {}) {
+  return buildRootingReport({
+    season: '2026',
+    week: 16,
+    builtAt: BUILT_AT,
+    players,
+    leagues: [
+      league('L4', names.L4 ?? 'Quill Cup', 4, ['p1', 'p5'], ['p6'], { titleRace: false }),
+      league('L3', names.L3 ?? 'Ink Bowl', 3, ['p2'], ['p5', 'p7']),
+      league('L2', names.L2 ?? 'Slate League', 2, ['p3', 'p7'], ['p6']),
+      league('L1', names.L1 ?? 'Fern Trophy', 1, ['p4'], ['p7']),
+      { leagueId: 'L0', name: names.L0 ?? 'Dusty League', weight: 2, leftOut: 'no-opponent' },
+      { leagueId: 'LZ', name: 'Old Keeper', weight: 0 },
+    ],
+  });
+}
+
+const allViewPlayers = (view) => [
+  ...view.for.flatMap((group) => group.players),
+  ...view.against.flatMap((group) => group.players),
+  ...view.neutral,
+];
+
+test('league letters run A to Z, then AA, AB', () => {
+  assert.deepEqual([0, 1, 25, 26, 27, 51, 52].map(leagueLetter), ['A', 'B', 'Z', 'AA', 'AB', 'AZ', 'BA']);
+});
+
+test('with weights 4, 3, 2 and 1, scores 4, 3, 2 and 1 fall in Most, Some, Some and A little', () => {
+  assert.deepEqual([4, 3, 2, 1].map((score) => rootingGroup(score, 4)), ['Most', 'Some', 'Some', 'A little']);
+  assert.deepEqual([-4, -3, -2, -1].map((score) => rootingGroup(score, 4)), ['Most', 'Some', 'Some', 'A little']);
+
+  const view = rootingView(sampleReport());
+  const groupOf = Object.fromEntries(
+    [...view.for, ...view.against].flatMap((group) => group.players.map((row) => [row.name, group.label])),
+  );
+  assert.equal(groupOf['Avery Quill'], 'Most'); // 4
+  assert.equal(groupOf['Bram Ostler'], 'Some'); // 3
+  assert.equal(groupOf['Cato Wren'], 'Some'); // 2
+  assert.equal(groupOf['Dace Holloway'], 'A little'); // 1
+  assert.equal(groupOf['Fenn Marlow'], 'Most'); // -6
+});
+
+test('custom weights 10 and 1 give Most only to 10 and above', () => {
+  const report = buildRootingReport({
+    week: 3,
+    builtAt: BUILT_AT,
+    players: PLAYERS,
+    leagues: [league('big', 'Big One', 10, ['p1', 'p2'], ['p3']), league('small', 'Small One', 1, ['p1', 'p4'], ['p2'])],
+  });
+  const view = rootingView(report);
+  const groups = Object.fromEntries(view.for.map((group) => [group.label, group.players.map((row) => row.score)]));
+  assert.deepEqual(groups, { Most: [11], Some: [9], 'A little': [1] });
+  assert.deepEqual(view.against.map((group) => group.label), ['Most']);
+  assert.equal(rootingGroup(9.99, 10), 'Some');
+  assert.equal(rootingGroup(5, 10), 'Some');
+  assert.equal(rootingGroup(4.9, 10), 'A little');
+});
+
+test('rootingView letters the counted leagues, keeps every player and lists both sides first', () => {
+  const report = sampleReport();
+  const before = JSON.stringify(report);
+  const view = rootingView(report);
+  assert.equal(JSON.stringify(report), before, 'the report is not changed');
+
+  assert.deepEqual(Object.keys(view).sort(), ['against', 'bothSides', 'builtAt', 'for', 'leagues', 'leftOut', 'neutral', 'season', 'week'].sort());
+  assert.deepEqual(view.leagues.map((l) => [l.leagueId, l.letter]), [['L4', 'A'], ['L3', 'B'], ['L2', 'C'], ['L1', 'D']]);
+  assert.deepEqual(view.leftOut.map((l) => l.leagueId).sort(), ['L0', 'LZ']);
+
+  const reportRows = [...report.players.for, ...report.players.against, ...report.players.neutral];
+  assert.equal(allViewPlayers(view).length, reportRows.length);
+  for (const row of allViewPlayers(view)) {
+    const original = reportRows.find((r) => r.playerId === row.playerId);
+    assert.equal(row.score, original.score);
+    assert.equal(row.position, original.position);
+    for (const entry of row.leagues) {
+      assert.equal(entry.letter, view.leagues.find((l) => l.leagueId === entry.leagueId).letter);
+      assert.ok(['mine', 'opponent'].includes(entry.side));
+    }
+  }
+  for (const group of [...view.for, ...view.against]) assert.ok(group.players.length, 'empty groups are dropped');
+
+  // Ezra Pell: yours in A (4), against you in B (3): root for. Gale Thorn: yours in C, against in B and D: -2.
+  assert.deepEqual(
+    view.bothSides.map((row) => [row.name, row.verdict, row.yours, row.against]),
+    [
+      ['Ezra Pell', 'for', ['A'], ['B']],
+      ['Gale Thorn', 'against', ['C'], ['B', 'D']],
+    ],
+  );
+  // A player on both sides is in its own group too.
+  assert.ok(allViewPlayers(view).some((row) => row.name === 'Ezra Pell'));
+  assert.ok(allViewPlayers(view).some((row) => row.name === 'Gale Thorn'));
+});
+
+test('a both-sides player who cancels out is neutral and listed after for and against', () => {
+  const report = buildRootingReport({
+    week: 2,
+    builtAt: BUILT_AT,
+    players: PLAYERS,
+    leagues: [league('a', 'Alpha', 2, ['p1', 'p2'], ['p3']), league('b', 'Beta', 2, ['p3'], ['p1'])],
+  });
+  const view = rootingView(report);
+  assert.deepEqual(view.bothSides.map((row) => [row.name, row.verdict]), [['Cato Wren', 'neutral'], ['Avery Quill', 'neutral']].sort((x, y) => (x[0] < y[0] ? -1 : 1)));
+  assert.deepEqual(view.neutral.map((row) => row.name), view.bothSides.map((row) => row.name));
+  assert.equal(view.for.length, 1);
+  assert.deepEqual(view.against, []);
+});
+
+// ---------------------------------------------------------------------------
+// The page
+
+/** The tags in a document, in order, with attribute values blanked. */
+const tagsOf = (html) => html.match(/<[^>]*>/g).map((tag) => tag.replace(/"[^"]*"/g, '""'));
+
+/** The text inside each <section>, split at each <h2>/<h3>, with its count and rows. */
+function headedCounts(html) {
+  const parts = html.split(/(?=<h[23]>)/).slice(1);
+  return parts.map((part) => {
+    const heading = part.match(/^<h[23]>([^<]*)<span class="count">\((\d+)\)<\/span><\/h[23]>/);
+    return { heading: heading?.[1].trim(), count: Number(heading?.[2]), part };
+  });
+}
+
+const pageOf = (report, options = { who: 'quillfan', builtAtText: 'Read Sunday 20 December at 5:00 pm' }) =>
+  renderRootingHtml(rootingView(report), options);
+
+test('the page carries the title, the key, both sides, the two columns, left out and the footer', () => {
+  const html = pageOf(sampleReport());
+  assert.match(html, /^<!doctype html>/);
+  assert.match(html, /<title>Who to root for in week 16<\/title>/);
+  assert.match(html, /<h1>Who to root for in week 16<\/h1>/);
+  assert.match(html, /quillfan, across 4 Sleeper leagues/);
+  assert.match(html, /Quill Cup<\/span><span class="matchup">Quill Cup Team vs Quill Cup Rival<\/span> <span class="race">out of the title race<\/span>/);
+  assert.equal((html.match(/out of the title race/g) ?? []).length, 1, 'titleRace null says nothing');
+  assert.match(html, /Most important first/);
+  assert.match(html, /filled: starts for you/);
+  assert.match(html, /outlined: starts for your opponent/);
+  assert.match(html, /<h2>On both sides/);
+  assert.match(html, /Ezra Pell<\/span><span class="verdict for">root for<\/span><span class="where">yours in A, against you in B<\/span>/);
+  assert.match(html, /Gale Thorn<\/span><span class="verdict against">root against<\/span><span class="where">yours in C, against you in B, D<\/span>/);
+  assert.match(html, /<section class="column for"><h2>Root for/);
+  assert.match(html, /<section class="column against"><h2>Root against/);
+  assert.match(html, /<span class="detail">WR · MIA<\/span>/);
+  assert.match(html, /<span class="chip mine"><span aria-hidden="true">A<\/span><span class="sr"> Quill Cup: starts for you<\/span><\/span>/);
+  assert.match(html, /<span class="chip theirs"><span aria-hidden="true">A<\/span><span class="sr"> Quill Cup: starts for your opponent<\/span><\/span>/);
+  assert.match(html, /<h2>Leagues left out/);
+  assert.match(html, /Read Sunday 20 December at 5:00 pm/);
+  assert.match(html, /Lineups can change until kickoff/);
+  assert.match(html, /@media \(prefers-color-scheme:dark\)/);
+  assert.match(html, /@media \(max-width:679px\)/);
+  assert.match(html, /print-color-adjust:exact/);
+  assert.match(html, /break-inside:avoid/);
+  assert.doesNotMatch(html, /\bhe\b|\bhis\b|\bhim\b/i);
+});
+
+test('every player and every left-out league appears, and each heading count equals the rows under it', () => {
+  const report = sampleReport();
+  const html = pageOf(report);
+  for (const row of [...report.players.for, ...report.players.against, ...report.players.neutral]) assert.ok(html.includes(row.name), row.name);
+  for (const left of report.leftOut) {
+    assert.ok(html.includes(left.name), left.name);
+    assert.ok(html.includes(left.reason), left.reason);
+  }
+
+  const sections = headedCounts(html);
+  assert.ok(sections.length >= 6);
+  // Group headings (h3) count their own rows; column headings (h2) count every row up to the next h2.
+  for (let i = 0; i < sections.length; i += 1) {
+    const { part, count, heading } = sections[i];
+    const isColumn = /^<h2>/.test(part);
+    let span = part;
+    if (isColumn) for (let j = i + 1; j < sections.length && /^<h3>/.test(sections[j].part); j += 1) span += sections[j].part;
+    const rows = (span.match(/<li class="(player|both|left-out)">/g) ?? []).length;
+    assert.equal(rows, count, `${heading} says ${count}`);
+  }
+  const playerRows = (html.match(/<li class="player">/g) ?? []).length;
+  const total = report.players.for.length + report.players.against.length + report.players.neutral.length;
+  assert.equal(playerRows, total);
+});
+
+test('an empty side says nobody, and no both-sides, neutral or left-out section appears when empty', () => {
+  const report = buildRootingReport({ week: 1, builtAt: BUILT_AT, players: PLAYERS, leagues: [league('a', 'Alpha', 1, ['p1'], [])] });
+  const html = pageOf(report, { who: 'quillfan' });
+  assert.match(html, /across 1 Sleeper league</);
+  assert.match(html, /Root against <span class="count">\(0\)<\/span><\/h2><p class="empty">/);
+  assert.doesNotMatch(html, /On both sides|Neutral|Leagues left out/);
+});
+
+test('names holding markup, quotes or an event handler appear as text and add no element or attribute', () => {
+  const hostile = {
+    L4: '<script>alert(1)</script>',
+    L3: '"><img src=x onerror=alert(1)>',
+    L2: "' onmouseover='alert(1)",
+    L1: '<a href="https://evil.example">x</a>',
+    L0: '</style><b>left</b>',
+  };
+  const plainNames = { L4: 'Plain One', L3: 'Plain Two', L2: 'Plain Three', L1: 'Plain Four', L0: 'Plain Five' };
+  const hostilePlayers = {
+    ...PLAYERS,
+    p1: { name: '<svg onload=alert(1)>', position: '<i>QB</i>', team: '"KC"' },
+    p6: { name: "Fenn \"<u>Marlow</u>' onclick=x", position: 'RB', team: 'PHI' },
+  };
+  const plainPlayers = { ...PLAYERS, p1: { name: 'Plain Player', position: 'QB', team: 'KC' }, p6: { name: 'Plain Six', position: 'RB', team: 'PHI' } };
+
+  const withTeams = (report, team) => ({ ...report, leagues: report.leagues.map((l) => ({ ...l, team, opponent: team })) });
+  const bad = pageOf(withTeams(sampleReport({ names: hostile, players: hostilePlayers }), '<b onclick="x">Team</b>'), {
+    who: '<marquee>"who"</marquee>',
+    builtAtText: 'Read <em>now</em>',
+  });
+  const good = pageOf(withTeams(sampleReport({ names: plainNames, players: plainPlayers }), 'Plain Team'), { who: 'plainwho', builtAtText: 'Read now' });
+
+  assert.deepEqual(tagsOf(bad), tagsOf(good), 'hostile names add no tag and no attribute');
+  assert.ok(bad.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(bad.includes('&quot;&gt;&lt;img src=x onerror=alert(1)&gt;'));
+  assert.ok(bad.includes('&#39; onmouseover=&#39;alert(1)'));
+  assert.ok(bad.includes('&lt;marquee&gt;&quot;who&quot;&lt;/marquee&gt;'));
+  assert.doesNotMatch(bad, /<(script|img|svg|a|b|i|u|em|marquee)\b/i);
+  for (const tag of bad.match(/<[^>]*>/g)) assert.doesNotMatch(tag, /\son\w+=/i, tag);
+});
+
+test('the page holds no script and no address outside itself', () => {
+  const html = pageOf(sampleReport());
+  assert.doesNotMatch(html, /<script|<link|<img|<iframe|<object|<embed|@import|url\(|@font-face/i);
+  assert.doesNotMatch(html, /\b(src|href|action|srcset|poster)=/i);
+  assert.doesNotMatch(html, /https?:|\/\/[a-z]/i);
+  assert.match(
+    html,
+    /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">/,
+  );
+});
+
+test('core exports rootingView and renderRootingHtml', () => {
+  assert.equal(core.rootingView, rootingView);
+  assert.equal(core.renderRootingHtml, renderRootingHtml);
+});
