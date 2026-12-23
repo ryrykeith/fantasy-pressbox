@@ -4,7 +4,14 @@ items:
     lastModified: "2026-12-23T22:28:39.251Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "685ec0d3-c8b6-415c-9ecc-2515ae331117":
-    lastModified: "2026-12-23T22:28:37.649Z"
+    status: "completed"
+    startedAt: "2026-12-23T22:35:34.774Z"
+    completedAt: "2026-12-23T22:48:14.423Z"
+    endedAt: "2026-12-23T22:48:14.423Z"
+    activeIntervals: [{"end":"2026-12-23T22:48:14.423Z","start":"2026-12-23T22:35:34.774Z"}]
+    resolutionType: "code-change"
+    resolutionDetail: "Commit 49b207e: src/rooting.mjs (pure: weightsFromOrder, buildRootingReport, LEFT_OUT_REASONS) and src/sleeper/rooting.mjs (findManagerLeagues, leagueTeams, loadRootingReport over createAccountClient), exported from core via providers.mjs; tests/rooting.test.mjs with stub clients. Additive `code` field on leftOut and on findManagerLeagues leagues."
+    lastModified: "2026-12-23T22:48:14.423Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "8151c4f2-f27e-40f4-ab22-63ab629804db":
     createdAt: "2026-12-23T22:28:11.571Z"

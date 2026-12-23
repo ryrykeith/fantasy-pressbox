@@ -1,0 +1,294 @@
+/**
+ * The rooting report's Sleeper half: a person's leagues by username, one
+ * league's teams, and each counted league's matchup this week, turned into
+ * the platform-free input buildRootingReport (src/rooting.mjs) reads.
+ *
+ * `client` is optional everywhere. Left out, the functions use
+ * createAccountClient (src/sleeper/client.mjs) over global fetch; the website
+ * paces that itself, and tests pass a stub with the same methods:
+ *
+ *   state(), user(username), userLeagues(userId, season), league(leagueId),
+ *   users(leagueId), rosters(leagueId), matchups(leagueId, week),
+ *   winnersBracket(leagueId), losersBracket(leagueId), players()
+ *
+ * each answering Sleeper's raw shape, or null where Sleeper answers 404.
+ *
+ * Privacy: Sleeper's user object carries email, phone, real_name and token.
+ * Only user_id and display_name are read from it; nothing else is kept,
+ * returned or put into a message. No `node:` imports.
+ */
+import { bracketWeek } from '../analysis/bracket.mjs';
+import { cachedPlayers } from '../playerCache.mjs';
+import { buildRootingReport, isValidWeight, leftOutReason } from '../rooting.mjs';
+import { createAccountClient } from './client.mjs';
+import { normalizeBrackets, normalizeLeague, normalizePlayer, normalizeTeams, normalizeWeekRosters } from './normalize.mjs';
+
+/** How many leagues are read at once: an account can have twenty or more. */
+const LEAGUES_AT_ONCE = 4;
+
+/** The player cache key createClient uses, so the CLI's cached list serves both. */
+const PLAYERS_KEY = 'players-nfl';
+
+/** `fn` over `items`, at most `size` at a time, results in the items' order. */
+async function inBatches(items, size, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await fn(items[index], index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, worker));
+  return results;
+}
+
+/** Why a league cannot be counted from its own settings alone, or null. */
+function settingsLeftOut(league) {
+  if (league?.status === 'pre_draft' || league?.status === 'drafting') return 'not-started';
+  if (league?.settings?.best_ball) return 'best-ball';
+  return null;
+}
+
+/** The roster `userId` owns or co-owns, or null. */
+function rosterIdOf(rosters, userId) {
+  const roster = (rosters ?? []).find(
+    (entry) => String(entry?.owner_id ?? '') === userId || (entry?.co_owners ?? []).map(String).includes(userId),
+  );
+  return Number.isInteger(roster?.roster_id) ? roster.roster_id : null;
+}
+
+function requireUsername(username) {
+  const name = typeof username === 'string' ? username.trim() : '';
+  if (!name) throw new TypeError('A Sleeper username is needed to find their leagues.');
+  return name;
+}
+
+/**
+ * A person's leagues this season, by Sleeper username.
+ *
+ * @returns `{ account: { userId, displayName }, season, week, leagues: [{ leagueId, name, teams,
+ *   rosterId, canCount, reason, code }] }`, leagues in the order Sleeper returned them. season
+ *   and week are Sleeper's current ones (/state/nfl). `reason` and `code` are null for a league
+ *   that can be counted; else they say why not (src/rooting.mjs LEFT_OUT_REASONS). Whether a
+ *   league has an opponent or a lineup this week is only known once the week is read, in
+ *   loadRootingReport.
+ */
+export async function findManagerLeagues({ username, client = createAccountClient() } = {}) {
+  const name = requireUsername(username);
+  const state = await client.state();
+  const season = state?.season ?? null;
+  if (season === null || season === undefined || season === '') {
+    throw new Error('Sleeper did not say which NFL season it is, so the leagues cannot be listed.');
+  }
+  const user = await client.user(name);
+  if (!user || user.user_id === null || user.user_id === undefined) {
+    throw new Error(`Sleeper has no user called "${name}". Check the spelling of the username.`);
+  }
+  const account = { userId: String(user.user_id), displayName: user.display_name ?? name };
+
+  const rawLeagues = (await client.userLeagues(account.userId, season)) ?? [];
+  const leagues = await inBatches(Array.isArray(rawLeagues) ? rawLeagues : [], LEAGUES_AT_ONCE, async (league) => {
+    const leagueId = String(league.league_id);
+    let rosters = null;
+    try {
+      rosters = await client.rosters(leagueId);
+    } catch {
+      rosters = null;
+    }
+    const rosterId = Array.isArray(rosters) ? rosterIdOf(rosters, account.userId) : null;
+    const code =
+      settingsLeftOut(league) ?? (!Array.isArray(rosters) ? 'unreadable' : rosterId === null ? 'no-team' : null);
+    return {
+      leagueId,
+      name: league.name ?? null,
+      teams: Array.isArray(rosters) ? rosters.length : (league.total_rosters ?? null),
+      rosterId,
+      canCount: code === null,
+      reason: code ? leftOutReason(code) : null,
+      code,
+    };
+  });
+
+  return { account, season: String(season), week: Number.isInteger(state?.week) ? state.week : null, leagues };
+}
+
+/**
+ * One league's teams, for someone with a league ID and no username who picks
+ * their own team.
+ *
+ * @returns `{ leagueId, name, teams: [{ rosterId, team, manager }] }`, teams by roster id
+ */
+export async function leagueTeams({ leagueId, client = createAccountClient() } = {}) {
+  const id = String(leagueId ?? '').trim();
+  if (!id) throw new TypeError('A Sleeper league ID is needed to list its teams.');
+  const league = await client.league(id);
+  if (!league) throw new Error(`Sleeper has no league with ID "${id}".`);
+  const [rosters, users] = await Promise.all([client.rosters(id), client.users(id)]);
+  const teams = normalizeTeams({ rosters, users })
+    .map((team) => ({ rosterId: team.rosterId, team: team.name, manager: team.manager }))
+    .sort((a, b) => a.rosterId - b.rosterId);
+  return { leagueId: id, name: league.name ?? null, teams };
+}
+
+/**
+ * Whether a team can still win the title in a playoff week, off
+ * bracketWeek: in a winners game on the road to the final or for first
+ * place, or waiting on a bye for one. Null when it is not known. A
+ * losers-bracket game is never said to decide anything: false only means
+ * the title is out of reach.
+ */
+function canStillWinTitle(week, brackets, rosterId) {
+  if (!week || week.unavailable) return null;
+  const game = week.games.find(
+    (entry) => entry.bracket === 'winners' && entry.teams.some((team) => team?.rosterId === rosterId),
+  );
+  if (game) return game.stakes.decides === 'advance' || game.stakes.place === 1;
+  const bye = week.byes.find((entry) => entry.bracket === 'winners' && entry.rosterId === rosterId);
+  if (bye) {
+    const row = brackets.winners.find((entry) => entry.match === bye.match && entry.round === bye.round);
+    return row ? row.place === null || row.place === 1 : null;
+  }
+  if (week.undecided.some((team) => team.rosterId === rosterId)) return null;
+  return false;
+}
+
+/** titleRace: null in the regular season or when the brackets cannot be read. */
+async function titleRaceOf({ client, rawLeague, leagueId, week, teams, rosters, rosterId }) {
+  let league;
+  try {
+    league = normalizeLeague(rawLeague);
+  } catch {
+    return null;
+  }
+  if (!Number.isInteger(league.playoffWeekStart) || week < league.playoffWeekStart) return null;
+  try {
+    const [winnersBracket, losersBracket] = await Promise.all([
+      client.winnersBracket(leagueId),
+      client.losersBracket(leagueId),
+    ]);
+    const brackets = normalizeBrackets({ winnersBracket, losersBracket });
+    if (!brackets?.winners) return null;
+    return canStillWinTitle(bracketWeek({ brackets, league, week, teams, rosters }), brackets, rosterId);
+  } catch {
+    return null;
+  }
+}
+
+/** One league as buildRootingReport's input. A failed request is 'unreadable'; it never throws. */
+async function readLeague({ client, leagueId, rosterId, weight, week }) {
+  let rawLeague = null;
+  try {
+    rawLeague = await client.league(leagueId);
+  } catch {
+    rawLeague = null;
+  }
+  const name = rawLeague?.name ?? null;
+  const base = { leagueId, name, weight };
+  if (weight === 0) return base; // ignored: nothing more is fetched
+  if (!rawLeague) return { ...base, leftOut: 'unreadable' };
+  const fromSettings = settingsLeftOut(rawLeague);
+  if (fromSettings) return { ...base, leftOut: fromSettings };
+  if (!Number.isInteger(rosterId)) return { ...base, leftOut: 'no-team' };
+
+  let rosters;
+  let users;
+  let matchups;
+  try {
+    [rosters, users, matchups] = await Promise.all([
+      client.rosters(leagueId),
+      client.users(leagueId),
+      client.matchups(leagueId, week),
+    ]);
+  } catch {
+    return { ...base, leftOut: 'unreadable' };
+  }
+  if (!Array.isArray(rosters)) return { ...base, leftOut: 'unreadable' };
+  if (!rosters.some((roster) => roster?.roster_id === rosterId)) return { ...base, leftOut: 'no-team' };
+
+  const weekRosters = normalizeWeekRosters(Array.isArray(matchups) ? matchups : []);
+  const mine = weekRosters.find((roster) => roster.rosterId === rosterId);
+  const pairingKey = mine?.pairingKey ?? null;
+  const others = pairingKey === null ? [] : weekRosters.filter((roster) => roster.pairingKey === pairingKey && roster !== mine);
+  // A guillotine league gives every roster a matchup_id with no other roster on it.
+  if (others.length !== 1) return { ...base, leftOut: 'no-opponent' };
+  const opponent = others[0];
+
+  const starters = (roster) => roster.starterIds.filter((id) => id !== null && id !== '0');
+  if (!starters(mine).length) return { ...base, leftOut: 'no-lineup' };
+
+  const teams = normalizeTeams({ rosters, users: Array.isArray(users) ? users : [] });
+  const nameOf = (id) => teams.find((team) => team.rosterId === id)?.name ?? `Roster ${id}`;
+  const titleRace = await titleRaceOf({ client, rawLeague, leagueId, week, teams, rosters: weekRosters, rosterId });
+  return {
+    ...base,
+    team: nameOf(rosterId),
+    opponent: nameOf(opponent.rosterId),
+    titleRace,
+    starters: { mine: starters(mine), opponent: starters(opponent) },
+  };
+}
+
+/**
+ * Reads what the rooting report needs from Sleeper and builds it
+ * (buildRootingReport). One league failing to load is left out as
+ * 'unreadable'; the others still count. The player list is fetched once,
+ * through `playerCache` (src/playerCache.mjs), and only when a league counts.
+ *
+ * @param {object} options
+ * @param {{ leagueId: string, rosterId: number|null, weight: number }[]} options.leagues
+ *   rosterId is the person's roster; a weight is a finite number of 0 or more, 0 ignoring the league
+ * @param {number} [options.week]  default Sleeper's current week
+ * @param {object} [options.client]
+ * @param {{get: Function, set: Function}|null} [options.playerCache]
+ * @param {string} [options.builtAt]  default the time the reads finished
+ */
+export async function loadRootingReport({
+  leagues,
+  week = null,
+  client = createAccountClient(),
+  playerCache = null,
+  builtAt = null,
+} = {}) {
+  if (!Array.isArray(leagues) || !leagues.length) throw new TypeError('The rooting report needs at least one league.');
+  const seen = new Set();
+  const wanted = leagues.map((entry, index) => {
+    const leagueId = String(entry?.leagueId ?? '').trim();
+    if (!leagueId) throw new TypeError(`League ${index + 1} has no league ID.`);
+    if (seen.has(leagueId)) throw new TypeError(`League ${leagueId} is listed twice.`);
+    seen.add(leagueId);
+    if (!isValidWeight(entry.weight)) {
+      throw new TypeError(`League ${leagueId}'s weight must be a number of 0 or more, not ${entry.weight}.`);
+    }
+    return { leagueId, rosterId: entry.rosterId ?? null, weight: entry.weight };
+  });
+  if (week !== null && (!Number.isInteger(week) || week < 1)) {
+    throw new TypeError(`The week must be a whole number of 1 or more, not ${week}.`);
+  }
+
+  const state = await client.state();
+  const theWeek = week ?? (Number.isInteger(state?.week) && state.week >= 1 ? state.week : null);
+  if (theWeek === null) throw new Error('Sleeper did not say which week it is; pass a week.');
+  const season = state?.season ?? null;
+
+  const read = await inBatches(wanted, LEAGUES_AT_ONCE, (entry) => readLeague({ client, ...entry, week: theWeek }));
+
+  const needed = new Set(read.flatMap((league) => (league.starters ? [...league.starters.mine, ...league.starters.opponent] : [])));
+  const players = {};
+  if (needed.size) {
+    const raw = await cachedPlayers({ cache: playerCache, key: PLAYERS_KEY, fetchFresh: () => client.players() });
+    if (!raw || typeof raw !== 'object') throw new Error('Sleeper did not send its player list, so players cannot be named.');
+    for (const id of [...needed].sort()) {
+      const { name, position, team } = normalizePlayer(id, raw[id]);
+      players[id] = { name, position, team };
+    }
+  }
+
+  return buildRootingReport({
+    season: season === null ? null : String(season),
+    week: theWeek,
+    builtAt: builtAt ?? new Date().toISOString(),
+    leagues: read,
+    players,
+  });
+}

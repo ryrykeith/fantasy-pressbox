@@ -59,3 +59,8 @@ export {
   EspnShapeError,
   espnImportLinks,
 } from '../providers.mjs';
+
+// Rooting report (Sleeper only). Arithmetic: no AI call and no prompt. The
+// person's leagues and teams, the default weights, and the report itself.
+export { weightsFromOrder, buildRootingReport } from '../rooting.mjs';
+export { findManagerLeagues, leagueTeams, loadRootingReport } from '../providers.mjs';
