@@ -703,7 +703,7 @@ fantasy-pressbox rankings --format imessage
 
 Run every command from inside a league folder, or point it at one with
 `--workspace <folder>` (or set `PRESSBOX_WORKSPACE=<folder>` once in your
-terminal). Only `init`, `import-league` and `check` work without one.
+terminal). Only `init`, `import-league`, `check` and `rooting` work without one.
 
 | Command | What it does |
 |---|---|
@@ -749,7 +749,8 @@ Useful options:
 | `--refresh-players` | Re-download the NFL player list instead of using the cached copy. |
 | `--username <name>` | Whose Sleeper leagues `rooting` reads. |
 | `--leagues 111,222` | The leagues `rooting` counts, in order of importance, without asking. `111:3,222:1` gives your own weights; `111@4` names your team (roster id 4) in a league. |
-| `--out <file>` | Also save the rooting report to this file. |
+| `--out <file>` | Also save the rooting report to this file (with `--html`, the page). |
+| `--html` | Save the rooting report as a web page instead of printing it. |
 | `--workspace <folder>` | Use a league folder other than the one you are in. `PRESSBOX_WORKSPACE` does the same. |
 
 ---
@@ -765,8 +766,64 @@ prompt and it calls no AI, so `--generate`, your API key and your league's
 `.env` have nothing to do with it. It needs no league folder: it reads Sleeper
 for the username (or league IDs) you give it, writes nothing into the folder
 you are in (the NFL player list is cached in your system's cache folder), and
-saves the report only if you pass `--out`. It is Sleeper only; an ESPN league is
+saves the report only if you pass `--html` or `--out`. It is Sleeper only; an ESPN league is
 never read or counted.
+
+```bash
+fantasy-pressbox rooting --username quillfan          # print it in the terminal
+fantasy-pressbox rooting --username quillfan --html   # save it as a web page
+```
+
+`--html` saves one page, `rooting-week-<n>.html` in the folder you are in (or
+the file `--out` names), and prints its full path; open it in any browser, or
+print it. Nothing is opened for you. The page shows your Sleeper username and
+your league and team names, so think before sharing it.
+
+In the terminal it looks like this, for the three invented leagues of the
+worked example below and one league it could not count:
+
+```text
+Rooting report for QuillFan: 2026 week 12
+
+Leagues counted (3), most important first
+  A  Quill Cup (weight 3): Quill Drivers vs Ron Rockets
+  B  Ink Bowl (weight 2): Quill Drivers vs Ron Rockets
+  C  Margin League (weight 1): Quill Drivers vs Ron Rockets
+
+On both sides (3)
+  Avery Quill  QB KC   root for      yours A, B  theirs C
+  Bram Ostler  RB DET  root against  yours C     theirs A
+  Cato Wren    WR MIA  neutral       yours A     theirs B, C
+
+Root for (1)
+  Most (1)
+    Avery Quill  QB KC   yours A, B  theirs C
+
+Root against (1)
+  Some (1)
+    Bram Ostler  RB DET  yours C     theirs A
+
+Neutral (1)
+  Cato Wren    WR MIA  yours A     theirs B, C
+
+Leagues left out (1)
+  Best Ball Bash: It is a best ball league: lineups are not set in advance.
+
+Built Nov 22, 2026, 11:05 AM CST. Lineups can change until kickoff, so run it again before the games.
+
+To build it again without questions:
+  fantasy-pressbox rooting --username quillfan --week 12 --leagues 111:3,222:2,333:1
+```
+
+Each league gets a letter, A for the one that matters most. `yours A, B` means
+he starts for you in leagues A and B, `theirs C` that he starts for your
+opponent in C. Players on both sides come first. Then the rest are grouped by
+how much to root: **Most** when his score is at least your heaviest league's
+weight, **Some** at half of it or more, else **A little**. The time is in your
+own time zone. The page groups them the same way.
+
+`tests/rooting-readme.test.mjs` checks that this sample is exactly what the
+command prints for that input.
 
 ### How the weights work
 
@@ -825,16 +882,19 @@ repeats the same report without a question.
 | `--username <name>` | Whose Sleeper leagues to read. |
 | `--leagues <list>` | Which leagues count, without asking. `111,222` lists them in order of importance (the first weighs most); `111:3,222:1` gives each its own weight, 0 or more (every league needs one, or none does). `111@4` names your team by roster id, for use **without** `--username`. |
 | `--week <n>` | A specific week instead of Sleeper's current one. |
-| `--out <file>` | Also save the report to this file. |
+| `--html` | Save the report as a web page instead of printing it: `rooting-week-<n>.html` here, or the `--out` file. The terminal shows the page's path and the command that saves it again. |
+| `--out <file>` | Also save the report to this file: the plain text, or with `--html` the page. |
 
 With only league IDs and no username, it asks which team is yours in each
 league, or reads it from `<id>@<roster id>`. Every other option belongs to the
 league editions, and `rooting` refuses it rather than ignore it.
 
-The report lists who to root for, root against and feel neutral about, strongest
-first, with the leagues that decide each player. Below them are the leagues it
-counted (weight, your team, your opponent, and in a playoff week whether the
-title is still in reach), and the leagues it left out.
+The report starts with the leagues it counted, each with its letter, weight,
+your team and your opponent (and in a playoff week whether the title is still
+in reach). Then come the players on both sides, who to root for and against by
+group, and who is neutral, one line each, then the leagues it left out. The
+command printed after `--html` keeps `--html` (and `--out`), so it saves the
+same page again.
 
 ### What is left out, and why
 

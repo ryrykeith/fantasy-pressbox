@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { buildRootingReport } from '../src/rooting.mjs';
-import { leagueLetter, renderRootingHtml, rootingGroup, rootingView } from '../src/rootingView.mjs';
+import { leagueLetter, renderRootingHtml, rootingBuiltAtText, rootingGroup, rootingView } from '../src/rootingView.mjs';
 import * as core from '../src/core/index.mjs';
 
 // Every league, team, player and account name here is invented.
@@ -184,6 +184,30 @@ test('the page carries the title, the key, both sides, the two columns, left out
   assert.match(html, /print-color-adjust:exact/);
   assert.match(html, /break-inside:avoid/);
   assert.doesNotMatch(html, /\bhe\b|\bhis\b|\bhim\b/i);
+});
+
+test("chips use Root for's green filled and Root against's red outlined, and both sides runs in two columns from 680px", () => {
+  const html = pageOf(sampleReport());
+  const style = html.match(/<style>([\s\S]*?)<\/style>/)[1];
+  assert.match(style, /\.chip\.mine\{background:var\(--for\);border-color:var\(--for\);color:var\(--for-fg\)\}/);
+  assert.match(style, /\.chip\.theirs\{background:transparent;border-color:var\(--against\);color:var\(--against\)\}/);
+  assert.match(style, /\.column\.for h2\{color:var\(--for\)\}/);
+  assert.match(style, /\.column\.against h2\{color:var\(--against\)\}/);
+  assert.doesNotMatch(style, /--chip\b|#1f3a8a|#9db7ff/, 'no blue left');
+  // The letter on the green fill is set for light, dark and print.
+  for (const block of [style.match(/^:root\{[^}]*\}/m)[0], style.match(/prefers-color-scheme:dark\)\{:root\{[^}]*\}/)[0], style.match(/@media print\{:root\{[^}]*\}/)[0]]) {
+    assert.match(block, /--for:#[0-9a-f]{6};--for-fg:#[0-9a-f]{6}/, block);
+  }
+  assert.match(style, /\.both-sides ul\{display:grid;grid-template-columns:1fr 1fr/);
+  assert.match(style, /@media \(max-width:679px\)\{\.columns,\.both-sides ul\{grid-template-columns:1fr\}\}/);
+});
+
+test("rootingBuiltAtText is the reader's own time, as a person writes it, and the page shows it by default", () => {
+  assert.equal(rootingBuiltAtText('2026-12-23T23:12:00.000Z', { timeZone: 'America/Chicago' }), 'Dec 23, 2026, 5:12 PM CST');
+  assert.equal(rootingBuiltAtText('2026-07-04T16:05:00.000Z', { timeZone: 'America/New_York' }), 'Jul 4, 2026, 12:05 PM EDT');
+  assert.equal(rootingBuiltAtText('not a time'), 'not a time');
+  const page = renderRootingHtml(rootingView(sampleReport()), { who: 'quillfan', timeZone: 'America/Chicago' });
+  assert.match(page, new RegExp(`<p>Built ${rootingBuiltAtText(BUILT_AT, { timeZone: 'America/Chicago' })}</p>`));
 });
 
 test('every player and every left-out league appears, and each heading count equals the rows under it', () => {

@@ -43,6 +43,27 @@ export function rootingGroup(score, heaviest) {
   return 'A little';
 }
 
+/**
+ * When a report was built, as its reader reads a time: 'Dec 23, 2026, 5:12 PM CST', in
+ * the reader's own time zone (the runtime's, or `timeZone` when given). A builtAt that
+ * is not a time comes back as it was, kept to printable characters.
+ */
+export function rootingBuiltAtText(builtAt, { timeZone } = {}) {
+  const date = new Date(builtAt ?? '');
+  if (builtAt === null || builtAt === undefined || Number.isNaN(date.getTime())) return printable(builtAt ?? '');
+  const text = new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+    ...(timeZone ? { timeZone } : {}),
+  }).format(date);
+  // Newer ICU puts a narrow no-break space before AM/PM; a terminal and a file want a plain one.
+  return text.replace(/[\u202f\u00a0]/g, ' ');
+}
+
 const verdictOf = (score) => (score > 0 ? 'for' : score < 0 ? 'against' : 'neutral');
 
 /**
@@ -214,8 +235,8 @@ function leftOutHtml(leagues) {
 }
 
 const STYLE = `
-:root{--bg:#ffffff;--fg:#1a1a1a;--muted:#555555;--line:#d6d6d6;--box:#f4f4f4;--for:#11632f;--against:#a3161b;--chip:#1f3a8a;--chip-fg:#ffffff;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#121212;--fg:#ececec;--muted:#b4b4b4;--line:#3a3a3a;--box:#1e1e1e;--for:#6fd68f;--against:#ff8a8a;--chip:#9db7ff;--chip-fg:#0b0b0b}}
+:root{--bg:#ffffff;--fg:#1a1a1a;--muted:#555555;--line:#d6d6d6;--box:#f4f4f4;--for:#11632f;--for-fg:#ffffff;--against:#a3161b;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#121212;--fg:#ececec;--muted:#b4b4b4;--line:#3a3a3a;--box:#1e1e1e;--for:#6fd68f;--for-fg:#0b0b0b;--against:#ff8a8a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:960px;margin:0 auto;padding:24px 16px}
@@ -234,9 +255,11 @@ li{padding:4px 0;border-bottom:1px solid var(--line);break-inside:avoid;page-bre
 .player,.both{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
 .name{font-weight:600}
 .chips{display:inline-flex;gap:4px;margin-left:auto}
-.chip{display:inline-block;min-width:1.7em;padding:0 5px;border:2px solid var(--chip);border-radius:6px;text-align:center;font-weight:700;font-size:.85rem;line-height:1.4;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.chip.mine,.chip.key{background:var(--chip);color:var(--chip-fg)}
-.chip.theirs{background:transparent;color:var(--fg)}
+.chip{display:inline-block;min-width:1.7em;padding:0 5px;border:2px solid var(--fg);border-radius:6px;text-align:center;font-weight:700;font-size:.85rem;line-height:1.4;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.chip.key{background:transparent;color:var(--fg)}
+.chip.mine{background:var(--for);border-color:var(--for);color:var(--for-fg)}
+.chip.theirs{background:transparent;border-color:var(--against);color:var(--against)}
+.both-sides ul{display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
 .columns{display:grid;grid-template-columns:1fr 1fr;gap:24px}
 .column.for h2{color:var(--for)}
 .column.against h2{color:var(--against)}
@@ -247,8 +270,8 @@ li{padding:4px 0;border-bottom:1px solid var(--line);break-inside:avoid;page-bre
 .empty{color:var(--muted)}
 footer{margin-top:32px;color:var(--muted);font-size:.9rem}
 .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-@media (max-width:679px){.columns{grid-template-columns:1fr}}
-@media print{body{background:#ffffff;color:#000000}main{max-width:none}section{break-inside:auto}h2,h3{break-after:avoid;page-break-after:avoid}}
+@media (max-width:679px){.columns,.both-sides ul{grid-template-columns:1fr}}
+@media print{:root{--bg:#ffffff;--fg:#000000;--muted:#444444;--line:#cccccc;--box:#ffffff;--for:#11632f;--for-fg:#ffffff;--against:#a3161b}body{background:#ffffff;color:#000000}main{max-width:none}section{break-inside:auto}h2,h3{break-after:avoid;page-break-after:avoid}}
 `.trim();
 
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
@@ -260,15 +283,18 @@ const CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; for
  * @param {object} [options]
  * @param {string} [options.who]          the account the report is for
  * @param {string} [options.builtAtText]  when the facts were read, as the reader should see it
+ *   (default: 'Built ' and rootingBuiltAtText of view.builtAt)
+ * @param {string} [options.timeZone]     the reader's time zone for that default
  * @returns {string}
  */
-export function renderRootingHtml(view, { who = null, builtAtText = null } = {}) {
+export function renderRootingHtml(view, { who = null, builtAtText = null, timeZone } = {}) {
   if (!view || typeof view !== 'object') throw new TypeError('renderRootingHtml needs a rooting view.');
   const leagueById = new Map((view.leagues ?? []).map((league) => [league.leagueId, league]));
   const title = `Who to root for in week ${escapeHtml(view.week)}`;
   const whoHtml = nameHtml(who, 'You');
   const leagueCount = plural((view.leagues ?? []).length, 'Sleeper league', 'Sleeper leagues');
-  const built = printable(builtAtText ?? view.builtAt ?? '');
+  const fallback = view.builtAt ? `Built ${rootingBuiltAtText(view.builtAt, { timeZone })}` : '';
+  const built = printable(builtAtText ?? fallback);
   return [
     '<!doctype html>',
     '<html lang="en">',

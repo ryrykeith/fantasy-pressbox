@@ -282,7 +282,8 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/cli.mjs` | Commands and human-facing output: finds the league folder, calls `prepareEdition`/`recordEdition`, writes files, and makes the optional AI call. `--help` is built from the descriptors |
 | `src/rooting.mjs` | The rooting report's platform-free half: `weightsFromOrder`, `buildRootingReport` and the written-down reasons a league is left out ([The rooting report](#the-rooting-report)). Pure, no `node:` imports, no prompt |
 | `src/sleeper/rooting.mjs` | The rooting report's Sleeper half: a person's leagues by username, one league's teams, and each counted league's matchup turned into `buildRootingReport`'s input. Reached through `src/providers.mjs` |
-| `src/rootingCommand.mjs` | The `rooting` command's words: reading `--leagues` and the order typed at the prompt, and printing the report as plain text. The command itself is in `src/cli.mjs` |
+| `src/rootingView.mjs` | The rooting report arranged for reading: `rootingView` (league letters, both sides first, groups Most / Some / A little), `renderRootingHtml` (one self-contained page, no script, no network) and `rootingBuiltAtText` (the build time in the reader's time zone). Pure; core exports all three |
+| `src/rootingCommand.mjs` | The `rooting` command's words: reading `--leagues` and the order typed at the prompt, printing the report as plain text (grouped by `rootingView`, one line per player, leagues by letter), the repeat command and the `--html` file name. The command itself is in `src/cli.mjs` |
 | `src/core/index.mjs` | The `fantasy-pressbox/core` browser entry. Re-exports only; `tests/core-purity.test.mjs` fails if anything it reaches imports `node:` or the AI call |
 | `src/welcome.mjs` | How the CLI talks someone through starting: the command line its advice prints (global install, npx, a project's node_modules, or a clone), the banner, the getting-started steps and the weekly routine |
 
@@ -1211,6 +1212,14 @@ no store, no snapshot, and nothing is recorded.
 - **Nothing is dropped silently.** A league is counted or listed as left out
   with a reason from `LEFT_OUT_REASONS`; an unreadable league leaves out only
   itself.
+- **One grouping, every surface.** `rootingView` (`src/rootingView.mjs`) letters
+  the leagues, puts the players on both sides first and groups the rest. The
+  terminal report (`describeRootingReport`), the page `rooting --html` saves
+  (`renderRootingHtml`) and the website all start from it, so they show the
+  same players with the same verdicts. The page is written only where the
+  person asks (`--out`, else `rooting-week-<n>.html` in the current folder) and
+  is never opened for them; the build time is shown in the reader's own time
+  zone (`rootingBuiltAtText`).
 
 Sleeper only. ESPN is refused in the coverage matrix (`docs/espn-data.md`).
 The Sleeper endpoints and the matchup shapes it reads are in

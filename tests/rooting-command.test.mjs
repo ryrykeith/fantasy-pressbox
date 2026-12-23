@@ -9,9 +9,9 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { PACKAGE_ROOT } from '../src/config.mjs';
 import { userCacheDir } from '../src/diskPlayerCache.mjs';
@@ -31,15 +31,21 @@ after(() => {
   for (const root of folders) rmSync(root, { recursive: true, force: true });
 });
 
-/** Runs the CLI in a new empty folder, with no terminal. → `{ status, stdout, stderr, cwd, home, urls }`. */
-function run(args, { env = {} } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'pressbox-rooting-'));
-  folders.push(root);
+/**
+ * Runs the CLI in a new empty folder (or `cwd`/`home` of an earlier run), with no terminal and
+ * the reader in Chicago. → `{ status, stdout, stderr, cwd, home, urls }`.
+ */
+function run(args, { env = {}, at = null } = {}) {
+  const root = at ? dirname(at.cwd) : mkdtempSync(join(tmpdir(), 'pressbox-rooting-'));
+  if (!at) folders.push(root);
   const cwd = join(root, 'here');
   const home = join(root, 'home');
-  mkdirSync(cwd);
-  mkdirSync(home);
+  if (!at) {
+    mkdirSync(cwd);
+    mkdirSync(home);
+  }
   const log = join(root, 'urls.log');
+  rmSync(log, { force: true });
   const result = spawnSync(process.execPath, ['--import', FAKE, CLI, 'rooting', ...args], {
     cwd,
     encoding: 'utf8',
@@ -50,6 +56,7 @@ function run(args, { env = {} } = {}) {
       XDG_CACHE_HOME: join(home, '.cache'),
       LOCALAPPDATA: join(home, 'AppData', 'Local'),
       FAKE_SLEEPER_API_LOG: log,
+      TZ: 'America/Chicago',
       ...env,
     },
   });
@@ -57,8 +64,38 @@ function run(args, { env = {} } = {}) {
   return { ...result, cwd, home, urls };
 }
 
-/** The player lines of the report: `[score, name]` in printed order. */
-const players = (stdout) => [...stdout.matchAll(/^ {2} *([+-]?\d+(?:\.\d+)?) {2}(.+?) \(/gm)].map((m) => [m[1], m[2]]);
+const VERDICT_OF_SECTION = { 'Root for': 'for', 'Root against': 'against', Neutral: 'neutral' };
+
+/** The player lines of the report's Root for, Root against and Neutral: `[verdict, name]` in printed order. */
+function players(stdout) {
+  const found = [];
+  let verdict = null;
+  for (const line of stdout.split('\n')) {
+    const heading = line.match(/^(Root for|Root against|Neutral|[A-Z][A-Za-z ]+) \(\d+\)/);
+    if (heading) {
+      verdict = VERDICT_OF_SECTION[heading[1]] ?? null;
+      continue;
+    }
+    if (!verdict || !line.trim() || line.trim() === 'nobody') continue;
+    if (verdict !== 'neutral' && /^ {2}\S/.test(line)) continue; // a group label: "  Most (1)"
+    found.push([verdict, line.trim().split(/ {2,}/)[0]]);
+  }
+  return found;
+}
+
+/** The players of a saved page, by its sections: `[verdict, name]` in page order. */
+function pagePlayers(html) {
+  const found = [];
+  for (const [verdict, pattern] of [
+    ['for', /<section class="column for">([\s\S]*?)<\/section>/],
+    ['against', /<section class="column against">([\s\S]*?)<\/section>/],
+    ['neutral', /<section class="neutral">([\s\S]*?)<\/section>/],
+  ]) {
+    const section = html.match(pattern)?.[1] ?? '';
+    for (const m of section.matchAll(/<li class="player"><span class="name">(.*?)<\/span>/g)) found.push([verdict, m[1]]);
+  }
+  return found;
+}
 
 /** The repeat command printed at the end, as arguments after `rooting`. */
 function repeatArgs(stdout) {
@@ -84,21 +121,26 @@ test('the report lists root for, against and neutral, the leagues counted and le
   // Sleeper's order: Quill Cup 2, Ink Bowl 1.
   assert.match(stdout, /No terminal to ask in, so the leagues count in the order Sleeper returned them/);
   assert.deepEqual(players(stdout), [
-    ['+2', 'Bram Ostler'],
-    ['+1', 'Avery Quill'],
-    ['-2', 'Dace Holloway'],
-    ['-1', 'Cato Wren'],
+    ['for', 'Bram Ostler'],
+    ['for', 'Avery Quill'],
+    ['against', 'Dace Holloway'],
+    ['against', 'Cato Wren'],
   ]);
-  assert.match(stdout, /^Root for \(2\)$/m);
-  assert.match(stdout, /^Root against \(2\)$/m);
-  assert.match(stdout, /^Neutral \(0\)$/m);
-  assert.match(stdout, /^ +\+2 {2}Bram Ostler \(RB, DET\)$/m);
-  assert.match(stdout, /Avery Quill \(QB, KC\)\n {8}Quill Cup \(yours, 2\); Ink Bowl \(theirs, 1\)/);
-  assert.match(stdout, /^ {2}Quill Cup, weight 2\n {4}Quill Drivers against Ron Rockets$/m);
+  // The key comes first, then both sides, then the groups.
+  const order = ['Leagues counted', 'On both sides', 'Root for', 'Root against', 'Neutral', 'Leagues left out', 'Built '];
+  const at = order.map((heading) => stdout.indexOf(`\n${heading}`));
+  assert.deepEqual([...at].sort((a, b) => a - b), at, 'sections in order');
+  assert.ok(at.every((index) => index >= 0));
+  assert.match(stdout, /^Leagues counted \(2\), most important first\n {2}A {2}Quill Cup \(weight 2\): Quill Drivers vs Ron Rockets\n {2}B {2}Ink Bowl \(weight 1\): Quill Drivers vs Ron Rockets$/m);
+  assert.match(stdout, /^On both sides \(2\)\n {2}Avery Quill +QB KC +root for +yours A +theirs B\n {2}Cato Wren +WR MIA +root against +yours B +theirs A$/m);
+  assert.match(stdout, /^Root for \(2\)\n {2}Most \(1\)\n {4}Bram Ostler +RB DET +yours A\n {2}Some \(1\)\n {4}Avery Quill +QB KC +yours A +theirs B$/m);
+  assert.match(stdout, /^Root against \(2\)\n {2}Most \(1\)\n {4}Dace Holloway +TE SF +theirs A$/m);
+  assert.match(stdout, /^Neutral \(0\)\n {2}nobody$/m);
   assert.match(stdout, /^Leagues left out \(2\)$/m);
   assert.match(stdout, /^ {2}Best Ball Bash: It is a best ball league/m);
   assert.match(stdout, /^ {2}Draft Day Soon: The league has not finished its draft/m);
-  assert.match(stdout, /^Built \d{4}-\d\d-\d\dT.*Lineups can change until kickoff/m);
+  // The reader's own time zone (TZ in run()), as a person writes a time.
+  assert.match(stdout, /^Built [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d\d [AP]M C[SD]T\. Lineups can change until kickoff/m);
   assert.match(stdout, new RegExp(`rooting --username quillfan --week 12 --leagues ${LEAGUE_CUP}:2,${LEAGUE_BOWL}:1$`, 'm'));
 });
 
@@ -136,6 +178,63 @@ test('the printed repeat command gives the same players and scores when run agai
     assert.deepEqual(players(again.stdout), players(first.stdout), args.join(' '));
     assert.ok(players(first.stdout).length > 0);
   }
+});
+
+test('every player line is one line of aligned columns, with leagues only as letters, no score, no colour and none over 100 columns', () => {
+  for (const args of [['--username', 'quillfan'], ['--leagues', `${LEAGUE_CUP}@1:1.5,${LEAGUE_BOWL}@1:4`]]) {
+    const { stdout, status, stderr } = run(args);
+    assert.equal(status, 0, stderr);
+    assert.doesNotMatch(stdout, /\u001b\[/, 'no colour codes');
+    for (const line of stdout.split('\n')) {
+      // Only the repeat command may run long: it holds the full path of the CLI.
+      if (!line.includes(' rooting ')) assert.ok(line.length <= 100, `${line.length}: ${line}`);
+    }
+    const sections = stdout.slice(stdout.indexOf('\nOn both sides'), stdout.indexOf('\nLeagues left out'));
+    const lines = sections.split('\n').filter((line) => /^ {2,4}[A-Z][a-z]+ [A-Z]/.test(line) && !/^ {2}(Most|Some|A little) \(/.test(line));
+    assert.ok(lines.length >= 6, sections);
+    for (const line of lines) {
+      assert.match(line, /^ +[A-Z][a-z]+ [A-Z][a-z]+ +[A-Z]{1,3} [A-Z]{2,3}( +root (for|against))? +(yours [A-Z](, [A-Z])*)?( +theirs [A-Z](, [A-Z])*)?$/, line);
+      assert.doesNotMatch(line, /Quill Cup|Ink Bowl|[+-]\d/, line);
+    }
+    // Columns line up: every "theirs" in the groups starts at the same place.
+    const starts = new Set(lines.filter((line) => /^ {4}/.test(line) && line.includes('theirs')).map((line) => line.indexOf('theirs')));
+    assert.equal(starts.size, 1, sections);
+  }
+});
+
+test('--html saves one page, prints its path and the repeat command, and not the report', () => {
+  const result = run(['--username', 'quillfan', '--html']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readdirSync(result.cwd), ['rooting-week-12.html']);
+  const path = join(realpathSync(result.cwd), 'rooting-week-12.html');
+  assert.ok(result.stdout.split('\n').some((line) => line.trim() === path), result.stdout);
+  assert.equal((result.stdout.match(/think before sharing it/g) ?? []).length, 1);
+  assert.match(result.stdout, /The page shows your Sleeper username and your league and team names/);
+  assert.doesNotMatch(result.stdout, /Root for|Root against|Leagues left out|yours A/);
+  assert.match(result.stdout, new RegExp(`rooting --username quillfan --week 12 --leagues ${LEAGUE_CUP}:2,${LEAGUE_BOWL}:1 --html$`, 'm'));
+
+  // The page's players and verdicts are the terminal report's for the same input.
+  const page = readFileSync(path, 'utf8');
+  const text = run(['--username', 'quillfan']);
+  assert.deepEqual(pagePlayers(page), players(text.stdout));
+  assert.ok(pagePlayers(page).length > 0);
+  assert.match(page, /Built [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d\d [AP]M C[SD]T\./);
+});
+
+test('--html with --out saves the page there, and its repeat command saves the same page again', () => {
+  const first = run(['--username', 'quillfan', '--html', '--out', 'week.html']);
+  assert.equal(first.status, 0, first.stderr);
+  assert.deepEqual(readdirSync(first.cwd), ['week.html']);
+  const repeat = repeatArgs(first.stdout);
+  assert.deepEqual(repeat.slice(-3), ['--html', '--out', 'week.html']);
+  const before = readFileSync(join(first.cwd, 'week.html'), 'utf8');
+  const again = run(repeat, { at: first });
+  assert.equal(again.status, 0, again.stderr);
+  assert.deepEqual(readdirSync(first.cwd), ['week.html']);
+  const after = readFileSync(join(first.cwd, 'week.html'), 'utf8');
+  const withoutTime = (html) => html.replace(/Built [^<]*/, 'Built');
+  assert.equal(withoutTime(after), withoutTime(before));
+  assert.equal(repeatArgs(again.stdout).join(' '), repeat.join(' '));
 });
 
 test('league and player names are printed through the safe-text rules', () => {

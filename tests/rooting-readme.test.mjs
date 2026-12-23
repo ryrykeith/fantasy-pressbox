@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { PACKAGE_ROOT } from '../src/config.mjs';
-import { buildRootingReport, LEFT_OUT_REASONS, weightsFromOrder } from '../src/rooting.mjs';
+import { buildRootingReport, LEFT_OUT_REASONS, leftOutReason, weightsFromOrder } from '../src/rooting.mjs';
+import { describeRootingReport, rootingRepeatCommand, withLeaguesLeftOut } from '../src/rootingCommand.mjs';
 
 // The README's worked example (section "The rooting report") and the Sleeper
 // notes in docs/sleeper-data.md are held to the code here. Every name is invented.
@@ -91,6 +92,36 @@ test("the README's worked example sums to what buildRootingReport returns", () =
       assert.ok(README.includes(line), `README is missing: ${line}`);
     }
   }
+});
+
+test("the README's sample terminal output is what the command prints for the worked example", () => {
+  // The worked example's leagues with invented IDs, a best ball league the command could not count,
+  // and a reader in Chicago, as the command builds them (src/cli.mjs#commandRooting).
+  const ids = { 'Quill Cup': '111', 'Ink Bowl': '222', 'Margin League': '333' };
+  const weights = weightsFromOrder(EXAMPLE.map(([name]) => ids[name]));
+  const leagues = EXAMPLE.map(([name, mine, opponent]) => ({
+    leagueId: ids[name],
+    name,
+    weight: weights.get(ids[name]),
+    team: 'Quill Drivers',
+    opponent: 'Ron Rockets',
+    titleRace: null,
+    starters: { mine, opponent },
+  }));
+  const built = buildRootingReport({ season: '2026', week: 12, builtAt: '2026-11-22T17:05:00.000Z', players: PLAYERS, leagues });
+  const report = withLeaguesLeftOut(built, [{ leagueId: '444', name: 'Best Ball Bash', code: 'best-ball', reason: leftOutReason('best-ball') }]);
+  const repeat = rootingRepeatCommand({ cli: 'fantasy-pressbox', username: 'quillfan', week: 12, leagues });
+  const printed = describeRootingReport(report, { who: 'QuillFan', repeat, timeZone: 'America/Chicago' });
+
+  const sample = README.match(/In the terminal it looks like this[^\n]*\n[^\n]*\n\n```text\n([\s\S]*?)```/);
+  assert.ok(sample, 'README has no sample terminal output');
+  assert.equal(sample[1], printed);
+
+  // And the sample's verdicts are the worked example's table.
+  assert.match(sample[1], /^ {2}Avery Quill +QB KC +root for /m);
+  assert.match(sample[1], /^ {2}Bram Ostler +RB DET +root against /m);
+  assert.match(sample[1], /^ {2}Cato Wren +WR MIA +neutral /m);
+  assert.match(README, /fantasy-pressbox rooting --username quillfan --html/);
 });
 
 test('docs/sleeper-data.md lists the user endpoints and the two quirks of the user object', () => {
