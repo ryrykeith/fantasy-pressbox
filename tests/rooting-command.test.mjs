@@ -21,6 +21,7 @@ import {
   LEAGUE_BOWL,
   LEAGUE_CUP,
   LEAGUE_DRAFTING,
+  LEAGUE_LAST_SEASON,
 } from './fixtures/fake-sleeper-account-fetch.mjs';
 
 const CLI = join(PACKAGE_ROOT, 'src', 'cli.mjs');
@@ -160,9 +161,9 @@ test('every league the person has appears as counted or as left out with its rea
     }
   }
   const { stdout } = run(['--username', 'quillfan', '--leagues', LEAGUE_BOWL]);
-  assert.match(stdout, /Quill Cup: It is not in --leagues, so it is not counted\./);
+  assert.match(stdout, /Quill Cup: You did not name it in --leagues, so it is not counted\./);
   const ignored = run(['--username', 'quillfan', '--leagues', `${LEAGUE_CUP}:0,${LEAGUE_BOWL}:1`]).stdout;
-  assert.match(ignored, /Quill Cup: Its weight is 0, so it is ignored\./);
+  assert.match(ignored, /Quill Cup: You gave it a weight of 0, so it is ignored\./);
 });
 
 test('the printed repeat command gives the same players and scores when run again', () => {
@@ -277,6 +278,23 @@ test('--leagues with an unknown id, a negative weight or a repeated id is refuse
     assert.ok(!result.urls.some((url) => /\/matchups\/|\/players\/nfl/.test(url)), `${args.join(' ')} built no report`);
     assert.doesNotMatch(result.stdout, /Rooting report/);
   }
+});
+
+test('--leagues with a past season\'s league ID asks for no team in it and lists it as left out', () => {
+  const result = run(['--leagues', `${LEAGUE_LAST_SEASON}:3,${LEAGUE_CUP}@1:1`]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stdout, /Which team is yours/);
+  assert.match(result.stdout, /Quill Cup 2025: This league ID is for another season: use this season's league ID\./);
+  const counted = result.stdout.slice(result.stdout.indexOf('\nLeagues counted'), result.stdout.indexOf('\nLeagues left out'));
+  assert.match(counted, /Quill Cup/);
+  assert.doesNotMatch(counted, /Quill Cup 2025/);
+  assert.ok(!result.urls.some((url) => url.includes(`/league/${LEAGUE_LAST_SEASON}/matchups/`)), 'no matchup read for it');
+
+  const only = run(['--leagues', LEAGUE_LAST_SEASON]);
+  assert.equal(only.status, 0, only.stderr);
+  assert.match(only.stdout, /^Rooting report: 2026 week 12$/m);
+  assert.match(only.stdout, /Quill Cup 2025: This league ID is for another season/);
+  assert.ok(!only.urls.some((url) => /\/matchups\/|\/players\/nfl/.test(url)));
 });
 
 test('without a username and without a terminal, league IDs need their teams named', () => {

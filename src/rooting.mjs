@@ -17,14 +17,18 @@
  */
 import { unknownPlayer } from './league/players.mjs';
 
-/** Why a league is not counted, by code. Each is a plain sentence. */
+/**
+ * Why a league is not counted, by code. Each is a plain sentence, written to
+ * the person whose report it is.
+ */
 export const LEFT_OUT_REASONS = Object.freeze({
+  'wrong-season': 'This league ID is for another season: use this season\'s league ID.',
   'not-started': 'The league has not finished its draft, so nobody has a lineup yet.',
   'best-ball': 'It is a best ball league: lineups are not set in advance.',
   'no-opponent': 'There is no opponent this week: a bye, or a format with no head-to-head games.',
-  'no-team': 'They have no team in this league.',
-  'no-lineup': 'Their lineup for this week is empty.',
-  ignored: 'Its weight is 0, so it is ignored.',
+  'no-team': 'You have no team in this league.',
+  'no-lineup': 'Your lineup for this week is empty.',
+  ignored: 'You gave it a weight of 0, so it is ignored.',
   unreadable: 'The league could not be read from Sleeper; the other leagues still count.',
 });
 

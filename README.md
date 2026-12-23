@@ -911,6 +911,7 @@ reason; none disappears silently.
 | Weight 0 | You chose to ignore it. Nothing more is fetched for it. |
 | Not in `--leagues` | You named some of your leagues and not this one. |
 | Could not be read | Sleeper failed on that league. The others still count. |
+| Another season | The league ID is from another season (a dynasty league gets a new ID every year). Use this season's league ID. Nothing more is fetched for it, and you are not asked for your team in it. |
 
 Names that come from Sleeper (players, leagues, teams, managers) are printed
 with control characters removed. Sleeper's user record also carries an email,

@@ -137,7 +137,7 @@ test('docs/sleeper-data.md names every left-out case, and the README gives its r
   for (const code of [...Object.keys(LEFT_OUT_REASONS), 'not-listed']) {
     assert.ok(SLEEPER_DOC.includes(`\`${code}\``), `docs/sleeper-data.md never names ${code}`);
   }
-  for (const phrase of ['Not started', 'Best ball', 'No opponent', 'No team', 'Empty lineup', 'Weight 0', 'Not in `--leagues`', 'Could not be read']) {
+  for (const phrase of ['Not started', 'Best ball', 'No opponent', 'No team', 'Empty lineup', 'Weight 0', 'Not in `--leagues`', 'Could not be read', 'Another season']) {
     assert.ok(README.includes(`| ${phrase}`), `README's left-out table has no "${phrase}" row`);
   }
 });

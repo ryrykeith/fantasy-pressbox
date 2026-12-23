@@ -18,14 +18,16 @@ also tagged `v<version>` with a GitHub release.
     `--out`) that opens offline and prints. It shows your username, league
     names and team names.
   - Leagues that cannot be counted (best ball, guillotine, byes, not drafted
-    yet) are listed with the reason.
+    yet, or a league ID from last season) are listed with the reason.
   - Only the user ID and display name are read from a Sleeper account.
 - **Fixed**: Ctrl-C or Ctrl-D at a `catch-up` question stops the command
   instead of asking again forever.
 - **For people building on `fantasy-pressbox/core`**: it now exports
   `findManagerLeagues`, `leagueTeams`, `weightsFromOrder`,
   `loadRootingReport`, `buildRootingReport`, `rootingView`,
-  `renderRootingHtml` and `rootingBuiltAtText`.
+  `renderRootingHtml` and `rootingBuiltAtText`. Their errors carry a `code`
+  (`unknown-username`, `unknown-league`, `rate-limited`, `unreachable`), or
+  an HTTP `status`, so a caller can tell failures apart.
 
 **Changes for 0.3.1 users**
 

@@ -27,11 +27,29 @@ export function playerWeeksUrl(kind, playerId, season) {
 
 class SleeperError extends Error {}
 
+/**
+ * One GET, retried. The error it finally throws keeps its wording and carries
+ * what the website needs to tell failures apart: `status` is the HTTP status
+ * of the last error answer Sleeper gave (429, 503, ...), and `code` is
+ * 'rate-limited' when that answer was a 429, or 'unreachable' when no answer
+ * came at all. Any other HTTP error has a status and no code.
+ */
 async function getJson(url, { retries = 2 } = {}) {
   let lastError;
+  let answered = false;
+  let lastStatus = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      const response = await fetch(url, { headers: { accept: 'application/json' } });
+      let response;
+      try {
+        response = await fetch(url, { headers: { accept: 'application/json' } });
+      } catch (error) {
+        lastError = error;
+        if (attempt < retries) await sleep(500 * (attempt + 1));
+        continue;
+      }
+      answered = true;
+      lastStatus = response.ok ? null : response.status;
       if (response.status === 404) return null;
       if (response.status === 429) {
         await sleep(1000 * (attempt + 1));
@@ -47,9 +65,15 @@ async function getJson(url, { retries = 2 } = {}) {
       if (attempt < retries) await sleep(500 * (attempt + 1));
     }
   }
-  throw new SleeperError(
+  const error = new SleeperError(
     `Could not reach Sleeper (${url}). Check your internet connection. ${lastError?.message ?? ''}`.trim(),
   );
+  if (!answered) error.code = 'unreachable';
+  else if (lastStatus !== null) {
+    error.status = lastStatus;
+    if (lastStatus === 429) error.code = 'rate-limited';
+  }
+  throw error;
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

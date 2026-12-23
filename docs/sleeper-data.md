@@ -239,10 +239,27 @@ starters only, never `players`.
 | No lineup | the person's `starters` hold only `"0"` or are empty | left out: `no-lineup` |
 | No team | no roster has the person as `owner_id` or in `co_owners` | left out: `no-team` |
 | Unreadable | a request throws, or the league or rosters answer null | left out: `unreadable`; other leagues still count |
+| Wrong season | `league.season` is set and is not `/state/nfl`'s `season` (a dynasty league gets a new `league_id` every year, so last year's link still answers, often `complete`) | left out: `wrong-season`, before every other case but weight 0, and nothing more is read for it |
 
 A weight of 0 is left out as `ignored` without fetching the league's rosters
-or matchups. A league the person did not list in `--leagues` is left out by
-the command as `not-listed` and never read.
+or matchups. A league with no `season` field is read as before. A league the
+person did not list in `--leagues` is left out by the command as `not-listed`
+and never read. Given league IDs and no username, the command asks for no
+team in a league from another season (`leagueTeams` returns the league's
+`season`) and lists it as left out.
+
+### Errors the website tells apart
+
+Messages are for people and are unchanged; a `code` (and, for an HTTP error,
+a numeric `status`) says which failure it was:
+
+| Failure | `code` | `status` |
+|---|---|---|
+| `findManagerLeagues`: Sleeper has no such user | `unknown-username` | none |
+| `leagueTeams`: Sleeper has no such league | `unknown-league` | none |
+| Any request: the last answer was HTTP 429 after the retries | `rate-limited` | `429` |
+| Any request: no answer came at all (network down) | `unreachable` | none |
+| Any request: another HTTP error, such as 503 | none | the HTTP status |
 
 ## Observed, not documented: player stats and projections
 

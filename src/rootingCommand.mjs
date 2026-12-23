@@ -21,7 +21,7 @@ export const shownName = (name, fallback) => {
 /** Why a league is not counted when --leagues leaves it out. */
 export const NOT_LISTED = Object.freeze({
   code: 'not-listed',
-  reason: 'It is not in --leagues, so it is not counted.',
+  reason: 'You did not name it in --leagues, so it is not counted.',
 });
 
 /**

@@ -13,7 +13,7 @@ import { createInterface } from 'node:readline/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { askUntil } from './ask.mjs';
-import { findManagerLeagues, getProvider, leagueTeams, loadRootingReport, providerDisplayName } from './providers.mjs';
+import { findManagerLeagues, getProvider, leagueTeams, loadRootingReport, providerDisplayName, sleeperSeason } from './providers.mjs';
 import { buildRootingReport, weightsFromOrder } from './rooting.mjs';
 import {
   NOT_LISTED,
@@ -1526,18 +1526,26 @@ async function planRootingByLeagueIds(listed, { isTTY }) {
   const weights = listed.weighted
     ? new Map(listed.leagues.map((entry) => [entry.leagueId, entry.weight]))
     : weightsFromOrder(listed.leagues.map((entry) => entry.leagueId));
+  // A league ID from another season (a dynasty league's ID changes every year)
+  // is not asked about: loadRootingReport leaves it out as 'wrong-season'.
+  const now = await sleeperSeason();
+  const wrongSeason = (info) => now.season !== null && info.season !== null && info.season !== now.season;
   const looked = [];
   for (const entry of listed.leagues) {
     const info = await leagueTeams({ leagueId: entry.leagueId });
+    if (wrongSeason(info)) {
+      looked.push({ entry: { ...entry, rosterId: null }, info, past: true });
+      continue;
+    }
     if (entry.rosterId !== null && !info.teams.some((team) => team.rosterId === entry.rosterId)) {
       throw new Error(
         `--leagues: ${shownName(info.name, `league ${entry.leagueId}`)} (${entry.leagueId}) has no roster ${entry.rosterId}; ` +
           `its roster ids are ${info.teams.map((team) => team.rosterId).join(', ')}.`,
       );
     }
-    looked.push({ entry, info });
+    looked.push({ entry, info, past: false });
   }
-  const unnamed = looked.filter(({ entry }) => entry.rosterId === null && weights.get(entry.leagueId) > 0);
+  const unnamed = looked.filter(({ entry, past }) => !past && entry.rosterId === null && weights.get(entry.leagueId) > 0);
   if (unnamed.length && !isTTY) {
     throw new Error(
       'A Sleeper username is needed to know which team is yours: add --username <name>, ' +
@@ -1545,12 +1553,12 @@ async function planRootingByLeagueIds(listed, { isTTY }) {
     );
   }
   const leagues = [];
-  for (const { entry, info } of looked) {
+  for (const { entry, info, past } of looked) {
     let rosterId = entry.rosterId;
-    if (rosterId === null && weights.get(entry.leagueId) > 0) rosterId = await askTeam(info);
+    if (!past && rosterId === null && weights.get(entry.leagueId) > 0) rosterId = await askTeam(info);
     leagues.push({ leagueId: entry.leagueId, rosterId, weight: weights.get(entry.leagueId) });
   }
-  return { who: null, season: null, week: null, leagues, leftOut: [], notes: [] };
+  return { who: null, season: now.season, week: now.week, leagues, leftOut: [], notes: [] };
 }
 
 /** Lists a league's teams by roster id and asks which is theirs. */
