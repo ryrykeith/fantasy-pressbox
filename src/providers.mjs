@@ -26,7 +26,7 @@ export { espnImportLinks } from './espn/urls.mjs';
 
 // The rooting report's Sleeper reads (src/sleeper/rooting.mjs). src/core/index.mjs
 // re-exports them beside src/rooting.mjs's pure half.
-export { findManagerLeagues, leagueTeams, loadRootingReport } from './sleeper/rooting.mjs';
+export { findManagerLeagues, leagueTeams, loadRootingReport, sleeperSeason } from './sleeper/rooting.mjs';
 
 const PROVIDERS = Object.freeze({
   [sleeperProvider.name]: sleeperProvider,

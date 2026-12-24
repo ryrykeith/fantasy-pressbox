@@ -3,6 +3,37 @@
 Every published version of `fantasy-pressbox`, newest first. Each release is
 also tagged `v<version>` with a GitHub release.
 
+## 0.4.0
+
+- **The rooting report** (Sleeper): `fantasy-pressbox rooting --username
+  <name>` says which players to root for, root against or feel neutral about
+  this week, across all your Sleeper leagues. It needs no league folder, no
+  AI and no prompt.
+  - Put your leagues in order of importance, or give your own weights with
+    `--leagues <id>:<weight>`. A player gains a league's weight where you
+    start them and loses it where your opponent does.
+  - Leagues get letters. Players who sit on both sides come first, and the
+    rest are grouped Most, Some and A little.
+  - `--html` saves the report as a web page (`rooting-week-<n>.html`, or
+    `--out`) that opens offline and prints. It shows your username, league
+    names and team names.
+  - Leagues that cannot be counted (best ball, guillotine, byes, not drafted
+    yet, or a league ID from last season) are listed with the reason.
+  - Only the user ID and display name are read from a Sleeper account.
+- **Fixed**: Ctrl-C or Ctrl-D at a `catch-up` question stops the command
+  instead of asking again forever.
+- **For people building on `fantasy-pressbox/core`**: it now exports
+  `findManagerLeagues`, `leagueTeams`, `weightsFromOrder`,
+  `loadRootingReport`, `buildRootingReport`, `rootingView`,
+  `renderRootingHtml` and `rootingBuiltAtText`. Their errors carry a `code`
+  (`unknown-username`, `unknown-league`, `rate-limited`, `unreachable`), or
+  an HTTP `status`, so a caller can tell failures apart.
+
+**Changes for 0.3.1 users**
+
+- Nothing to change. No shipped prompt or config file changed, and saved data
+  is read as it is.
+
 ## 0.3.1
 
 - **Playoff recaps** (Sleeper): in a playoff week the recap reads the

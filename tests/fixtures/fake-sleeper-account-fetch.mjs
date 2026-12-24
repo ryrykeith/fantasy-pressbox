@@ -56,6 +56,18 @@ const LEAGUES = {
   },
 };
 
+// Last season's Quill Cup: a dynasty league's ID changes every year, so an old
+// link is easy to paste. Not among quillfan's 2026 leagues; only asked for by ID.
+export const LEAGUE_LAST_SEASON = '700000000000000025';
+const PAST = {
+  [LEAGUE_LAST_SEASON]: (() => {
+    const past = headToHead(LEAGUE_LAST_SEASON, 'Quill Cup 2025', ['1004'], ['1001']);
+    past.league.season = '2025';
+    past.league.status = 'complete';
+    return past;
+  })(),
+};
+
 function answer(url) {
   if (!String(url).startsWith(BASE)) return undefined;
   const path = String(url).slice(BASE.length);
@@ -68,7 +80,7 @@ function answer(url) {
   if (path === `/user/${ME}/leagues/nfl/2026`) return Object.values(LEAGUES).map((league) => league.league);
   const match = /^\/league\/(\d+)(?:\/(users|rosters|matchups\/(\d+)|winners_bracket|losers_bracket))?$/.exec(path);
   if (!match) return undefined;
-  const league = LEAGUES[match[1]];
+  const league = LEAGUES[match[1]] ?? PAST[match[1]];
   if (!league) return null;
   if (!match[2]) return league.league;
   if (match[2] === 'users') return league.users;

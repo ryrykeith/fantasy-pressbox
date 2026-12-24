@@ -251,6 +251,15 @@ test('every reason is a plain sentence', () => {
   }
 });
 
+test('every reason is written to the person whose report it is, never about them', () => {
+  for (const [code, reason] of Object.entries(LEFT_OUT_REASONS)) {
+    assert.doesNotMatch(reason, /\b(they|their|them)\b/i, code);
+  }
+  assert.equal(LEFT_OUT_REASONS['no-team'], 'You have no team in this league.');
+  assert.equal(LEFT_OUT_REASONS['no-lineup'], 'Your lineup for this week is empty.');
+  assert.match(LEFT_OUT_REASONS['wrong-season'], /another season.*this season's league ID/);
+});
+
 // ---------------------------------------------------------- the account
 
 function accountClient() {
@@ -352,12 +361,163 @@ test('leagueTeams lists a league\'s teams and refuses an unknown league', async 
   assert.deepEqual(await leagueTeams({ leagueId: '700000000000000001', client }), {
     leagueId: '700000000000000001',
     name: 'Quill Cup',
+    season: null, // the league does not say
     teams: [
       { rosterId: 1, team: 'Quill Drivers', manager: 'quillfan' },
       { rosterId: 2, team: 'Ron Rockets', manager: 'rivalry_ron' },
     ],
   });
   await assert.rejects(leagueTeams({ leagueId: '799999999999999999', client }), /"799999999999999999"/);
+});
+
+test('leagueTeams gives the league\'s own season, and an unknown league or username has a code', async () => {
+  const past = headToHead({ id: '700000000000000009', name: 'Quill Cup', mine: [], theirs: [] });
+  past.league.season = 2025;
+  past.league.status = 'complete';
+  const client = stubClient({ leagues: { '700000000000000009': past } });
+  assert.equal((await leagueTeams({ leagueId: '700000000000000009', client })).season, '2025');
+  await assert.rejects(leagueTeams({ leagueId: '799999999999999999', client }), (error) => {
+    assert.equal(error.code, 'unknown-league');
+    assert.equal(error.message, 'Sleeper has no league with ID "799999999999999999".');
+    return true;
+  });
+  await assert.rejects(findManagerLeagues({ username: 'nosuchmanager', client: accountClient() }), (error) => {
+    assert.equal(error.code, 'unknown-username');
+    assert.equal(error.message, 'Sleeper has no user called "nosuchmanager". Check the spelling of the username.');
+    return true;
+  });
+});
+
+test('a league from another season is left out as wrong-season, with nothing more read for it', async () => {
+  const past = headToHead({ id: 'p', name: 'Quill Cup 2025', mine: ['1004'], theirs: ['1005'] });
+  past.league.season = '2025';
+  past.league.status = 'complete';
+  const pastIgnored = headToHead({ id: 'q', name: 'Old Ignored', mine: ['1004'], theirs: [] });
+  pastIgnored.league.season = '2025';
+  const pastDrafting = headToHead({ id: 'd', name: 'Old Draft', mine: [], theirs: [], status: 'drafting' });
+  pastDrafting.league.season = '2025';
+  const current = headToHead({ id: 'a', name: 'Quill Cup', mine: ['1001'], theirs: ['1002'] });
+  current.league.season = '2026';
+  const client = stubClient({ leagues: { p: past, q: pastIgnored, d: pastDrafting, a: current, n: headToHead({ id: 'n', name: 'No Season', mine: ['1003'], theirs: [] }) } });
+  const report = await loadRootingReport({
+    client,
+    builtAt: BUILT_AT,
+    leagues: [
+      { leagueId: 'p', rosterId: 1, weight: 4 },
+      { leagueId: 'q', rosterId: 1, weight: 0 },
+      { leagueId: 'd', rosterId: null, weight: 1 },
+      { leagueId: 'a', rosterId: 1, weight: 2 },
+      { leagueId: 'n', rosterId: 1, weight: 1 },
+    ],
+  });
+  assert.deepEqual(report.leagues.map((league) => league.leagueId), ['a', 'n']);
+  const codes = Object.fromEntries(report.leftOut.map((league) => [league.leagueId, league.code]));
+  assert.deepEqual(codes, { p: 'wrong-season', d: 'wrong-season', q: 'ignored' });
+  assert.equal(report.leftOut.find((league) => league.leagueId === 'p').reason, LEFT_OUT_REASONS['wrong-season']);
+  assert.equal(report.leftOut.find((league) => league.leagueId === 'p').name, 'Quill Cup 2025');
+  for (const id of ['p', 'd', 'q']) {
+    assert.deepEqual(client.calls.filter((call) => new RegExp(` ${id}( |$)`).test(call)), [`league ${id}`], id);
+  }
+  assert.deepEqual(report.players.for.map((row) => row.playerId).sort(), ['1001', '1003']);
+  assert.ok(!report.players.for.concat(report.players.against).some((row) => row.playerId === '1004'));
+});
+
+test('when Sleeper does not say the season, a league with a season is read as before', async () => {
+  const league = headToHead({ id: 'p', name: 'Quill Cup', mine: ['1001'], theirs: [] });
+  league.league.season = '2025';
+  const client = stubClient({ state: { week: 12 }, leagues: { p: league } });
+  const report = await loadRootingReport({ client, builtAt: BUILT_AT, leagues: [{ leagueId: 'p', rosterId: 1, weight: 1 }] });
+  assert.deepEqual(report.leagues.map((entry) => entry.leagueId), ['p']);
+});
+
+/** Runs `fn` with setTimeout mocked, ticking until it settles, so getJson's retry waits cost nothing. */
+async function withoutWaiting(t, fn) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let settled = false;
+  const run = fn().finally(() => {
+    settled = true;
+  });
+  while (!settled) {
+    await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(5000);
+  }
+  t.mock.timers.reset();
+  return run;
+}
+
+/** Points global fetch at `answer(attempt)` for the length of `fn`. */
+async function withFetch(answer, fn) {
+  const original = globalThis.fetch;
+  let attempt = 0;
+  globalThis.fetch = async () => answer(attempt++);
+  try {
+    return await fn();
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+const status = (code) => new Response('{}', { status: code, headers: { 'content-type': 'application/json' } });
+
+test('Sleeper answering 429 every time throws code rate-limited and status 429, the message unchanged', async (t) => {
+  await withFetch(
+    () => status(429),
+    () =>
+      withoutWaiting(t, () =>
+        assert.rejects(createAccountClient().state(), (error) => {
+          assert.equal(error.code, 'rate-limited');
+          assert.equal(error.status, 429);
+          assert.match(error.message, /^Could not reach Sleeper \(https:\/\/api\.sleeper\.app\/v1\/state\/nfl\)\. Check your internet connection\. Sleeper rate-limited this request \(HTTP 429\)\.$/);
+          return true;
+        }),
+      ),
+  );
+});
+
+test('no answer at all throws code unreachable and no status', async (t) => {
+  await withFetch(
+    () => {
+      throw new TypeError('fetch failed');
+    },
+    () =>
+      withoutWaiting(t, () =>
+        assert.rejects(createAccountClient().league('700000000000000001'), (error) => {
+          assert.equal(error.code, 'unreachable');
+          assert.equal(error.status, undefined);
+          assert.match(error.message, /^Could not reach Sleeper .*Check your internet connection\. fetch failed$/);
+          return true;
+        }),
+      ),
+  );
+});
+
+test('an HTTP error answer such as 503 has its status and no code', async (t) => {
+  await withFetch(
+    () => status(503),
+    () =>
+      withoutWaiting(t, () =>
+        assert.rejects(createAccountClient().rosters('700000000000000001'), (error) => {
+          assert.equal(error.status, 503);
+          assert.equal(error.code, undefined);
+          assert.match(error.message, /Sleeper returned HTTP 503/);
+          return true;
+        }),
+      ),
+  );
+});
+
+test('a 429 that turns into a 503 is not rate-limited, and a 429 then no answer is', async (t) => {
+  await withFetch(
+    (attempt) => status(attempt === 0 ? 429 : 503),
+    () => withoutWaiting(t, () => assert.rejects(createAccountClient().state(), (error) => error.status === 503 && error.code === undefined)),
+  );
+  await withFetch(
+    (attempt) => {
+      if (attempt === 0) return status(429);
+      throw new TypeError('fetch failed');
+    },
+    () => withoutWaiting(t, () => assert.rejects(createAccountClient().state(), (error) => error.code === 'rate-limited' && error.status === 429)),
+  );
 });
 
 // ---------------------------------------------------------- loading a week

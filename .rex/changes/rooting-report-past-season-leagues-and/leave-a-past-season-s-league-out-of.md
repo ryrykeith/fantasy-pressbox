@@ -1,0 +1,14 @@
+---
+id: "7c60a8de-b69d-4eff-b7bd-0b98c00f0d5d"
+type: "task"
+title: "Leave a past season's league out of the rooting report, and give its errors codes"
+slug: "leave-a-past-season-s-league-out-of"
+description: "Must land before 0.4.0 is published; the website's release task stops without (1). Runs in .claude/worktrees/release-0-4-0. The 0.4.0 version bump and changelog are already committed: do not touch the version.\n\n(1) BUG. A league ID from a past season (a dynasty league's ID changes every year, so an old link is easy to paste) is counted in this week's report with last year's lineups. Reproduced: state season 2026, league season 2025, status complete, comes back counted with no warning. loadRootingReport must leave a league out with a new code 'wrong-season' when the league's own season is known and is not the season /state/nfl gives. Add the code and its sentence to LEFT_OUT_REASONS: say the ID is for another season and to use this season's league ID. Weight 0 stays 'ignored'; wrong-season comes before every other reason, and nothing more is fetched for that league. A league with no season field is read as before. leagueTeams also returns season (null when unknown), and the rooting command must not ask which team is yours in a wrong-season league: it lists it as left out. With only wrong-season leagues it still prints the report, empty, with the reason.\n\n(2) Errors the website must tell apart get a code property, with their messages unchanged: 'unknown-username' (findManagerLeagues), 'unknown-league' (leagueTeams), and from the shared getJson 'rate-limited' (status 429) when the last answer was a 429, and 'unreachable' when no answer came at all. An HTTP error answer such as 503 gets a numeric status and no code. Every existing caller keeps its behaviour and wording.\n\n(3) The left-out sentences are shown to the person whose report it is, so write them to that person: 'You have no team in this league.' and 'Your lineup for this week is empty.' instead of They and Their. Check the others read well the same way.\n\nUpdate docs/sleeper-data.md's case table and the README's left-out table. Add to CHANGELOG.md's 0.4.0 section only if its bullet on leagues that cannot be counted needs it; change no older section. Invented names only. Run the whole npm test and commit. Do not push."
+acceptanceCriteria:
+  - "A 2025 league in a 2026 season is left out as wrong-season with no roster, user, matchup or bracket request made for it, and the other leagues still count"
+  - "rooting --leagues with a past season's ID asks for no team in it and lists it as left out"
+  - "Each of the four codes, and status with no code for a 503, has a test, and the existing error-message tests pass unchanged"
+  - "No left-out sentence says They or Their"
+priority: "high"
+source: "website session requests, confirmed 2026-12-23"
+---

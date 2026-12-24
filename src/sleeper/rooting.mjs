@@ -58,6 +58,11 @@ function rosterIdOf(rosters, userId) {
   return Number.isInteger(roster?.roster_id) ? roster.roster_id : null;
 }
 
+/** An Error with a `code` the website can tell apart; the message is for people. */
+function codedError(message, code) {
+  return Object.assign(new Error(message), { code });
+}
+
 function requireUsername(username) {
   const name = typeof username === 'string' ? username.trim() : '';
   if (!name) throw new TypeError('A Sleeper username is needed to find their leagues.');
@@ -72,7 +77,7 @@ function requireUsername(username) {
  *   and week are Sleeper's current ones (/state/nfl). `reason` and `code` are null for a league
  *   that can be counted; else they say why not (src/rooting.mjs LEFT_OUT_REASONS). Whether a
  *   league has an opponent or a lineup this week is only known once the week is read, in
- *   loadRootingReport.
+ *   loadRootingReport. An unknown username throws an Error with code 'unknown-username'.
  */
 export async function findManagerLeagues({ username, client = createAccountClient() } = {}) {
   const name = requireUsername(username);
@@ -83,7 +88,7 @@ export async function findManagerLeagues({ username, client = createAccountClien
   }
   const user = await client.user(name);
   if (!user || user.user_id === null || user.user_id === undefined) {
-    throw new Error(`Sleeper has no user called "${name}". Check the spelling of the username.`);
+    throw codedError(`Sleeper has no user called "${name}". Check the spelling of the username.`, 'unknown-username');
   }
   const account = { userId: String(user.user_id), displayName: user.display_name ?? name };
 
@@ -115,20 +120,36 @@ export async function findManagerLeagues({ username, client = createAccountClien
 
 /**
  * One league's teams, for someone with a league ID and no username who picks
- * their own team.
+ * their own team. An unknown league ID throws an Error with code 'unknown-league'.
  *
- * @returns `{ leagueId, name, teams: [{ rosterId, team, manager }] }`, teams by roster id
+ * @returns `{ leagueId, name, season, teams: [{ rosterId, team, manager }] }`, teams by roster
+ *   id; season is the league's own (a dynasty league's ID changes every year), null when unknown
  */
 export async function leagueTeams({ leagueId, client = createAccountClient() } = {}) {
   const id = String(leagueId ?? '').trim();
   if (!id) throw new TypeError('A Sleeper league ID is needed to list its teams.');
   const league = await client.league(id);
-  if (!league) throw new Error(`Sleeper has no league with ID "${id}".`);
+  if (!league) throw codedError(`Sleeper has no league with ID "${id}".`, 'unknown-league');
   const [rosters, users] = await Promise.all([client.rosters(id), client.users(id)]);
   const teams = normalizeTeams({ rosters, users })
     .map((team) => ({ rosterId: team.rosterId, team: team.name, manager: team.manager }))
     .sort((a, b) => a.rosterId - b.rosterId);
-  return { leagueId: id, name: league.name ?? null, teams };
+  return { leagueId: id, name: league.name ?? null, season: seasonOf(league), teams };
+}
+
+/**
+ * Sleeper's current NFL season and week (/state/nfl), each null when it does
+ * not say: what the command compares a league ID's own season against.
+ *
+ * @returns `{ season: string|null, week: number|null }`
+ */
+export async function sleeperSeason({ client = createAccountClient() } = {}) {
+  const state = await client.state();
+  const season = state?.season;
+  return {
+    season: season === null || season === undefined || season === '' ? null : String(season),
+    week: Number.isInteger(state?.week) && state.week >= 1 ? state.week : null,
+  };
 }
 
 /**
@@ -175,8 +196,18 @@ async function titleRaceOf({ client, rawLeague, leagueId, week, teams, rosters, 
   }
 }
 
-/** One league as buildRootingReport's input. A failed request is 'unreadable'; it never throws. */
-async function readLeague({ client, leagueId, rosterId, weight, week }) {
+/** A league's own season as a string, or null when it does not say. */
+function seasonOf(league) {
+  const season = league?.season;
+  return season === null || season === undefined || season === '' ? null : String(season);
+}
+
+/**
+ * One league as buildRootingReport's input. A failed request is 'unreadable'; it never throws.
+ * A league whose own season is known and is not `season` (the current one) is 'wrong-season',
+ * before every reason but weight 0, and nothing more is fetched for it.
+ */
+async function readLeague({ client, leagueId, rosterId, weight, week, season }) {
   let rawLeague = null;
   try {
     rawLeague = await client.league(leagueId);
@@ -187,6 +218,8 @@ async function readLeague({ client, leagueId, rosterId, weight, week }) {
   const base = { leagueId, name, weight };
   if (weight === 0) return base; // ignored: nothing more is fetched
   if (!rawLeague) return { ...base, leftOut: 'unreadable' };
+  const leagueSeason = seasonOf(rawLeague);
+  if (season !== null && leagueSeason !== null && leagueSeason !== season) return { ...base, leftOut: 'wrong-season' };
   const fromSettings = settingsLeftOut(rawLeague);
   if (fromSettings) return { ...base, leftOut: fromSettings };
   if (!Number.isInteger(rosterId)) return { ...base, leftOut: 'no-team' };
@@ -269,9 +302,9 @@ export async function loadRootingReport({
   const state = await client.state();
   const theWeek = week ?? (Number.isInteger(state?.week) && state.week >= 1 ? state.week : null);
   if (theWeek === null) throw new Error('Sleeper did not say which week it is; pass a week.');
-  const season = state?.season ?? null;
+  const season = state?.season === null || state?.season === undefined || state?.season === '' ? null : String(state.season);
 
-  const read = await inBatches(wanted, LEAGUES_AT_ONCE, (entry) => readLeague({ client, ...entry, week: theWeek }));
+  const read = await inBatches(wanted, LEAGUES_AT_ONCE, (entry) => readLeague({ client, ...entry, week: theWeek, season }));
 
   const needed = new Set(read.flatMap((league) => (league.starters ? [...league.starters.mine, ...league.starters.opponent] : [])));
   const players = {};
@@ -285,7 +318,7 @@ export async function loadRootingReport({
   }
 
   return buildRootingReport({
-    season: season === null ? null : String(season),
+    season,
     week: theWeek,
     builtAt: builtAt ?? new Date().toISOString(),
     leagues: read,
