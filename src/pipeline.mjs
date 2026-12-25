@@ -608,6 +608,15 @@ function optionalByeTable(assets, season) {
 }
 
 /**
+ * The NFL teams with no game in `week`, under every code the table knows them
+ * by. Empty when the package ships no bye-week table for the season.
+ */
+export function nflTeamsOnBye({ assets, season, week }) {
+  const byes = optionalByeTable(assets, season);
+  return new Set([...(byes ?? [])].filter(([, byeWeek]) => byeWeek === week).map(([nflTeam]) => nflTeam));
+}
+
+/**
  * Week-by-week NFL facts for each player in `playerIds` over one regular
  * season (the provider's normalizePlayerStats): games played and started,
  * offensive snaps and his team's, and points in the league's reception

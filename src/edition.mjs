@@ -22,6 +22,7 @@ import {
   captureEarlierWeeks,
   captureWeek,
   contingentBackups,
+  nflTeamsOnBye,
   openLeague,
   readAvailability,
   readByeExposure,
@@ -976,7 +977,9 @@ export async function prepareEdition({
       // The week has not been played, so the preview gets the pairings plus
       // last week's results — never this week's partial scores.
       refuseMultiWeekMatchup(captured, { week, edition: task });
-      upcomingAnalysis = shownAnalysis(captured.analysis);
+      // Its lineups come with it. A past week's injury tags are from after the
+      // games, whenever its snapshot was saved, so none is shown.
+      upcomingAnalysis = shownAnalysis(captured.analysis, { live: false });
       bracket = previewBracket({ league, teams: teamsShown(), week, captured });
       if (bracket?.unavailable) warn(`The playoff bracket is left out of this preview: ${bracket.unavailable}`);
       else if (bracket) say(`Playoff week: ${bracket.roundName} round of the bracket.`);
@@ -1167,6 +1170,7 @@ export async function prepareEdition({
     leagueHistory,
     weekAnalysis,
     upcomingAnalysis,
+    ...(upcomingAnalysis ? { teamsOnBye: nflTeamsOnBye({ assets, season: league.season, week }) } : {}),
     bracket,
     priorWeekAnalysis,
     previousRankings,

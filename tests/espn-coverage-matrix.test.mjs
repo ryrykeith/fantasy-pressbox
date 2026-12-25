@@ -380,6 +380,15 @@ before(async () => {
     espnContext('preview', base, {
       upcomingAnalysis: { ...base.captured.analysis, unpairedRosterIds: [base.teams[0].rosterId] },
     }),
+    // One side of the first game has set no lineup.
+    espnContext('preview', base, {
+      upcomingAnalysis: {
+        ...base.captured.analysis,
+        games: base.captured.analysis.games.map((game, index) =>
+          index === 0 ? { ...game, teams: [{ ...game.teams[0], starters: [] }, game.teams[1]] } : game,
+        ),
+      },
+    }),
     espnContext('recap', base, { gradedPredictions: { week: SCORED_WEEK, correct: 0, total: 0, predictions: [] } }),
     espnContext('rankings', base, { previousRankings: lastRankings }),
     // A ranking recorded two weeks back spans the week between, read from its saved snapshot.

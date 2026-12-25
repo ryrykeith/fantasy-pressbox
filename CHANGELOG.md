@@ -13,6 +13,16 @@ also tagged `v<version>` with a GitHub release.
   - An empty starting slot is called an empty slot, not "Unknown player 0".
   - Weeks already saved are corrected as they are read. Their files are not
     changed.
+- **Fixed**: a preview now carries each team's starting lineup, with injury
+  tags, byes and empty slots marked. The prompt asked for the players who decide
+  each game but never listed any, so the writer had to supply names itself.
+  - It names players only from those lineups, which are the ones set when you
+    build the preview. Build it again if lineups change before kickoff.
+  - A team that has not set a lineup is named as such, and none of its players
+    are mentioned.
+  - If your league folder has its own `prompts/weekly-preview.md`, take the new
+    text from the shipped one. Your copy still asks for names "from the
+    rosters", which the preview does not have.
 
 ## 0.4.0
 

@@ -70,6 +70,20 @@ QB Josh Allen (BUF) 35.66
 This cut the same prompt to under 60 KB with no loss of meaning. When adding
 context, prefer a readable line over a nested object.
 
+A preview's `upcomingMatchups` gives each team its `starters` the same way, in
+slot order and with no points, because the week has not been played:
+
+```
+QB Sam Example (BUF) [Questionable]
+RB Al Example (NYJ) on bye
+FLEX empty
+```
+
+They are the only players the preview may name. A team with no lineup set has
+no `starters`, and `startingLineups` in `unavailable` names it. A past week's
+preview shows that week's saved lineup without injury tags: the tags on file
+are from after its games.
+
 ## Separate prompts for separate evidence rules
 
 Preseason and weekly power rankings are different files, because their

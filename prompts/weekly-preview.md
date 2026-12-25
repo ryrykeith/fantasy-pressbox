@@ -7,8 +7,8 @@ performance comes from `previousWeek` and the season records in `standings`.
 The matchups are in `upcomingMatchups`. Preview those pairings and no others.
 
 If `unavailable` names `previousWeek`, no games have been played yet. Write the
-previews from rosters, records and league format alone, and do not refer to any
-past performance.
+previews from each team's `starters`, records and league format alone, and do
+not refer to any past performance.
 
 `league.positionalValue` names the ways this league's scoring changes what a
 position is worth. Each entry states the fact and the instruction that follows
@@ -52,7 +52,8 @@ Then, in prose and in this order:
 
 - What each team did last week, with real numbers from `previousWeek`
   (skip this entirely when `previousWeek` is unavailable).
-- The players who actually decide this game, named from the rosters.
+- The players who actually decide this game, named only from the two teams'
+  `starters` (see "Naming players" below).
 - The one thing that has to happen for the underdog to win.
 - One joke rooted in something specific to this league.
 - A line beginning `KEY QUESTION:` — the real uncertainty, not a platitude.
@@ -60,6 +61,22 @@ Then, in prose and in this order:
 
 Predictions are not optional and not hedged. Pick a winner. You will be graded
 on this next week, in public, by yourself.
+
+### Naming players
+
+Each team in `upcomingMatchups` lists its `starters`, one line per lineup slot:
+the slot, the player, his NFL team, and any injury tag in brackets.
+
+- **Name a player only from his team's `starters`.** Nobody else is known to be
+  in this game, whatever you know about who is on the team.
+- **Give no statistic for a player** unless the context states it.
+- **A starter marked `[Out]` or `on bye` does not decide the game.** He is a
+  hole in the lineup, and you may say so. A slot that reads `empty` has no
+  player.
+- **These are the lineups set when this edition was built.** They can change
+  before kickoff, so do not write as if they are final.
+- If `unavailable` names `startingLineups`, the teams listed there have no
+  lineup set. Name none of their players.
 
 ## Playoff weeks
 
