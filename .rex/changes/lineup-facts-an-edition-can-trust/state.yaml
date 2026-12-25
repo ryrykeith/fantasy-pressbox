@@ -11,5 +11,11 @@ items:
     lastModified: "2026-12-25T04:37:13.571Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "e42b18f1-605f-4492-89c8-25625efd568e":
-    lastModified: "2026-12-25T04:37:13.088Z"
+    status: "completed"
+    startedAt: "2026-12-25T04:47:05.263Z"
+    completedAt: "2026-12-25T04:57:47.421Z"
+    endedAt: "2026-12-25T04:57:47.421Z"
+    activeIntervals: [{"end":"2026-12-25T04:57:21.079Z","start":"2026-12-25T04:47:05.263Z"},{"end":"2026-12-25T04:57:47.421Z","start":"2026-12-25T04:57:47.421Z"}]
+    failureReason: "Test gate failed [command: npm run test]: workspace\nLast 20 lines of the test gate output:\nok 1747 - the environment variable points the CLI at a league folder\n  ---\n  duration_ms: 59.22475\n  type: 'test'\n  ...\n# Subtest: --workspace without a folder is refused\nok 1748 - --workspace without a folder is refused\n  ---\n  duration_ms: 51.915708\n  type: 'test'\n  ...\n1..1748\n# tests 1748\n# suites 0\n# pass 1747\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 95261.708042"
+    lastModified: "2026-12-25T04:57:47.421Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
