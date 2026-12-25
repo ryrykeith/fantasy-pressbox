@@ -9,7 +9,7 @@ import { futurePickOwnership, isFuturePick } from './league/draftCapital.mjs';
 import { DEFAULT_PROVIDER, openProvider, providerDisplayName, providerInstance, providerOf } from './providers.mjs';
 import { projectDraftOrder, projectedDraftSeason } from './analysis/draftOrder.mjs';
 import { isProjectableDraftOrder } from './rookieDraft.mjs';
-import { analyzeWeek } from './analysis/week.mjs';
+import { analyzeWeek, withLegalBenchPain } from './analysis/week.mjs';
 import { buildEliminationLedger } from './analysis/elimination.mjs';
 import { buildDangerBoard } from './analysis/danger.mjs';
 import { buildFaabMarket, weekBids } from './analysis/faab.mjs';
@@ -1257,11 +1257,12 @@ export function isSettledSnapshot(snapshot, league) {
 
 /**
  * A settled week, read back from disk in the shape captureWeek returns. Its
- * transactions come from the raw bundle saved beside it, read as WeekData. The projected draft
- * order is the one exception that may be computed now: a snapshot written
- * before the order was recorded has none, and computing it from today's
- * standings is what every edition did before this rule. Nothing is written,
- * and `kept` says so.
+ * transactions come from the raw bundle saved beside it, read as WeekData. The
+ * projected draft order may be computed now: a snapshot written before the
+ * order was recorded has none, and computing it from today's standings is what
+ * every edition did before this rule. A bench pain award saved before it
+ * checked positions is worked out again from the week's own records
+ * (week.mjs#withLegalBenchPain). Nothing is written, and `kept` says so.
  */
 async function readSettledWeek({ provider, store, assets, league, teams, players, week, config, tradedPicks, snapshot }) {
   const raw = store.loadRaw(league.season, week);
@@ -1278,7 +1279,7 @@ async function readSettledWeek({ provider, store, assets, league, teams, players
   const draftOrder = snapshot.draftOrder ?? readDraftOrder({ league, teams, config, tradedPicks });
   return {
     // A multi-week week's snapshot has no analysis, only the marker.
-    analysis: snapshot.analysis ?? null,
+    analysis: withLegalBenchPain(snapshot.analysis, league.startingSlots) ?? null,
     ...(snapshot.multiWeekMatchup ? { multiWeekMatchup: snapshot.multiWeekMatchup } : {}),
     transactions,
     ...(transactionsUnavailable ? { transactionsUnavailable } : {}),

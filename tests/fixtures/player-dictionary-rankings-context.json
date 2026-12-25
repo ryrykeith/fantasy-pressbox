@@ -201,8 +201,10 @@
         "position": "WR",
         "nflTeam": "NYG",
         "points": 29.5,
-        "replacedStarter": "Quinn Arms",
-        "replacedPoints": 12.5
+        "replacedStarter": "Wes Lane",
+        "replacedPosition": "WR",
+        "replacedPoints": 21,
+        "pointsGained": 8.5
       },
       "biggestBlowout": {
         "winner": "Punt Intended",

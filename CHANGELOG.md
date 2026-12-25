@@ -3,6 +3,17 @@
 Every published version of `fantasy-pressbox`, newest first. Each release is
 also tagged `v<version>` with a GitHub release.
 
+## Unreleased
+
+- **Fixed**: the bench pain award names only a swap the league's starting slots
+  allow. A one-QB league could be told a benched QB should have replaced a
+  running back.
+  - The award now goes to the swap that would have gained the most points, not
+    to the highest-scoring bench player, and says how many (`pointsGained`).
+  - An empty starting slot is called an empty slot, not "Unknown player 0".
+  - Weeks already saved are corrected as they are read. Their files are not
+    changed.
+
 ## 0.4.0
 
 - **The rooting report** (Sleeper): `fantasy-pressbox rooting --username

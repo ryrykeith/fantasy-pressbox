@@ -299,6 +299,11 @@ Two rules:
 2. Do not force every award every week. A category with no supporting data is
    omitted rather than invented.
 
+Bench Pain is the one swap that would have gained a team the most points: a
+bench player in, a starter (or an empty slot) out, with the starters who stay
+still able to fill the league's slots. A benched QB never replaces a running
+back in a one-QB league. No such swap in the league, no award.
+
 ## Platform behaviour
 
 ### Sleeper

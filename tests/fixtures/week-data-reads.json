@@ -350,8 +350,10 @@
             "position": "WR",
             "nflTeam": "SF",
             "points": 25.55,
-            "replacedStarter": "Unknown player 0",
-            "replacedPoints": 0
+            "replacedStarter": "empty slot",
+            "replacedPosition": null,
+            "replacedPoints": 0,
+            "pointsGained": 25.55
           },
           "biggestBlowout": {
             "winner": "Punt Intended",
@@ -844,8 +846,10 @@
             "position": "WR",
             "nflTeam": "SF",
             "points": 25.55,
-            "replacedStarter": "Unknown player 0",
-            "replacedPoints": 0
+            "replacedStarter": "empty slot",
+            "replacedPosition": null,
+            "replacedPoints": 0,
+            "pointsGained": 25.55
           },
           "biggestBlowout": {
             "winner": "Punt Intended",
@@ -3498,8 +3502,10 @@
             "position": "WR",
             "nflTeam": "SF",
             "points": 25.55,
-            "replacedStarter": "Unknown player 0",
-            "replacedPoints": 0
+            "replacedStarter": "empty slot",
+            "replacedPosition": null,
+            "replacedPoints": 0,
+            "pointsGained": 25.55
           },
           "managerOfTheWeek": {
             "team": "Punt Intended",
@@ -4166,8 +4172,10 @@
             "position": "WR",
             "nflTeam": "SF",
             "points": 25.55,
-            "replacedStarter": "Unknown player 0",
-            "replacedPoints": 0
+            "replacedStarter": "empty slot",
+            "replacedPosition": null,
+            "replacedPoints": 0,
+            "pointsGained": 25.55
           },
           "managerOfTheWeek": {
             "team": "Punt Intended",

@@ -9,7 +9,7 @@
 import { pairOnKey } from '../league/pairing.mjs';
 import { emptySlotPlayer, playerFor } from '../league/players.mjs';
 import { hasMatchups } from '../format.mjs';
-import { bestLineup, lineupEfficiency } from './lineup.mjs';
+import { bestLineup, canReplaceStarter, lineupEfficiency } from './lineup.mjs';
 
 /** How many bench performances to carry forward per team. */
 const BENCH_REPORT_LIMIT = 5;
@@ -102,6 +102,83 @@ export function lineupCandidates(roster, players) {
   };
 }
 
+/** What `benchPain.replacedStarter` says when the slot was empty: there is no player to name. */
+const EMPTY_SLOT = 'empty slot';
+
+/**
+ * The one bench-for-starter swap that would have gained a team the most
+ * points, or null when no swap its slots allow gains any.
+ *
+ * A swap is legal when the starters left can still fill the slots
+ * (lineup.mjs#canReplaceStarter). A player with null points is in no swap,
+ * because his score is not known; a starter with none may still move slots.
+ *
+ * @param lineup `{ slot, entry }` per starting slot; an empty slot's entry has a null id
+ * @param bench  entries, `{ points, player }`
+ */
+function bestSwap({ team, lineup, bench }) {
+  let best = null;
+  for (const entry of bench.filter(hasPoints)) {
+    lineup.forEach(({ entry: starter }, out) => {
+      if (!hasPoints(starter)) return;
+      const pointsGained = Number((entry.points - starter.points).toFixed(2));
+      if (pointsGained <= (best?.pointsGained ?? 0) || !canReplaceStarter({ lineup, out, entry })) return;
+      const empty = starter.id === null;
+      best = {
+        team,
+        name: entry.player.name,
+        position: entry.player.position,
+        nflTeam: entry.player.team,
+        points: entry.points,
+        replacedStarter: empty ? EMPTY_SLOT : starter.player.name,
+        replacedPosition: empty ? null : starter.player.position,
+        replacedPoints: starter.points,
+        pointsGained,
+      };
+    });
+  }
+  return best;
+}
+
+/** The bench pain award: the largest gain any team left on its bench, or null. */
+function benchPainAward(swaps) {
+  return swaps.filter(Boolean).sort((a, b) => b.pointsGained - a.pointsGained)[0] ?? null;
+}
+
+/**
+ * A saved week's analysis with its bench pain award worked out again, when it
+ * was saved before the award checked positions: it could then name a benched
+ * QB as replacing an RB. Such an award has no `pointsGained`. One that has it
+ * is kept, because it was picked from the whole bench less any reserve slot,
+ * and the record holds neither. A null award is right either way: it was null
+ * only when no bench player outscored any starter.
+ *
+ * An old week sees only its saved top 5 bench players (`benchHighlights`),
+ * and cannot tell which of them sat in a reserve slot. Every other award is
+ * left as saved, and `analysis` itself is not changed.
+ */
+export function withLegalBenchPain(analysis, startingSlots = []) {
+  const saved = analysis?.awards?.benchPain;
+  if (!saved || 'pointsGained' in saved) return analysis;
+  const emptyName = emptySlotPlayer().name;
+  const entryOf = ({ name, position, nflTeam, points }) => ({
+    id: name === emptyName ? null : name,
+    points,
+    player: { name, position, team: nflTeam },
+  });
+  const swaps = analysis.teamWeeks.map((side) =>
+    bestSwap({
+      team: side.team,
+      lineup: side.starters.map((starter, index) => ({
+        slot: starter.slot ?? startingSlots[index],
+        entry: entryOf(starter),
+      })),
+      bench: side.benchHighlights.map(entryOf),
+    }),
+  );
+  return { ...analysis, awards: { ...analysis.awards, benchPain: benchPainAward(swaps) } };
+}
+
 /**
  * @param rosters WeekData rosters (a provider's normalizeWeek), one per team
  *                that played the week
@@ -119,6 +196,7 @@ export function analyzeWeek({ league, teams, rosters, players, week }) {
   const slots = league.startingSlots;
 
   const teamWeeks = [];
+  const swaps = [];
 
   /**
    * One roster's week. Without an opponent there is no result to record, and
@@ -195,6 +273,15 @@ export function analyzeWeek({ league, teams, rosters, players, week }) {
         : {}),
     };
     teamWeeks.push(record);
+    // The whole bench, not only the highlights, less whoever could not have
+    // started: the same players potentialPoints is worked out from.
+    swaps.push(
+      bestSwap({
+        team: record.team,
+        lineup: starters.map((entry, index) => ({ slot: record.starters[index].slot, entry })),
+        bench: bench.filter((entry) => candidates.includes(entry)),
+      }),
+    );
     return record;
   };
 
@@ -225,7 +312,7 @@ export function analyzeWeek({ league, teams, rosters, players, week }) {
     games: analyzedGames,
     teamWeeks,
     unpairedRosterIds: unpaired.map((roster) => roster.rosterId),
-    awards: computeAwardFacts(analyzedGames, teamWeeks),
+    awards: computeAwardFacts(analyzedGames, teamWeeks, swaps),
     scoringOrder: [...teamWeeks]
       .sort((a, b) => b.points - a.points)
       .map((entry, index) => ({ rank: index + 1, team: entry.team, points: entry.points })),
@@ -236,11 +323,13 @@ export function analyzeWeek({ league, teams, rosters, players, week }) {
  * Candidate awards, derived strictly from the week's numbers.
  *
  * A category is omitted when the data does not support it — there is no
- * "closest game" in a week with one game, no bench pain when nobody's bench
- * outscored a starter, and none of the head-to-head categories at all in a
- * format where no team plays another.
+ * "closest game" in a week with one game, no bench pain when no swap a
+ * lineup allows would have gained points, and none of the head-to-head
+ * categories at all in a format where no team plays another.
+ *
+ * `swaps` is each team's bestSwap.
  */
-function computeAwardFacts(games, teamWeeks) {
+function computeAwardFacts(games, teamWeeks, swaps) {
   if (teamWeeks.length === 0) return {};
   const byPoints = [...teamWeeks].sort((a, b) => b.points - a.points);
   const withEfficiency = teamWeeks.filter((t) => typeof t.lineupEfficiency === 'number');
@@ -249,22 +338,10 @@ function computeAwardFacts(games, teamWeeks) {
   const losers = teamWeeks.filter((t) => t.result === 'L');
 
   // A starter with no points (null) is in no comparison: his score is not known.
-  const scoredStarters = (t) => t.starters.filter((s) => typeof s.points === 'number');
   const allStarters = teamWeeks.flatMap((t) =>
-    scoredStarters(t).map((s) => ({ ...s, team: t.team })),
+    t.starters.filter(hasPoints).map((s) => ({ ...s, team: t.team })),
   );
   const topStarter = allStarters.sort((a, b) => b.points - a.points)[0] ?? null;
-
-  const benchPain = teamWeeks
-    .map((t) => {
-      const best = t.benchHighlights[0];
-      if (!best) return null;
-      const worstStarter = [...scoredStarters(t)].sort((a, b) => a.points - b.points)[0];
-      if (!worstStarter || best.points <= worstStarter.points) return null;
-      return { team: t.team, ...best, replacedStarter: worstStarter.name, replacedPoints: worstStarter.points };
-    })
-    .filter(Boolean)
-    .sort((a, b) => b.points - a.points)[0] ?? null;
 
   const facts = {
     teamOfTheWeek: { team: byPoints[0].team, points: byPoints[0].points },
@@ -272,7 +349,7 @@ function computeAwardFacts(games, teamWeeks) {
     playerOfTheWeek: topStarter
       ? { name: topStarter.name, position: topStarter.position, points: topStarter.points, team: topStarter.team }
       : null,
-    benchPain,
+    benchPain: benchPainAward(swaps),
   };
 
   // Awards that only exist because two teams played each other. A format with

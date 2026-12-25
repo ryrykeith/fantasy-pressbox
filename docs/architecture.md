@@ -239,7 +239,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/league/players.mjs` | The player dictionary lookup and the one-line player description every edition prints |
 | `src/league/draftCapital.mjs` | Draft capital from normalized traded picks and the league's draft status: who holds each pick, and whether it is still a future asset |
 | `src/league/pairing.mjs` | Head-to-head pairing on a WeekData roster's `pairingKey` |
-| `src/analysis/lineup.mjs` | Optimal lineup solving |
+| `src/analysis/lineup.mjs` | Optimal lineup solving, and whether a bench player could legally have replaced a starter (`canReplaceStarter`) |
 | `src/analysis/week.mjs` | Week facts and award candidates |
 | `src/analysis/elimination.mjs` | Who is still alive in a guillotine league, and who was chopped when |
 | `src/analysis/danger.mjs` | The chop line, survival margin and rolling floor for a guillotine league |
@@ -1271,9 +1271,12 @@ reads out of these snapshots, so a rename between the two captures would have
 erased it. The same applied to any edition run with an old `--week`.
 
 Snapshots written before the flag count as settled when they have scores for a
-week Sleeper has since scored. The rule errs toward keeping history. The one
-value still computed fresh for a settled week is a projected draft order the
-snapshot never recorded, which is what every edition did before.
+week Sleeper has since scored. The rule errs toward keeping history. Two
+values are still computed for a settled week as it is read, and neither is
+written back: a projected draft order the snapshot never recorded, which is
+what every edition did before, and a bench pain award saved before the award
+checked positions (`withLegalBenchPain` in `src/analysis/week.mjs`), worked out
+again from the starters and top 5 bench players the snapshot holds.
 
 ### Raw bundles carry their provider
 
