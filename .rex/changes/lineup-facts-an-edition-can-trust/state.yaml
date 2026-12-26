@@ -8,7 +8,13 @@ items:
     lastModified: "2026-12-25T04:37:24.775Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "abe17804-2419-47d0-928d-f9b83d801ef9":
-    lastModified: "2026-12-25T04:37:13.571Z"
+    status: "completed"
+    startedAt: "2026-12-25T04:58:02.396Z"
+    completedAt: "2026-12-26T07:37:29.366Z"
+    endedAt: "2026-12-26T07:37:29.366Z"
+    activeIntervals: [{"end":"2026-12-25T06:20:06.392Z","start":"2026-12-25T04:58:02.396Z"},{"end":"2026-12-26T07:37:29.366Z","start":"2026-12-26T07:37:29.366Z"}]
+    failureReason: "Test gate failed [command: npm run test]: `npm run test` did not finish within 15m 0s and was killed; the whole process tree was gone 0.3s after the kill began (ran for 24m 32s in all). This process only reached its deadline at 24m 31s — i…\nLast 20 lines of the test gate output:\n  type: 'test'\n  ...\n# Subtest: espn: a preview marks the matchup between rivals; with no saved meeting the record is unavailable, never 0-0\nok 1249 - espn: a preview marks the matchup between rivals; with no saved meeting the record is unavailable, never 0-0\n  ---\n  duration_ms: 6.978833\n  type: 'test'\n  ...\n# Subtest: espn: with no rivalries file, no matchup carries a rivalry\nok 1250 - espn: with no rivalries file, no matchup carries a rivalry\n  ---\n  duration_ms: 18.966166\n  type: 'test'\n  ...\n# Subtest: sleeper: a trade report reads each moved player's role ahead, and one that cannot be read says why\nok 1251 - sleeper: a trade report reads each moved player's role ahead, and one that cannot be read says why\n  ---\n  duration_ms: 67553.62675\n  type: 'test'\n  ..."
+    lastModified: "2026-12-26T07:37:29.366Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "e42b18f1-605f-4492-89c8-25625efd568e":
     status: "completed"
