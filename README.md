@@ -809,7 +809,8 @@ Neutral (1)
 Leagues left out (1)
   Best Ball Bash: It is a best ball league: lineups are not set in advance.
 
-Built Nov 22, 2026, 11:05 AM CST. Lineups can change until kickoff, so run it again before the games.
+Built Nov 22, 2026, 11:05 AM CST.
+Lineups can change until kickoff, so run it again before the games.
 
 To build it again without questions:
   fantasy-pressbox rooting --username quillfan --week 12 --leagues 111:3,222:2,333:1

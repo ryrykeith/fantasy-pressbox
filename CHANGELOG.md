@@ -5,6 +5,8 @@ also tagged `v<version>` with a GitHub release.
 
 ## Unreleased
 
+- **Fixed**: the rooting report prints when it was built and the reminder about
+  lineups on separate lines. As one line it could pass 100 columns.
 - **Changed: weekly power rankings are short by default.** The opening gets a
   `HEADLINE:` line, each team gets one short paragraph and a `VERDICT:`, and
   there is no tiers post. `--length full` builds the longer edition, unchanged.
