@@ -378,6 +378,8 @@ export function normalizeLeague({ mSettings, mDraftDetail }, { leagueId, declare
     playoffWeekStart: playoffWeekStart(settings.scheduleSettings),
     // No documented field reports a result against the week's median score.
     medianGame: false,
+    // Best ball is not known to exist on ESPN (docs/best-ball.md, "ESPN").
+    bestBall: false,
     playoffSeeding: seeding === undefined ? null : PLAYOFF_SEEDING[seeding],
     // Sleeper's tradeDeadline is a week; ESPN reports a date, so it goes in its own field.
     tradeDeadline: null,

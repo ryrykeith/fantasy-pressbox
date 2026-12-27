@@ -265,6 +265,10 @@ export function normalizeLeague(league, { declaredFormatType = null } = {}) {
     // Whether each team also gets a win or a loss against the week's median
     // score, so its record counts two results a week (docs/sleeper-data.md).
     medianGame: settings.league_average_match === 1,
+    // Whether Sleeper picks each team's best lineup after the games, so nobody
+    // sets one. It sits beside the format, not in it: a best ball league is
+    // also dynasty, redraft or guillotine (docs/best-ball.md).
+    bestBall: Boolean(settings.best_ball),
     tradeDeadline: settings.trade_deadline ?? null,
     waiverBudget: settings.waiver_budget ?? null,
     // What kind of league this is, and how points are scored in it, are two

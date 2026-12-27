@@ -197,7 +197,8 @@ reads:
 - `playoffSeeding` is the seeding rule in lower case (`H2H_RECORD` becomes
   `head_to_head_record`); `UNKNOWN` and an absent rule are null.
 - `medianGame` is false: no documented field reports a weekly result against
-  the league's median score.
+  the league's median score. `bestBall` is false too: best ball is not known to
+  exist on ESPN ([best-ball.md](best-ball.md#espn)).
 - `currentWeek` is `scoringPeriodId`, capped at `status.finalScoringPeriod`,
   as espn-api does. `lastScoredWeek` is the week before it, also capped (plan
   §9, R6; see [Working out the week](#working-out-the-week)).

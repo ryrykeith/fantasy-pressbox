@@ -1,7 +1,7 @@
 # Best ball
 
-Research for best ball support, 2026-12-26, and the design it leads to. None
-of the design is built yet.
+Research for best ball support, 2026-12-26, and the design it leads to. Built so
+far: `league.bestBall`, and `doctor`'s format line. The rest is not built yet.
 
 In a best ball league nobody sets a lineup. After the games, each team's
 highest-scoring legal lineup is counted for it.

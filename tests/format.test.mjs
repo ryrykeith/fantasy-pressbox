@@ -87,6 +87,16 @@ test('a detected format names the league\'s own provider', () => {
   assert.equal(describeFormat({ type: 'dynasty', source: 'declared' }, { provider: 'ESPN' }), 'Dynasty (declared)');
 });
 
+test('best ball is named beside the format, declared or detected', () => {
+  const detected = { type: 'redraft', source: 'detected' };
+  const declared = { type: 'dynasty', source: 'declared' };
+  assert.equal(describeFormat(detected, { bestBall: true }), 'Redraft, best ball (detected from Sleeper)');
+  assert.equal(describeFormat(declared, { bestBall: true }), 'Dynasty, best ball (declared)');
+  assert.equal(describeFormat(detected, { bestBall: false }), 'Redraft (detected from Sleeper)');
+  assert.equal(describeFormat(declared, { bestBall: false }), 'Dynasty (declared)');
+  assert.equal(describeFormat(null, { bestBall: true }), 'unknown');
+});
+
 test('the misspelling error names the league\'s own provider, and Sleeper by default', () => {
   assert.throws(() => parseDeclaredFormatType('keeper'), /work it out from Sleeper\. It can /);
   assert.throws(

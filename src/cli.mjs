@@ -431,7 +431,7 @@ async function commandDoctor(config) {
   const { league, teams } = ctx;
   say(`  League             ${league.name} (${league.season})`);
   say(`  Teams              ${teams.length}`);
-  say(`  Format             ${describeFormat(league.format, { provider: providerDisplayName(league.provider) })}`);
+  say(`  Format             ${describeFormat(league.format, { provider: providerDisplayName(league.provider), bestBall: league.bestBall })}`);
   if (league.format.source === 'detected') {
     say(`                     Set LEAGUE_FORMAT in .env if that is wrong ` +
         `(${UNDETECTABLE_FORMAT_TYPES.join(', ')} can only be declared)`);

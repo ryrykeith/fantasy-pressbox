@@ -307,6 +307,11 @@ The shapes a provider hands back:
   is true when each team also gets a weekly result against the league's median
   score, so a record counts two results a week and is never a number of games.
   The context's league block says so, in such a league only. ESPN's is false.
+  `bestBall` is true when lineups set themselves after the games
+  (`docs/best-ball.md`). It is a field of the league and not of `format`: a
+  best ball league is also dynasty, redraft or guillotine, and every prompt
+  prints `format` whole. `doctor` names it on its Format line; no context
+  carries it. ESPN's is false.
 - **Team**: a roster joined with its manager, from `normalizeTeams`. On ESPN
   `manager` is absent unless the member's `displayName` is sent.
 - **Player**: the normalized player dictionary, built once per run from the

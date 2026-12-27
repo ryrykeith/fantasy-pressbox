@@ -46,6 +46,10 @@ also tagged `v<version>` with a GitHub release.
     results a week read as playoff games counted into the record.
   - The prompt says that a record counts two results a week. Other leagues'
     prompts are unchanged.
+- **Added**: `doctor` says when a Sleeper league is best ball, beside its
+  format: "Redraft, best ball (detected from Sleeper)". Nothing else changes for
+  these leagues yet: editions still treat them as if managers set lineups, and
+  the rooting report still leaves them out.
 
 ## 0.4.0
 

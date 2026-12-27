@@ -7,7 +7,8 @@
  * drafts) for the invented league in week-data-league.mjs, and refuses any
  * other address with an error, so a test cannot reach the network or miss an
  * endpoint the client started using. Every URL asked for is appended to
- * FAKE_SLEEPER_API_LOG, when set.
+ * FAKE_SLEEPER_API_LOG, when set. FAKE_SLEEPER_API_SETTINGS, when set, holds a
+ * JSON object of raw league settings laid over the invented league's own.
  *
  * Distinct from fake-sleeper-fetch.mjs, which serves only `/league/<id>` for
  * the init questionnaire.
@@ -28,7 +29,14 @@ const RAW_LEAGUE = {
   status: 'in_season',
   roster_positions: [...STARTING_SLOTS, 'BN', 'BN'],
   scoring_settings: { rec: 1, pass_td: 4 },
-  settings: { num_teams: 4, leg: 2, last_scored_leg: 1, playoff_teams: 2, draft_rounds: 3 },
+  settings: {
+    num_teams: 4,
+    leg: 2,
+    last_scored_leg: 1,
+    playoff_teams: 2,
+    draft_rounds: 3,
+    ...JSON.parse(process.env.FAKE_SLEEPER_API_SETTINGS ?? '{}'),
+  },
 };
 
 const NFL_STATE = { season: '2026', season_type: 'regular', week: 2, leg: 2 };

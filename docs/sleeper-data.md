@@ -71,6 +71,15 @@ Two cases are **not known**, and `recordsThrough` (`src/asOfWeek.mjs`) assumes
 an answer for each: a score equal to the median is a tie, and a team with no
 opponent still gets a median result.
 
+### Best ball
+
+`league.settings.best_ball` is `1` when Sleeper counts each team's best lineup
+after the games and nobody sets one. It can also be `0` or missing.
+`normalizeLeague` reads it as `bestBall`, true for any truthy value. It is
+separate from the league type, so a dynasty league can be best ball too. What
+Sleeper sends for such a league before, during and after a week is in
+[best-ball.md](best-ball.md).
+
 ### Lineups
 
 - `starters` — an array of player IDs, **positionally aligned with the

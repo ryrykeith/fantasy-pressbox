@@ -207,10 +207,11 @@ export function resolveFormatType({ declared = null, detected = null } = {}) {
 /**
  * "Dynasty (detected from Sleeper)" — one phrase, used wherever format is shown.
  * `provider` is the platform's display name (providerDisplayName), Sleeper by default.
+ * `bestBall` is the league's own flag, not part of the format: "Redraft, best ball (declared)".
  */
-export function describeFormat(format, { provider = 'Sleeper' } = {}) {
+export function describeFormat(format, { provider = 'Sleeper', bestBall = false } = {}) {
   if (!format?.type) return 'unknown';
-  const label = FORMAT_LABELS[format.type] ?? format.type;
+  const label = `${FORMAT_LABELS[format.type] ?? format.type}${bestBall ? ', best ball' : ''}`;
   if (format.source === 'declared') return `${label} (declared)`;
   return `${label} (detected from ${provider})`;
 }
