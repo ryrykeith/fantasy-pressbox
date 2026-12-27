@@ -10,10 +10,20 @@ also tagged `v<version>` with a GitHub release.
   there is no tiers post. `--length full` builds the longer edition, unchanged.
   - `--length` is for that run only, and `catch-up` reads it too. An
     `imessage` edition is always full.
-  - Previews, recaps and trade reports accept `--length`, but have no short
-    layout yet and build as before.
-  - If your league folder has its own `prompts/weekly-power-rankings.md`, it
-    still builds full, and the command says so.
+  - Trade reports accept `--length`, but have no short layout yet and build as
+    before.
+  - If your league folder has its own copy of an edition's prompt file, it still
+    builds full, and the command says so.
+- **Changed: previews and recaps are short by default too.** `--length full`
+  builds the longer ones, unchanged.
+  - Each preview game gets a short paragraph, a `WATCH:` line naming one starter
+    from each team, and the `PREDICTION:`. `KEY QUESTION:` is gone from short
+    previews.
+  - Each recap game gets a `HEADLINE:`, a short paragraph and a `VERDICT:`. A
+    game we picked wrong still says so, and the awards and our prediction record
+    stay.
+  - The playoff, rivalry and week-already-begun rules are the same in both
+    lengths.
 - **Core**: `prepareEdition` also returns `cardFacts` for rankings, previews,
   recaps and trade reports: the league data image cards will be drawn from, by
   roster id. It is plain JSON, null for every other edition, and never part of

@@ -388,7 +388,11 @@ test("a disagreement between Sleeper's w and the scores reaches the game's resul
 });
 
 test("the recap prompt's playoff section leads with the winners bracket and keeps the losers bracket to scores", async () => {
-  const { prompt } = await recap();
+  const { context, prompt } = await recap();
+  // Short is the default, and the bracket rules are in it.
+  assert.equal(context.length, 'short');
+  assert.match(prompt, /who advanced and who is out, or a rivalry,\s+goes in ahead of the players/);
+  assert.match(prompt, /They are not playoff\s+games; never call them that/);
   assert.match(prompt, /## Playoff weeks/);
   assert.match(prompt, /Bench Mob advances to the semifinal/);
   const text = readFileSync(join(PACKAGE_ROOT, 'prompts', 'weekly-recap.md'), 'utf8');

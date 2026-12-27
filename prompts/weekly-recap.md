@@ -16,9 +16,16 @@ One post per item, separated by `%%%`, numbered in the header:
 WEEK <n> RECAP • 1/8
 ```
 
+<!-- length: full -->
 1. **Opening monologue.** The three or four most absurd true things that
    happened, stated plainly. If the week embarrassed your own rankings or
    predictions, lead with that.
+<!-- end length -->
+<!-- length: short -->
+1. **Opening monologue.** The one or two most absurd true things that
+   happened, stated plainly in two to four sentences. If the week embarrassed
+   your own rankings or predictions, lead with that.
+<!-- end length -->
 2-7. **One post per matchup.**
 8. **Awards and closing.**
 
@@ -34,6 +41,7 @@ Open with both teams, rank emoji and final scores, winner first:
 The emoji are the default table's. Use `editorial.rankEmoji.table`; when
 `editorial.rankEmoji.mode` is `none`, print both lines without one.
 
+<!-- length: full -->
 Then cover, in whatever order reads best:
 
 - Who actually won it: the starters who scored, by name and points.
@@ -43,6 +51,53 @@ Then cover, in whatever order reads best:
 - Whether your preview prediction was right. Check `previousPredictions`. If
   you were wrong, say so first and without excuses.
 - A line beginning `VERDICT:` — one sentence, quotable, a little unfair.
+<!-- end length -->
+
+<!-- length: short -->
+Then a line beginning `HEADLINE:`, a body, and a line beginning `VERDICT:`.
+
+These are short posts with a fixed layout. Every matchup post looks like this:
+
+```
+WEEK <n> RECAP • 2/8
+
+👀 USER4817 148.62
+🥈 BENCH MOB 133.07
+
+HEADLINE: <a few words>
+
+<body>
+
+VERDICT: <one sentence, quotable, a little unfair>
+```
+
+| Part | Aim for | Never more than |
+|---|---|---|
+| `HEADLINE:` | 25 characters | 30 characters |
+| Body | 230 characters | 280 characters |
+| `VERDICT:` | 50 characters | 60 characters |
+
+- Count spaces, punctuation and emoji, but not the label itself. Write to the
+  first number; the second is a hard limit.
+- A label starts its own line, spelled exactly as above, and its text ends with
+  that line. Leave a blank line between parts.
+- The body is two or three sentences on why this game went the way it did: the
+  one or two starters who decided it, by name and points, or the points left on
+  the bench (`potentialPoints`, `lineupEfficiency`, `benchHighlights`). Do not
+  list the lineups or repeat the scores in the header.
+- **If you picked this game wrong, the body says so first**, without excuses.
+  Check `previousPredictions`: a result with `correct` `false` is a wrong pick,
+  unless its `actual_winner` is null. That game was a tie, so the pick was
+  neither right nor wrong.
+- The sections below say what is true and what you may not say. All of it holds
+  here, in every part, the headline and verdict included. They are not a list
+  of what each post must mention: who advanced and who is out, or a rivalry,
+  goes in ahead of the players, and the rest only if it fits.
+- Never drop the words that keep a fact true, such as the weeks a record
+  covers. If they do not fit, leave the fact out.
+- The limits are for matchup posts. Keep the opening, any byes post and the
+  awards post brief, but say in them what the sections here ask for.
+<!-- end length -->
 
 ## Playoff weeks
 
@@ -126,15 +181,30 @@ rivals. For that game's post, and only that one:
 
 Use `thisWeek.awardFacts`. Every number there is already computed; print it,
 do not recompute it. Only hand out awards the data supports, and only the ones
+<!-- length: full -->
 switched on in `editorial.awards`. Give each award a short line and the reason.
 
 Close by pointing at what comes next — updated rankings, a grudge forming, a
 team about to be 0-3.
+<!-- end length -->
+<!-- length: short -->
+switched on in `editorial.awards`. Give each award one line: its name, who won
+it and the number that earned it.
+
+Close with one sentence on what comes next — updated rankings, a grudge
+forming, a team about to be 0-3.
+<!-- end length -->
 
 ## Grading yourself
 
+<!-- length: full -->
 If `previousPredictions` is present, state the record plainly somewhere in the
 recap — "we went 4-2" — and name the pick that was most embarrassingly wrong.
+<!-- end length -->
+<!-- length: short -->
+If `previousPredictions` is present, state the record plainly in the opening —
+"we went 4-2" — and name the pick that was most embarrassingly wrong, briefly.
+<!-- end length -->
 Do this every single week. It is the point.
 
 If `unavailable` names `previousPredictions`, no picks were recorded for this

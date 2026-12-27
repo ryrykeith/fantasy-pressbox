@@ -2,10 +2,11 @@
  * --length (docs/plans/image-cards.md): short by default, full on request.
  *
  * tests/fixtures/full-prompts/ holds the instructions (everything above
- * "# LEAGUE CONTEXT") that full rankings built before there was a short layout.
+ * "# LEAGUE CONTEXT") that full editions built before there was a short layout.
  * A full prompt must equal them byte for byte. A deliberate change to the
- * shared or full text of prompts/system.md or weekly-power-rankings.md changes
- * them too. Rankings are refused in a guillotine league, so it has none.
+ * shared or full text of prompts/system.md or the edition's own prompt changes
+ * them too. A preview and a recap read the same in dynasty and redraft, so each
+ * has one. All three are refused in a guillotine league, so it has none.
  *
  * Run through the command line against an invented league; a stand-in Sleeper
  * API answers every request, so nothing touches the network.
@@ -107,8 +108,8 @@ function leagueFolder({ format = 'redraft', prompt = null, env = [] } = {}) {
   return root;
 }
 
-function run(root, args) {
-  const env = { ...process.env, FAKE_LAST_SCORED: '14' };
+function run(root, args, { lastScored = 14 } = {}) {
+  const env = { ...process.env, FAKE_LAST_SCORED: String(lastScored) };
   for (const key of ['SLEEPER_LEAGUE_ID', 'LEAGUE_FORMAT', 'FANTASY_WEEK', 'INCLUDE_EMOJI', 'AI_PROVIDER', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'AI_MODEL', WORKSPACE_ENV_VAR]) {
     delete env[key];
   }
@@ -122,8 +123,8 @@ function run(root, args) {
 }
 
 /** Runs an edition and reads back its prompt: the instructions, and the context as data. */
-function build(root, args, { task = 'rankings', week = 14 } = {}) {
-  const result = run(root, args);
+function build(root, args, { task = 'rankings', week = 14, lastScored } = {}) {
+  const result = run(root, args, { lastScored });
   assert.equal(result.status, 0, result.all);
   const file = join(root, 'output', `${FAKE_SEASON}-week${String(week).padStart(2, '0')}-${task}-prompt.md`);
   const text = readFileSync(file, 'utf8');
@@ -133,8 +134,8 @@ function build(root, args, { task = 'rankings', week = 14 } = {}) {
   return { instructions: text.slice(0, at), context, said: result.all };
 }
 
-const fullFixture = (format) =>
-  readFileSync(join(PACKAGE_ROOT, 'tests', 'fixtures', 'full-prompts', `rankings-${format}.md`), 'utf8');
+const savedPrompt = (name) => readFileSync(join(PACKAGE_ROOT, 'tests', 'fixtures', 'full-prompts', `${name}.md`), 'utf8');
+const fullFixture = (format) => savedPrompt(`rankings-${format}`);
 
 const SHORT_LIMITS = [
   /\| `HEADLINE:` in the opening \| 60 characters \| 70 characters \|/,
@@ -164,6 +165,84 @@ for (const format of ['dynasty', 'redraft']) {
     assert.doesNotMatch(short.said + full.said, /full length/);
   });
 }
+
+// Week 5 is scored and week 6 is next, so neither is a playoff week.
+const GAME_EDITIONS = {
+  preview: {
+    week: 6,
+    layout: /🥇 #1 KICKOFF KINGS \(1-0\)\nvs\.\n🔥 #4 BENCH MOB \(0-1\)\n\n<body>\n\nWATCH: <[^\n]*> \/ <[^\n]*>\n\nPREDICTION: <both teams and a projected score>\n```/,
+    limits: [/\| Body \| 140 characters \| 170 characters \|/],
+    rules: [
+      /named only from the two teams' `starters`, in the order the header lists/,
+      /exactly as `starters` spells\s+it, and only the name/,
+      /A team with no lineup set is left out of `WATCH:`/,
+      /Never drop the words that keep a fact true, such as "so far"/,
+    ],
+    dropped: /KEY QUESTION|What each team did last week|HEADLINE:|VERDICT:/,
+    shared: ['### Naming players', '## Playoff weeks', '## Rivalry matchups', '## Machine-readable predictions'],
+  },
+  recap: {
+    week: 5,
+    layout: /👀 USER4817 148\.62\n🥈 BENCH MOB 133\.07\n\nHEADLINE: <[^\n]*>\n\n<body>\n\nVERDICT: <[^\n]*>\n```/,
+    limits: [
+      /\| `HEADLINE:` \| 25 characters \| 30 characters \|/,
+      /\| Body \| 230 characters \| 280 characters \|/,
+      /\| `VERDICT:` \| 50 characters \| 60 characters \|/,
+    ],
+    rules: [
+      /If you picked this game wrong, the body says so first/,
+      /unless its `actual_winner` is null/,
+      /state the record plainly in the opening/,
+      /Use `thisWeek\.awardFacts`/,
+      /Give each award one line/,
+    ],
+    dropped: /Who did not show up|somewhere in the|WATCH:/,
+    shared: ['## Playoff weeks', '## Rivalry matchups'],
+  },
+};
+
+/** One section of a prompt, from its heading to the next of the same level or higher. */
+function sectionOf(text, heading) {
+  const start = text.indexOf(`${heading}\n`);
+  assert.notEqual(start, -1, heading);
+  const rest = text.slice(start + heading.length);
+  const end = rest.search(/\n#{1,3} |\n---\n/);
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
+for (const [task, { week, layout, limits, rules, dropped, shared }] of Object.entries(GAME_EDITIONS)) {
+  for (const format of ['dynasty', 'redraft']) {
+    test(`${format} ${task}: full is byte for byte the old prompt, and short states its labels and limits`, () => {
+      const root = leagueFolder({ format });
+      const at = { task, week, lastScored: 5 };
+      const full = build(root, [task, '--length', 'full'], at);
+      assert.equal(full.instructions, savedPrompt(task));
+      assert.equal('length' in full.context, false);
+
+      const short = build(root, [task], at);
+      const { length, ...rest } = short.context;
+      assert.equal(length, 'short', 'short is the default');
+      assert.deepEqual(rest, full.context, 'the same facts');
+      for (const stated of [layout, ...limits, ...rules]) assert.match(short.instructions, stated);
+      assert.match(short.instructions, /Leave a blank line between parts/);
+      assert.doesNotMatch(short.instructions, dropped);
+      assert.doesNotMatch(short.instructions, /<!--/);
+      for (const heading of shared) {
+        assert.equal(sectionOf(short.instructions, heading), sectionOf(full.instructions, heading), heading);
+      }
+      assert.doesNotMatch(short.said + full.said, /full length/);
+    });
+  }
+}
+
+test('a short preview already begun carries the whole "week has already begun" section', () => {
+  const heading = '## The week has already begun';
+  const [short, full] = [{ length: 'short' }, {}].map((length) =>
+    taskPromptOnly('preview', 'redraft', { assets, context: { ...length, weekUnderway: {} } }),
+  );
+  assert.match(sectionOf(short, heading), /always as "so far"/);
+  assert.equal(sectionOf(short, heading), sectionOf(full, heading));
+});
 
 test('with rank emoji off, a short edition is not told about a tier list', () => {
   const root = leagueFolder();
@@ -200,14 +279,10 @@ test("a league folder's own prompt with a short layout builds short", () => {
   assert.doesNotMatch(built.said, /Built full length/);
 });
 
-test('an edition with no short layout yet builds full, and never claims to be short', () => {
-  const root = leagueFolder();
-  for (const task of ['preview', 'recap', 'trade-report'].filter((name) => !hasShortLayout(name, 'redraft', { assets }))) {
-    assert.equal(taskPromptOnly(task, 'redraft', { assets, context: { length: 'short' } }), taskPromptOnly(task, 'redraft', { assets }), task);
-    if (task !== 'recap') continue;
-    const asked = build(root, ['recap', '--length', 'short'], { task });
-    assert.equal('length' in asked.context, false);
-    assert.deepEqual(asked.context, build(root, ['recap', '--length', 'full'], { task }).context);
+test('rankings, previews and recaps have a short layout; a trade report has none yet', () => {
+  for (const format of ['dynasty', 'redraft']) {
+    for (const task of ['rankings', 'preview', 'recap']) assert.equal(hasShortLayout(task, format, { assets }), true, task);
+    assert.equal(hasShortLayout('trade-report', format, { assets }), false);
   }
 });
 
