@@ -1,6 +1,6 @@
 # Short replies as image cards: final contract
 
-The contract between core and the website. Status: built on `feat/image-cards`, not yet released. The website accepted it on 2026-12-26 and is building against these shapes, so any change to a field name or shape goes to it before release. Still open: trying short replies in a real chat (operator-run), before the release. All names and players here are invented.
+The contract between core and the website. Status: built and released in 0.5.0. The website accepted it on 2026-12-26, and any change to a field name or shape goes to it before release. All names and players here are invented.
 
 **Changed since the website accepted it: no field name and no shape.** [Clarified while building](#clarified-while-building) says when a field is null and what order things come in. The `rankings-cover` sample has new values, because the accepted one showed only two of its teams. Every sample is now compared with what `replyCards` returns, in the `tests/reply-cards*.test.mjs` files.
 
