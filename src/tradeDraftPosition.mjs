@@ -17,6 +17,7 @@
  * src/promptContext.mjs places them. Nothing here knows why a manager traded:
  * a `tankSignal` is the evidence for a read, never a record of intent.
  */
+import { formatRecord } from './analysis/standings.mjs';
 import { DRAFT_ORDER_CONFIG_FILE, draftSortInWords, isProjectableDraftOrder } from './rookieDraft.mjs';
 import { PLAYOFF_SIDE_IN_WORDS } from './tankWatch.mjs';
 
@@ -25,8 +26,6 @@ const POINTS_MEASURES = { max_points_for: 'max points-for', points_for: 'points-
 
 const round1 = (value) => Math.round(value * 10) / 10;
 const signed = (value) => (value > 0 ? `+${value}` : `${value}`);
-const recordText = (record) =>
-  record ? `${record.wins}-${record.losses}${record.ties ? `-${record.ties}` : ''}` : null;
 
 /**
  * The trade's change in a side's projected weekly starting-lineup points, or
@@ -141,7 +140,7 @@ export function sideDraftPosition({ side, lineup, draftOrder, rule, nameOf }) {
         'evidence the trade reads as selling for draft position. That is a read of the trade, not a record of ' +
         "its manager's plan.",
       evidence: {
-        belowPlayoffLine: `${playoffLine} (${recordText(slot.record)})`,
+        belowPlayoffLine: `${playoffLine} (${formatRecord(slot.record)})`,
         ownRound1Pick: `${draftOrder.draftSeason} ${slot.pick} of ${draftOrder.slots.length}, held by ${slot.owner}`,
         startingLineupPoints: `${lineup.before} → ${lineup.after} a week (${signed(lineup.change)})`,
         lineupChangeOnSlot: onSlot.text,

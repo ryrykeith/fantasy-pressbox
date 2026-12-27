@@ -11,6 +11,7 @@
  * else in src/promptContext.mjs.
  */
 import { draftOrderMovement, pickLabel, roundOrderInWords } from './analysis/draftOrder.mjs';
+import { formatRecord } from './analysis/standings.mjs';
 import { DRAFT_ORDER_CONFIG_FILE, draftOrderInWords, requireDraftOrderRule } from './rookieDraft.mjs';
 import { prospectBoardUnavailable } from './prospectBoard.mjs';
 
@@ -107,9 +108,6 @@ export function refuseTankWatch({ formatType, rule, week = null, startWeek = nul
   }
 }
 
-const recordText = (record) =>
-  record ? `${record.wins}-${record.losses}${record.ties ? `-${record.ties}` : ''}` : null;
-
 /** A pick's holder, only when someone other than its original team holds it. */
 const ownedBy = (slot) => (slot.traded ? { ownedBy: slot.owner } : {});
 
@@ -120,7 +118,7 @@ function orderView(draftOrder) {
     team: slot.originalTeam,
     ...ownedBy(slot),
     ...(PLAYOFF_SIDE_IN_WORDS[slot.groupTeams] ? { side: PLAYOFF_SIDE_IN_WORDS[slot.groupTeams] } : {}),
-    record: recordText(slot.record),
+    record: formatRecord(slot.record),
     pointsFor: slot.pointsFor,
     maxPointsFor: slot.maxPointsFor,
   }));
@@ -140,7 +138,7 @@ function raceView(draftOrder) {
       pick: slot.pick,
       team: slot.originalTeam,
       ...ownedBy(slot),
-      record: recordText(slot.record),
+      record: formatRecord(slot.record),
       maxPointsFor: slot.maxPointsFor,
       pointsFor: slot.pointsFor,
       inTopPicks: slot.topLine.inside,

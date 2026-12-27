@@ -5,6 +5,10 @@ also tagged `v<version>` with a GitHub release.
 
 ## Unreleased
 
+- **Fixed**: a team with a tie now shows it in every record. Standings, recap
+  games and preview matchups printed wins and losses only, so a 5-1-1 team read
+  5-1. Standings also count a tie as half a win when ordering teams, as playoff
+  seeds already did.
 - **Fixed**: the bench pain award names only a swap the league's starting slots
   allow. A one-QB league could be told a benched QB should have replaced a
   running back.

@@ -22,7 +22,7 @@ import {
 import { providerOf } from './providers.mjs';
 import { renderContextBlocks, renderFormatBlocks } from './promptTemplate.mjs';
 import { describePlayer, emptySlotPlayer } from './league/players.mjs';
-import { currentSeeds, seedsByWinsThenPointsFor } from './analysis/standings.mjs';
+import { currentSeeds, formatRecord, seededTeams, seedsByWinsThenPointsFor } from './analysis/standings.mjs';
 import { prospectBoardView } from './prospectBoard.mjs';
 import { TANK_WATCH_TASK, tankWatchPrize, tankWatchUnavailable, tankWatchView } from './tankWatch.mjs';
 import { draftProjectionView, pickProjection, tradedPicksOf, tradePicksUnavailable, tradeProspectBoard } from './tradePicks.mjs';
@@ -238,7 +238,7 @@ function rosterView(team, players, { headToHead = true, taxiSlots = 0 } = {}) {
     manager: team.manager,
     ...(headToHead
       ? {
-          record: `${team.record.wins}-${team.record.losses}${team.record.ties ? `-${team.record.ties}` : ''}`,
+          record: formatRecord(team.record),
           pointsAgainst: team.seasonPointsAgainst,
         }
       : {}),
@@ -270,7 +270,7 @@ function teamWeekView(side, { includeRecord = true } = {}) {
     manager: side.manager,
     points: side.points,
     ...(includeRecord
-      ? { record: side.record ? `${side.record.wins}-${side.record.losses}` : null }
+      ? { record: formatRecord(side.record) }
       : {}),
     potentialPoints: side.potentialPoints,
     lineupEfficiency: side.lineupEfficiency,
@@ -695,7 +695,7 @@ function teamStandingView(team, seeds, headToHead) {
     team: team.name,
     ...(headToHead
       ? {
-          record: `${team.record.wins}-${team.record.losses}${team.record.ties ? `-${team.record.ties}` : ''}`,
+          record: formatRecord(team.record),
           ...(seeds ? { currentSeed: seeds.get(team.rosterId) ?? null } : {}),
         }
       : {}),
@@ -1955,20 +1955,13 @@ export function buildContext({
     // A future stock edition's `teams` carries every record too, and a
     // standings table would invite ranking on this season alone. A five-year
     // plan carries its team's place (`standing`) and nothing about the rest.
-    context.standings = teams
-      .slice()
-      .sort(
-        (a, b) =>
-          b.record.wins - a.record.wins ||
-          b.seasonPointsFor - a.seasonPointsFor,
-      )
-      .map((team) => ({
-        team: team.name,
-        manager: team.manager,
-        record: `${team.record.wins}-${team.record.losses}`,
-        pointsFor: team.seasonPointsFor,
-        pointsAgainst: team.seasonPointsAgainst,
-      }));
+    context.standings = seededTeams(teams).map((team) => ({
+      team: team.name,
+      manager: team.manager,
+      record: formatRecord(team.record),
+      pointsFor: team.seasonPointsFor,
+      pointsAgainst: team.seasonPointsAgainst,
+    }));
   }
 
   if (previousRankings) {
@@ -2066,7 +2059,7 @@ export function buildContext({
           return {
             team: side.team,
             manager: side.manager,
-            record: side.record ? `${side.record.wins}-${side.record.losses}` : null,
+            record: formatRecord(side.record),
             ...(seedOf(side.rosterId) !== null ? { seed: seedOf(side.rosterId) } : {}),
             ...(underway ? { pointsSoFar: side.points } : {}),
             ...(starters ? { starters } : {}),
