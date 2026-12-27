@@ -205,6 +205,8 @@ count, and the report says that.
   the page mark it too, and the page says "on your roster" instead of "starts
   for you". Both print one note: *Best ball: his points count only if he makes
   the best lineup.*
+- When every counted league is best ball, the closing line says rosters can
+  change until kickoff, not lineups.
 - No opponent is still `no-opponent`. The `best-ball` left-out reason goes.
 - A roster with nobody usable is `no-players`, not `no-lineup`: nobody sets a
   lineup there, so none can be empty.
@@ -314,6 +316,11 @@ Three notes are reworded, in any league. Their codes are the same:
   roster". He does not start. Say `ROOTING_BEST_BALL_NOTE` once when any counted
   league is marked. `renderRootingHtml` does all of this, adds "best ball" beside
   the league's name, and says in its key what a filled and an outlined letter mean.
+- **Closing line.** New after 0.6.0. When at least one league is counted and every
+  counted league is marked, `renderRootingHtml` ends the page with "Rosters can
+  change until kickoff." With no marked league, a mix, or no counted league it says
+  "Lineups can change until kickoff." as before. No field or export changed, so a
+  surface that writes its own closing line has to make the same choice.
 - **Order.** At equal scores, players who start in an ordinary league come before
   those only on best ball rosters. With no best ball league the order is as before.
 

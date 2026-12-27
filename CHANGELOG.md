@@ -18,6 +18,9 @@ also tagged `v<version>` with a GitHub release.
   - Settled weeks and leagues that are not best ball get the same prompts as
     before. If your league folder has its own copy of one of these prompts, copy
     the shipped file again to get the fix.
+- **Fixed**: when every counted league is best ball, the rooting report and its
+  saved page end by saying rosters, not lineups, can change until kickoff.
+  Nobody sets a lineup there.
 
 ## 0.6.0
 
