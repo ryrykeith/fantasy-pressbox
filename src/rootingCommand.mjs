@@ -209,7 +209,8 @@ export function describeRootingReport(report, { who = null, repeat = null, notes
   if (!view.leftOut.length) lines.push('  none');
   for (const league of view.leftOut) lines.push(`  ${leagueName(league)}: ${league.reason}`);
   lines.push('');
-  lines.push(`Built ${rootingBuiltAtText(view.builtAt, { timeZone })}. Lineups can change until kickoff, so run it again before the games.`);
+  lines.push(`Built ${rootingBuiltAtText(view.builtAt, { timeZone })}.`);
+  lines.push('Lineups can change until kickoff, so run it again before the games.');
   if (repeat) {
     lines.push('');
     lines.push('To build it again without questions:');

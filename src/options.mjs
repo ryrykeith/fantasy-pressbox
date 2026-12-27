@@ -13,6 +13,7 @@
  */
 import { FORMAT_TYPES } from './format.mjs';
 import { FORWARD_LOOKING_TASKS, RANKING_TASKS } from './promptContext.mjs';
+import { LENGTHS } from './promptTemplate.mjs';
 import { DEFAULT_ESPN_ROUTE, ESPN_ROUTE_KEY, ESPN_ROUTES, RANK_EMOJI_RUN_MODES } from './settings.mjs';
 import { TANK_WATCH_EARLY_FLAG, TANK_WATCH_TASK } from './tankWatch.mjs';
 import { FUTURE_STOCK_TASK } from './futureStock.mjs';
@@ -231,6 +232,17 @@ const OPTION_LIST = [
     commands: [],
   },
   {
+    name: 'length',
+    flag: '--length',
+    kind: 'text',
+    values: LENGTHS,
+    default: 'short',
+    help: ['How long the posts are: short, or full for the longer ones', '(default: short; imessage is always full)'],
+    missing: '--length needs short or full, e.g. --length full',
+    editions: ['rankings', 'preview', 'recap', 'trade-report'],
+    commands: ['catch-up'],
+  },
+  {
     name: 'emoji',
     flag: '--emoji',
     kind: 'text',
@@ -425,6 +437,19 @@ export const quotedValues = (values) =>
   values.length > 1
     ? `${values.slice(0, -1).map((value) => `"${value}"`).join(', ')} or "${values.at(-1)}"`
     : `"${values[0]}"`;
+
+/**
+ * The value `options` gives the fixed-list option `name`, or its default. A
+ * value the option does not list is refused, naming the ones it does.
+ */
+export function chosenValue(name, options = {}) {
+  const option = optionNamed(name);
+  const value = options[name] ?? option.default;
+  if (!option.values.includes(value)) {
+    throw new Error(`${option.flag} must be ${quotedValues(option.values)}, got "${value}".`);
+  }
+  return value;
+}
 
 /**
  * The command line, read against OPTIONS: `{ _: [positional...], <name>: value }`.

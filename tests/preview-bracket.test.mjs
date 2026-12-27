@@ -133,7 +133,12 @@ test('the playoff week fetches both brackets; the regular-season week before it 
 });
 
 test("the prompt names the byes and the elimination games, and claims nothing about the losers bracket", async () => {
-  const { prompt } = await preview();
+  const { context, prompt } = await preview();
+  // Short is the default, and every bracket rule below is in it.
+  assert.equal(context.length, 'short');
+  assert.match(prompt, /a playoff game's stakes or a rivalry comes first/);
+  assert.match(prompt, /They are not\s+playoff games\. Never call them that/);
+  assert.match(prompt, /Do not say what winning or losing one earns, avoids or risks/);
   assert.match(prompt, /## Playoff weeks/);
   assert.match(prompt, /Winners-bracket games lead/);
   assert.match(prompt, /Losers-bracket games get their own section/);

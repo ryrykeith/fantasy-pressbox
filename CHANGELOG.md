@@ -5,6 +5,36 @@ also tagged `v<version>` with a GitHub release.
 
 ## Unreleased
 
+- **Changed: power rankings, previews, recaps and trade reports are now short by
+  default.** Add `--length full` for the longer posts, which are unchanged.
+  - `--length` is for that run only, and `catch-up` reads it too. An `imessage`
+    edition is always full.
+  - If your league folder has its own copy of an edition's prompt file, it still
+    builds full, and the command says so.
+  - Rankings: a `HEADLINE:` in the opening, then one short paragraph and a
+    `VERDICT:` per team. There is no tiers post.
+  - Previews: a short paragraph per game, a `WATCH:` line naming one starter from
+    each team, and the `PREDICTION:`. `KEY QUESTION:` is gone.
+  - Recaps: a `HEADLINE:`, a short paragraph and a `VERDICT:` per game. A game we
+    picked wrong still says so, and the awards and our prediction record stay.
+  - Trade reports: a two-team trade is three posts, not four. The deal and who
+    won come first, in one post, then one post per side with its `GRADE:`. Every
+    post says which trade it is about (`TRADE 1`), and the deal post lists what
+    each side got.
+  - The playoff, rivalry, week-already-begun and grading rules are the same in
+    both lengths.
+  - For people building on `fantasy-pressbox/core`: a short reply can be drawn as
+    image cards. `prepareEdition` also returns `cardFacts`, and the new
+    `replyCards(reply, { task, context, cardFacts })` gives one card per team,
+    game or side of a two-team trade, plus a cover for rankings and a deal card
+    for trades. The words are the reply's own, never cut. Scores and records come
+    from league data, and new ranks and predictions from the reply's JSON block.
+    Anything missing, too long or not matched comes back as a note. The shapes
+    are in `docs/plans/image-cards.md`.
+- **Fixed**: the rooting report prints when it was built and the reminder about
+  lineups on separate lines. As one line it could pass 100 columns.
+- **Fixed**: checking or recording a reply no longer slows to a crawl on one with
+  thousands of blank lines, spaces or unclosed code fences.
 - **Fixed**: a team with a tie now shows it in every record. Standings, recap
   games and preview matchups printed wins and losses only, so a 5-1-1 team read
   5-1. Standings also count a tie as half a win when ordering teams, as playoff

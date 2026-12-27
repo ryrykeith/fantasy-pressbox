@@ -149,7 +149,7 @@ test('core exports the documented surface and nothing that fetches from ESPN', a
     'leagueFileFromWorkspace', 'createMemoryStore', 'OPTIONS', 'EDITIONS', 'resolveSettings',
     'rankEmoji', 'openLeague', 'resolveWeek', 'prepareEdition', 'buildPrompt', 'splitPosts',
     'checkPosts', 'extractJsonBlock', 'stripJsonBlock', 'formatPost', 'looksCollapsed',
-    'recordEdition', 'gradePredictions', 'inspectLeague', 'loadAssets', 'readSavedFiles',
+    'recordEdition', 'gradePredictions', 'replyCards', 'inspectLeague', 'loadAssets', 'readSavedFiles',
     'classifySaved', 'parseSavedFile', 'importedWeekBundle', 'leaguePageFreshness',
     'staleLeagueNotice', 'espnImportLinks', 'EspnImportError', 'EspnStaleLeagueError',
     'EspnShapeError', 'weightsFromOrder', 'buildRootingReport', 'findManagerLeagues', 'leagueTeams',
