@@ -179,7 +179,14 @@ export function hasShortBlock(text) {
  *
  * Listed so a misspelt field is refused rather than silently never matching.
  */
-export const CONTEXT_BLOCK_FIELDS = ['writtenAfterTheFact', 'weekUnderway', 'bestBall', 'weekNotFinal'];
+export const CONTEXT_BLOCK_FIELDS = [
+  'writtenAfterTheFact',
+  'weekUnderway',
+  'bestBall',
+  'weekNotFinal',
+  'tradesOff',
+  'pickupsOff',
+];
 
 const IF_OPEN = /^<!--\s*if:\s*(.*?)\s*-->$/;
 const IF_CLOSE = /^<!--\s*end if\s*-->$/;

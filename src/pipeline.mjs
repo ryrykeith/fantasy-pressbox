@@ -16,6 +16,7 @@ import { buildFaabMarket, weekBids } from './analysis/faab.mjs';
 import { enrichTransactions, sideRosterIds } from './analysis/transactions.mjs';
 import { buildRosterWindow } from './analysis/rosterWindow.mjs';
 import { buildPickCapital, pickCapitalSeasons } from './analysis/pickCapital.mjs';
+import { bestBallStarters } from './analysis/bestBallStarters.mjs';
 import { byeWeekTableSource, upcomingByeExposure } from './analysis/byeExposure.mjs';
 import { buildStrength } from './analysis/strength.mjs';
 import { seasonAvailability } from './analysis/availability.mjs';
@@ -1146,7 +1147,19 @@ export function readByeExposure({
     weekCount,
     ledger,
     source: byeWeekTableSource(league.season),
+    bestBall: byeExposureStarters({ store, assets, league, teams, players, fromWeek }),
   });
+}
+
+/**
+ * The starters a best ball league's bye exposure counts, from the settled weeks
+ * before `fromWeek`; null in a league where managers set a lineup. The first week
+ * reported is never read, so a week already played cannot tell on itself.
+ */
+function byeExposureStarters({ store, assets, league, teams, players, fromWeek }) {
+  if (!league.bestBall) return null;
+  const weeks = settledWeeks({ store, assets, league, teams, players, throughWeek: fromWeek - 1 });
+  return bestBallStarters({ teams, slots: league.startingSlots, weeks, players });
 }
 
 /**
@@ -1208,17 +1221,22 @@ export function readPickCapital({ league, teams, tradedPicks = [], market = null
  * (src/analysis/rosterWindow.mjs), from the weeks already on disk. Fetches
  * nothing. Null for a format with no future draft capital: a redraft roster
  * has no window to look through.
+ *
+ * A best ball league reads its settled weeks only: until then a week's starters
+ * are a placeholder, as today's are.
  */
 export function readRosterWindow({ store, assets, league, teams, players, throughWeek, ageBandEdges }) {
   if (!holdsFutureDraftCapital(league)) return null;
+  const read = { store, assets, league, teams, players, throughWeek };
+  const weeks = league.bestBall
+    ? settledWeeks(read)
+    : savedWeeks(read).map((weekData) => ({ week: weekData.week, rosters: weekData.rosters }));
   return buildRosterWindow({
     teams,
     players,
-    weeks: savedWeeks({ store, assets, league, teams, players, throughWeek }).map((weekData) => ({
-      week: weekData.week,
-      rosters: weekData.rosters,
-    })),
+    weeks,
     ageBandEdges,
+    bestBall: league.bestBall ? bestBallStarters({ teams, slots: league.startingSlots, weeks, players }) : null,
   });
 }
 
@@ -1357,6 +1375,15 @@ async function readSettledWeek({ provider, store, assets, league, teams, players
       danger: readDangerBoard(onDisk),
       faab: readFaabMarket(onDisk),
       byeExposure: readByeExposure(onDisk),
+    };
+  }
+  // A best ball week saved before its starters were worked out counted the byes
+  // of a placeholder lineup. Read again; the file stays as it was.
+  if (snapshot.byeExposure?.some((entry) => !entry.scoredWeeks && !entry.startersUnavailable) && wasBestBall(snapshot, league.bestBall)) {
+    const bestBallLeague = { ...league, bestBall: true };
+    snapshot = {
+      ...snapshot,
+      byeExposure: readByeExposure({ store, assets, league: bestBallLeague, teams, players, config, throughWeek: week }),
     };
   }
   const savedOrder = league.noPlayoffs && !snapshot.draftOrder?.noPlayoffs ? null : snapshot.draftOrder;
@@ -1525,6 +1552,7 @@ export async function captureWeek({
         fromWeek: week,
         ledger: elimination,
         source: byeWeekTableSource(league.season),
+        bestBall: byeExposureStarters({ store, assets, league, teams, players, fromWeek: week }),
       })
     : null;
 

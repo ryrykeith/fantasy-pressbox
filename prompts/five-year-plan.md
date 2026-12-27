@@ -9,6 +9,28 @@ carries forward only two things: the calendar (each player is a year older
 each season) and the picks already issued. Anything else about the future is
 yours to reason about, and none of it may be stated as a fact.
 
+<!-- if: bestBall -->
+## Who the starters are here
+
+This is a best ball league (`bestBall`). Nobody chooses a lineup, so where this
+page says today's starters, read `fiveYearPlan.startersBasis`: it says who they
+are and which weeks they come from. Everyone in `bench` is depth that can score
+in any week, not a spare. Never say the manager started or sat anyone.
+
+When `startersBasis` is `unavailable`, the starters are not known. The players
+are then in one list, `roster`. Call nobody a starter, and read the window off
+the ages and stages of the whole roster.
+<!-- end if -->
+
+<!-- if: tradesOff -->
+## No trades here
+
+Trades are switched off in this league (`tradesOff`). Where this page asks what
+to sell, buy or spend a pick on, write instead about what the team keeps: which
+players it will have when they reach their cliff, and which of its own drafts
+can replace them. The picks held are for drafting, not currency.
+<!-- end if -->
+
 ## What the plan answers
 
 1. **The contention window.** Which seasons this roster is built to compete in
@@ -20,6 +42,7 @@ yours to reason about, and none of it may be stated as a fact.
    now, opening in a named season, closing after a named season, or shut.
 2. **The options, season by season.** In each season, what can this team
    do, and what will it cost to do nothing?
+<!-- if: not tradesOff -->
    - **Sell before the cliff.** Name each player whose stage turns `declining`
      or `cliff` inside the plan, and the last season he is still at `peak`.
      A player is worth most to a trade partner before that turn. Say so for the
@@ -28,6 +51,15 @@ yours to reason about, and none of it may be stated as a fact.
      for each draft. Say which ones the team can spend to buy in for a window
      that is open, and which it should keep to restock a window that is
      closing. A pick from another team says whose finish decides it.
+<!-- end if -->
+<!-- if: tradesOff -->
+   - **Plan for the cliff.** Name each player whose stage turns `declining`
+     or `cliff` inside the plan, and the last season he is still at `peak`. The
+     team cannot trade him, so say which season it needs his replacement.
+   - **The picks restock the roster.** `bySeason[].picks` lists the picks held
+     for each draft. Say which drafts can replace the players above. A pick
+     from another team says whose finish decides it.
+<!-- end if -->
    - **Hold.** A young core at `rising` or `peak` across most of the plan is a
      reason to stand still. Say so when the facts show it.
 3. **Where the team stands today.** Use `strength`, `standing` and
@@ -124,9 +156,16 @@ FIVE-YEAR PLAN • <team> • 1/7
      quoted as written
    - the picks held for that season's draft, or why they are unknown
    - the option you would take that season, and the fact it rests on
+<!-- if: not tradesOff -->
 7. **The plan.** Three to five lines in order: what to do now, what to sell
    and by when, what to keep, and what to buy with. Each line names the fact
    it rests on.
+<!-- end if -->
+<!-- if: tradesOff -->
+7. **The plan.** Three to five lines in order: what to do now, who to replace
+   and by when, and which drafts to replace them from. Each line names the fact
+   it rests on.
+<!-- end if -->
 
 For an `imessage` output format, collapse this into one long message: today,
 then a short block per season, then the plan.

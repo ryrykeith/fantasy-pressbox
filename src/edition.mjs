@@ -342,11 +342,21 @@ export function summarizeTransactionWeek(enriched) {
  * and writes nothing, because a model handed an edition about nothing grades
  * something it made up. A week whose only trades arrived without their
  * contents is one of these too: the trades were made, but nothing in them can
- * be graded. `providerName` names who sent them that way.
+ * be graded. `providerName` names who sent them that way. `tradesOff` and
+ * `pickupsOff` are the league's own settings: when a kind of move is missing
+ * because the league does not allow it, the line says so.
  */
-export function describeQuietTransactionWeek(summary, week, { providerName = 'The provider' } = {}) {
+export function describeQuietTransactionWeek(
+  summary,
+  week,
+  { providerName = 'The provider', tradesOff = false, pickupsOff = false } = {},
+) {
   if (summary.total === 0) {
-    return `Week ${week} has no completed transactions, so there is nothing to write about. No edition was built.`;
+    const off = [tradesOff ? 'trades' : null, pickupsOff ? 'pickups' : null].filter(Boolean).join(' and ');
+    return (
+      `Week ${week} has no completed transactions, so there is nothing to write about. ` +
+      `${off ? `This league has ${off} switched off. ` : ''}No edition was built.`
+    );
   }
   const withoutContents = summary.tradesWithoutContents ?? 0;
   if (summary.trades === 0 && withoutContents > 0) {
@@ -361,7 +371,7 @@ export function describeQuietTransactionWeek(summary, week, { providerName = 'Th
   if (summary.trades === 0) {
     return (
       `Week ${week} has ${summary.pickups} waiver or free-agent move(s) but no trades, and ` +
-      'only trades have an edition so far. No edition was built.'
+      `only trades have an edition so far. ${tradesOff ? 'This league has trades switched off. ' : ''}No edition was built.`
     );
   }
   return null;
@@ -802,8 +812,9 @@ export async function prepareEdition({
     // Earlier weeks first, oldest first, before this one: captureWeek builds
     // the guillotine ledger and the FAAB market from the weeks already stored.
     // A preview of a past week counts its records from them too.
-    // A best ball preview averages every earlier week.
-    const readsEarlierWeeks = !edition.forwardLooking || pastWeek || (task === 'preview' && league.bestBall);
+    // A best ball preview averages every earlier week, and a survival preview's bye exposure adds them up.
+    const readsEarlierWeeks =
+      !edition.forwardLooking || pastWeek || (['preview', 'survival-preview'].includes(task) && league.bestBall);
     if (readsEarlierWeeks) await captureMissingEarlierWeeks({ ctx, week, config, log, commandFor });
     const captured = await captureWeek({ ...ctx, week });
     if (pastWeek) {
@@ -859,6 +870,8 @@ export async function prepareEdition({
       enrichedTransactions = readTransactions({ store, assets, league, teams, players, describePlayer, week });
       const quiet = describeQuietTransactionWeek(summarizeTransactionWeek(enrichedTransactions), week, {
         providerName: getProvider(league.provider).displayName,
+        tradesOff: league.tradesOff,
+        pickupsOff: league.pickupsOff,
       });
       if (quiet) return { built: false, task, week, message: quiet };
       marketValues = await readMarketValues({ store, league, teams, week, refresh: options.refreshMarket });
@@ -932,7 +945,7 @@ export async function prepareEdition({
           provider: ctx.provider,
           config,
           players,
-          playerIds: [...new Set([...movedIds, ...backedUpStarterIds(trades, players)])],
+          playerIds: [...new Set([...movedIds, ...backedUpStarterIds(trades, players, { bestBall: league.bestBall })])],
           week,
           contingent,
         });
@@ -1011,7 +1024,10 @@ export async function prepareEdition({
       pickCapital = readPickCapital({ league, teams, tradedPicks, market: marketValues, config });
       draftOrder = captured.draftOrder ?? null;
       const weeks = settledWeeks({ store, assets, league, teams, players, throughWeek: week });
-      if (!weeks.length) warn(`No settled week is on disk through week ${week}: today's starters have no production to report.`);
+      if (!weeks.length) {
+        const missing = league.bestBall ? 'who this best ball team starts is not known' : "today's starters have no production to report";
+        warn(`No settled week is on disk through week ${week}: ${missing}.`);
+      }
       strength = await rateStrength();
       fiveYearPlan = buildFiveYearPlan({
         league,

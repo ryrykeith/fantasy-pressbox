@@ -243,6 +243,8 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/league/draftCapital.mjs` | Draft capital from normalized traded picks and the league's draft status: who holds each pick, and whether it is still a future asset |
 | `src/league/pairing.mjs` | Head-to-head pairing on a WeekData roster's `pairingKey` |
 | `src/analysis/likelyToCount.mjs` | A best ball preview's players: each team's best legal lineup by points per game played this season. No `node:` imports |
+| `src/analysis/bestBallStarters.mjs` | Who a best ball team's starters are in a report that looks past one week: the best legal lineup by points scored in the settled weeks, or not known, with the reason. `startersFor` is how `rosterWindow`, `byeExposure` and `fiveYearPlan` read a team's starters in any league. No `node:` imports |
+| `src/tradeFit.mjs` | What a trade does to each side's projected lineup: who enters and leaves it, and whether it is a depth move. In a best ball league, the received players who are depth that can score instead |
 | `src/analysis/lineup.mjs` | Which slots a player can fill (`canFill`, the only place that decides it), optimal lineup solving, and whether a bench player could legally have replaced a starter (`canReplaceStarter`) |
 | `src/analysis/week.mjs` | Week facts and award candidates |
 | `src/analysis/elimination.mjs` | Who is still alive in a guillotine league, and who was chopped when |
@@ -318,6 +320,9 @@ The shapes a provider hands back:
   best ball league is also dynasty, redraft or guillotine, and every prompt
   prints `format` whole. `doctor` names it on its Format line, and
   every edition's context says it in words (`bestBall`). ESPN's is false.
+  `tradesOff` and `pickupsOff` are true when the league has switched trades, or
+  waiver claims and free-agent pickups, off (see "Moves switched off"). ESPN's
+  are false.
 - **Team**: a roster joined with its manager, from `normalizeTeams`. On ESPN
   `manager` is absent unless the member's `displayName` is sent.
 - **Player**: the normalized player dictionary, built once per run from the
@@ -948,7 +953,8 @@ used: the Terms of Use bar reading it with a script.
   (`team.starterIds`, not the full roster) land on a bye in each of the next
   few weeks. It reads the roster's current starters rather than a played
   week's Sleeper matchup entry — this is a report about weeks that have not
-  happened yet, so there is no per-week starter list to read.
+  happened yet, so there is no per-week starter list to read. A best ball
+  league's current starters are a placeholder: see "Best ball weeks".
 
 `src/pipeline.mjs#captureWeek` computes it alongside `danger` and `faab`, from
 the identical elimination ledger, and writes it into the snapshot as
@@ -1402,6 +1408,37 @@ A preview lists who is likely to count instead of a lineup
 ([`prompt-design.md`](prompt-design.md#context-conditional-sections)). Its
 averages need every earlier week, so it saves the missing ones first, as a recap
 does.
+
+**Reports that look past one week** never read `team.starterIds`, today's
+placeholder. `src/analysis/bestBallStarters.mjs` gives them each team's best legal
+lineup by points scored in the settled weeks they already read, less anyone in a
+reserve or taxi slot:
+
+- `readRosterWindow` (future stock) reads settled weeks only, and names the
+  starters in `rosterWindow.startersBasis`.
+- `buildFiveYearPlan` does the same in `fiveYearPlan.startersBasis`.
+- `readByeExposure` and `captureWeek` use the settled weeks before the first week
+  reported. Each entry has `scoredWeeks`, and `context.bestBall.byeExposure` says
+  what they are. A `survival-preview` saves missing earlier weeks first. A
+  snapshot whose entries lack `scoredWeeks` counted the placeholder's byes, so it
+  is worked out again when read, and the file is left as it was.
+- With no scored week the starters are not known. The field is then
+  `unavailable`, `startersUnavailable` or null, never 0. The five-year plan lists
+  one `roster` instead of `starters` and `bench`.
+
+**Trade fit** has no depth moves there. `lineupEffect` keeps the projected lineup
+before and after, and lists the other players received as `depthThatCanScore`.
+`playerHistory` says a player counted or did not, not started or benched. Trade
+cards are unchanged.
+
+### Moves switched off
+
+`league.tradesOff` and `league.pickupsOff` hold in any league, not only best ball.
+Each puts a note of the same name in the context, and a section of `system.md`
+that hangs on it tells every edition not to suggest such a move. A move already
+made is still reported. A trade or waiver report with nothing in it says the
+moves are off. With pickups off, elimination editions carry no `faabMarket`, and
+its `unavailable` entry says why.
 
 ### Raw bundles carry their provider
 

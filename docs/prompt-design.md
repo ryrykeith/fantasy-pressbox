@@ -249,7 +249,16 @@ prompt changes.
 Every other edition of a best ball league carries `bestBall` with the note
 alone. Its sections in `system.md`, the recaps and the ranking prompts hang on it
 ([`editorial-model.md`](editorial-model.md#best-ball)). A recap goes by the rule
-its week was played under, a current ranking by the league's rule now.
+its week was played under, a current ranking by the league's rule now. In a trade
+or waiver report `bestBall.depth` says that players outside the projected lineup
+can score, and with bye exposure `bestBall.byeExposure` says whose byes are
+counted.
+
+**Moves switched off.** A league with trades or pickups off carries `tradesOff` or
+`pickupsOff`, each `{ note }`. A section of `system.md` hangs on each: suggest no
+such move, whatever the edition's own prompt asks for, and report one already
+made as usual. The five-year plan's selling and buying lines are in a
+`not tradesOff` block.
 
 **The week is not final.** An edition built on a best ball week that Sleeper has
 not settled carries `weekNotFinal: { note }`. The recap and the chop recap then

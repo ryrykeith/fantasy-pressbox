@@ -32,6 +32,7 @@ import {
   startingLineupPoints,
   tankSignalsUnavailable,
 } from './tradeDraftPosition.mjs';
+import { bestBallStartersBasis } from './analysis/bestBallStarters.mjs';
 import { lineupEffect } from './tradeFit.mjs';
 import { FUTURE_STOCK_TASK, futureStockUnavailable, futureStockView, refuseFutureStock } from './futureStock.mjs';
 import { ordinal } from './leagueAge.mjs';
@@ -241,13 +242,24 @@ function countingNow(side) {
 
 /**
  * `context.bestBall`: the one place an edition says that lineups set themselves.
- * A preview's also says what its lists of players are.
+ * A preview's also says what its lists of players are, a transaction edition's
+ * what the players outside a projected lineup are worth, and one with bye
+ * exposure whose byes it counts.
  */
-function bestBallView({ likelyLineups = null, underway = false } = {}) {
+function bestBallView({ task = null, byeExposure = null, likelyLineups = null, underway = false } = {}) {
+  const scoredWeeks = byeExposure?.find((entry) => entry.scoredWeeks)?.scoredWeeks;
   return {
     note:
       'Lineups set themselves in this league. Nobody chooses one: after the games, the highest-scoring legal lineup ' +
       "on each roster is that team's score.",
+    ...(TRANSACTION_TASKS.includes(task)
+      ? {
+          depth:
+            'A projected starter is only a player likely to count. Everyone else on a roster is depth that can score: ' +
+            'any of them counts in a week he outscores someone in the lineup.',
+        }
+      : {}),
+    ...(scoredWeeks ? { byeExposure: bestBallStartersBasis(scoredWeeks) } : {}),
     ...(likelyLineups?.weeks.length
       ? {
           likelyToCount:
@@ -735,11 +747,16 @@ function byeExposureView(byeExposure, players) {
   const describe = (id) => describePlayer(id, players[id]);
   return byeExposure.map((entry) => ({
     team: entry.team,
-    weeks: entry.weeks.map((weekEntry) => ({
-      week: weekEntry.week,
-      startersOnBye: weekEntry.startersOnBye,
-      players: weekEntry.playerIds.map(describe),
-    })),
+    // A best ball team whose starters are not known has no count, never a 0.
+    ...(entry.startersUnavailable
+      ? { unavailable: entry.startersUnavailable }
+      : {
+          weeks: entry.weeks.map((weekEntry) => ({
+            week: weekEntry.week,
+            startersOnBye: weekEntry.startersOnBye,
+            players: weekEntry.playerIds.map(describe),
+          })),
+        }),
   }));
 }
 
@@ -906,14 +923,18 @@ const weekPointsLine = (w) => {
   return w.onBye ? 'on bye, no points' : 'no points reported';
 };
 
-/** Each moved player's week-by-week points and the roster that banked them. */
-const playerHistoryView = (history, describe) =>
-  history.map((item) => ({
+/**
+ * Each moved player's week-by-week points and the roster that banked them.
+ * Nobody starts or benches anyone in a best ball league: a player counted, or
+ * he did not.
+ */
+const playerHistoryView = (history, describe, { bestBall = false } = {}) => {
+  const [inLineup, outOfIt] = bestBall ? ['counted', 'did not count'] : ['started', 'benched'];
+  return history.map((item) => ({
     player: describe(item.id),
-    weeks: item.weeks.map(
-      (w) => `week ${w.week}: ${w.team}, ${weekPointsLine(w)}${w.started ? ', started' : ', benched'}`,
-    ),
+    weeks: item.weeks.map((w) => `week ${w.week}: ${w.team}, ${weekPointsLine(w)}, ${w.started ? inLineup : outOfIt}`),
   }));
+};
 
 /**
  * What `playerHistory` leaves out, for the model to read: a week on disk that
@@ -921,7 +942,7 @@ const playerHistoryView = (history, describe) =>
  * line for it was not "scoreless" in it. Null when the history covers every
  * week on disk.
  */
-const playerHistoryNote = (transaction) => {
+const playerHistoryNote = (transaction, { bestBall = false } = {}) => {
   const left = transaction.historyLeftOut ?? [];
   if (left.length === 0) return null;
   const covers =
@@ -930,7 +951,7 @@ const playerHistoryNote = (transaction) => {
       : `it covers weeks through ${transaction.historyThrough}`;
   const list = left.length === 1 ? `week ${left[0]} is` : `weeks ${left.join(', ')} are`;
   return (
-    `${list} not played yet, so ${covers}. Never write that a player scored 0 or was benched in a week ` +
+    `${list} not played yet, so ${covers}. Never write that a player scored 0 or ${bestBall ? 'did not count' : 'was benched'} in a week ` +
     'that is not listed: it has not been played.'
   );
 };
@@ -974,8 +995,8 @@ function pickupsView(transactions, { league = null, teams, players, headToHead }
           ...(side.faab ? { faab: side.faab } : {}),
           ...(side.market ? { market: side.market } : {}),
           roster: sideRosterView(side),
-          playerHistory: playerHistoryView(transaction.playerHistory, describe),
-          ...(playerHistoryNote(transaction) ? { playerHistoryNote: playerHistoryNote(transaction) } : {}),
+          playerHistory: playerHistoryView(transaction.playerHistory, describe, league ?? {}),
+          ...(playerHistoryNote(transaction) ? { playerHistoryNote: playerHistoryNote(transaction, league ?? {}) } : {}),
           scoring: transaction.scoring,
         };
       }),
@@ -1290,15 +1311,17 @@ function tradesView(
   };
   // Which projected starters the trade changes; where it changes none, the
   // depth it added and the starters that depth backs up, with how often they
-  // have played (src/tradeFit.mjs).
+  // have played (src/tradeFit.mjs). In a best ball league, the received players
+  // outside the projected lineup, who can score all the same.
   const lineupEffectView = (side) => {
-    const effect = lineupEffect(side.roster, players);
+    const effect = lineupEffect(side.roster, players, { bestBall: league?.bestBall === true });
     if (!effect) return null;
     const view = {
       startersChanged: effect.startersChanged,
       entered: effect.entered.map(describe),
       left: effect.left.map(describe),
     };
+    if (effect.depthReceived) return { ...view, depthThatCanScore: effect.depthReceived.map(describe) };
     if (!effect.depthMove) return view;
     return {
       ...view,
@@ -1415,8 +1438,8 @@ function tradesView(
           ...lineupAndDraft(side),
         };
       }),
-      playerHistory: playerHistoryView(trade.playerHistory, describe),
-      ...(playerHistoryNote(trade) ? { playerHistoryNote: playerHistoryNote(trade) } : {}),
+      playerHistory: playerHistoryView(trade.playerHistory, describe, league ?? {}),
+      ...(playerHistoryNote(trade) ? { playerHistoryNote: playerHistoryNote(trade, league ?? {}) } : {}),
       scoring: trade.scoring,
     }));
 }
@@ -1972,8 +1995,19 @@ export function buildContext({
     ...(asOf ? { writtenAfterTheFact: writtenAfterTheFactView(asOf) } : {}),
     // Lineups set themselves here: every prompt's best ball sections are kept
     // on this field. A preview replaces it with one that explains its players.
-    ...(league.bestBall === true ? { bestBall: bestBallView() } : {}),
+    ...(league.bestBall === true ? { bestBall: bestBallView({ task, byeExposure }) } : {}),
   };
+
+  // Moves the league does not allow now. The sections of system.md that hang on
+  // these fields stop every edition from suggesting one.
+  if (league.tradesOff) {
+    context.tradesOff = { note: 'Trades are switched off in this league now. A trade in this context was already made.' };
+  }
+  if (league.pickupsOff) {
+    context.pickupsOff = {
+      note: 'Waiver claims and free-agent pickups are switched off in this league now. One in this context was already made.',
+    };
+  }
 
   const ranking = RANKING_TASKS.includes(task);
   const eliminates = hasEliminations(league.format, capabilities);
@@ -2008,8 +2042,9 @@ export function buildContext({
     context.eliminationHistory = eliminationHistoryView(eliminationLedger);
     // Null before the season's first capture (no ledger has run yet) or in a
     // league with no waiver budget configured at all — either way, absent
-    // rather than a market report with nothing in it.
-    if (faabMarket) context.faabMarket = faabMarketView(faabMarket, players);
+    // rather than a market report with nothing in it. Absent too with pickups
+    // off: nobody can spend a budget or claim a chopped team's players.
+    if (faabMarket && !league.pickupsOff) context.faabMarket = faabMarketView(faabMarket, players);
     // The chop line and the bye-week cliff. For a forward-looking edition
     // (survival preview) these describe who is in danger in the week about to
     // be played; for a backward-looking one (chop recap, survival rankings)
@@ -2719,7 +2754,9 @@ function describeMissingContext({
   if (ELIMINATION_ONLY_TASKS.includes(task) && !context.faabMarket) {
     missing.push({
       field: 'faabMarket',
-      why: 'No waiver-market figures were available for this week.',
+      why: context.pickupsOff
+        ? 'Pickups are switched off in this league, so nobody can spend a budget or claim a player a chop released.'
+        : 'No waiver-market figures were available for this week.',
       instruction:
         'Do not discuss FAAB balances, budgets, bids or who can afford whom. Do not say what ' +
         'any team has left to spend.',
@@ -2841,6 +2878,7 @@ function describeMissingContext({
           plan: fiveYearPlan,
           draftProjection: context.draftProjection ?? null,
           marketUnavailable: pickMarketUnavailable ?? marketUnavailable,
+          tradesOff: Boolean(context.tradesOff),
         }),
       );
     }
@@ -3267,6 +3305,7 @@ export function buildPrompt({ task, context, assets }) {
   if (task === 'trade-report' && !context.trades?.length) {
     throw new Error(
       'Cannot build a trade-report: no completed trade is in the context for this week. ' +
+        (context.tradesOff ? 'This league has trades switched off. ' : '') +
         'Choose a week with a trade, or skip the edition.',
     );
   }
@@ -3289,6 +3328,7 @@ export function buildPrompt({ task, context, assets }) {
   if (task === 'waiver-report' && !context.pickups?.length) {
     throw new Error(
       'Cannot build a waiver-report: no completed waiver or free-agent move is in the context for this week. ' +
+        (context.pickupsOff ? 'This league has pickups switched off. ' : '') +
         'Choose a week with a pickup, or skip the edition.',
     );
   }

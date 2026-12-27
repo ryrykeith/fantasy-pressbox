@@ -63,6 +63,8 @@ test('the fixture league normalizes to the shared League shape', () => {
     noPlayoffs: false,
     medianGame: false,
     bestBall: false,
+    tradesOff: false,
+    pickupsOff: false,
     playoffSeeding: 'head_to_head_record',
     tradeDeadline: null,
     tradeDeadlineDate: '2026-11-18T17:00:00.000Z',

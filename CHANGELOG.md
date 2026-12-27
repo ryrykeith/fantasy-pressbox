@@ -5,6 +5,27 @@ also tagged `v<version>` with a GitHub release.
 
 ## Unreleased
 
+- **Fixed**: a league with trades or pickups switched off on Sleeper is no longer
+  told to make one. This holds in any league, not only best ball.
+  - No edition suggests a trade or a pickup the league does not allow. One already
+    made is still reported.
+  - When a week has nothing to grade, the message says that trades or pickups are
+    off.
+  - With pickups off, guillotine editions leave out the waiver budgets.
+- **Fixed**: trade, waiver and long-range reports of a best ball league know that
+  nobody sets a lineup.
+  - A trade for depth is no longer called a move that improves nothing. The
+    players it brings can count in any week.
+  - Future stock, the five-year plan and bye exposure no longer read the
+    placeholder Sleeper sends as today's starters. They use each team's best
+    lineup by points scored so far, and say so. With no scored week they say the
+    starters are not known.
+  - A survival preview saves any earlier weeks missing from your league folder
+    first.
+  - Tank watch no longer suggests that a team can lose by benching players.
+  - Trade cards are unchanged, and so are other leagues' prompts. If your league
+    folder has its own copy of `system.md` or of a prompt for one of these
+    editions, copy the shipped file again and redo your changes.
 - **Fixed**: recaps, chop recaps and rankings of a best ball league know that
   lineups set themselves.
   - No recap asks for, or allows, a joke about a lineup. The draft, trades,

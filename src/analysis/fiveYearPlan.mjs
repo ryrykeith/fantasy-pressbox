@@ -21,6 +21,7 @@
  * Pure: no clock, no I/O, no node: imports (src/core may reach this module).
  */
 import { futurePickOwnership, isFuturePick } from '../league/draftCapital.mjs';
+import { bestBallStarters, bestBallStartersBasis, startersFor } from './bestBallStarters.mjs';
 import { buildPickCapital } from './pickCapital.mjs';
 import { ageBandsFor, DEFAULT_AGE_BAND_EDGES, fieldedStarterPoints, isAgedPosition } from './rosterWindow.mjs';
 import { currentSeeds, seedsByWinsThenPointsFor } from './standings.mjs';
@@ -132,13 +133,14 @@ function stageGap(position, ageCurves) {
 }
 
 /**
- * Each rostered player's age and stage in every plan season.
+ * Each rostered player's age and stage in every plan season. `starterIds` is
+ * null when the starters are not known (best ball), and so is each `starter`.
  */
 function playerRows({ team, players, ageCurves, seasons, starterIds }) {
   return (team.playerIds || []).map((id) => {
     const player = players[id];
     const position = player?.position ?? null;
-    const base = { id, name: player?.name ?? null, position, starter: starterIds.has(id) };
+    const base = { id, name: player?.name ?? null, position, starter: starterIds ? starterIds.has(id) : null };
     if (isAgeless(position)) return { ...base, unavailable: { field: 'age', reason: 'a team defense has no age' } };
     const ageToday = player?.age;
     if (!Number.isFinite(ageToday)) {
@@ -183,7 +185,7 @@ function starterProduction(starterIds, weeks) {
 }
 
 /** The roll-ups for one season: today's starters against their curves, and the roster by age band. */
-function seasonRollup({ season, offset, rows, production, bands, noProduction }) {
+function seasonRollup({ season, offset, rows, production, bands, noProduction, startersUnknown }) {
   const starters = rows.filter((row) => row.starter);
   const staged = starters.filter((row) => row.seasons?.[offset]?.stage);
   const pastDecline = staged.filter((row) => ['declining', 'cliff'].includes(row.seasons[offset].stage));
@@ -206,14 +208,16 @@ function seasonRollup({ season, offset, rows, production, bands, noProduction })
 
   return {
     season,
-    startersPastDecline: {
-      count: pastDecline.length,
-      of: staged.length,
-      players: pastDecline.map((row) => row.name ?? row.id),
-      ...(unstaged.length ? { withoutStage: unstaged.length } : {}),
-    },
-    starterPointsBeforeCliff: noProduction
-      ? { unavailable: noProduction }
+    startersPastDecline: startersUnknown
+      ? { unavailable: startersUnknown }
+      : {
+          count: pastDecline.length,
+          of: staged.length,
+          players: pastDecline.map((row) => row.name ?? row.id),
+          ...(unstaged.length ? { withoutStage: unstaged.length } : {}),
+        },
+    starterPointsBeforeCliff: startersUnknown || noProduction
+      ? { unavailable: startersUnknown ?? noProduction }
       : stagedPoints > 0
         ? {
             share: round2(beforeCliff / stagedPoints),
@@ -346,7 +350,9 @@ function marketView(market, teams, team) {
 }
 
 /**
- * @param league       `{ season, draftStatus, draftRounds, playoffSeeding? }`
+ * @param league       `{ season, draftStatus, draftRounds, playoffSeeding? }`, and in a
+ *                     best ball league `bestBall` and `startingSlots`: its starters are
+ *                     worked out from `weeks`, because today's are a placeholder
  * @param team         the normalized team the plan is about (rosterId, name,
  *                     playerIds, starterIds: today's roster and lineup)
  * @param teams        every normalized team in the league (records, rosters)
@@ -376,8 +382,11 @@ export function buildFiveYearPlan({
   ageBandEdges = DEFAULT_AGE_BAND_EDGES,
 }) {
   const seasons = planSeasons(league.season);
-  const starterIds = new Set((team.starterIds || []).filter((id) => id !== null));
-  const rows = playerRows({ team, players, ageCurves, seasons, starterIds });
+  const scored = league.bestBall ? bestBallStarters({ teams: [team], slots: league.startingSlots, weeks, players }) : null;
+  const lineup = startersFor(team, scored);
+  const startersUnknown = lineup.unavailable ?? null;
+  const starterIds = new Set(lineup.starterIds ?? []);
+  const rows = playerRows({ team, players, ageCurves, seasons, starterIds: startersUnknown ? null : starterIds });
   const production = starterProduction(starterIds, weeks);
   const bands = ageBandsFor(ageBandEdges);
   const picks = picksBySeason({ seasons, league, teams, team, pickCapital, pickCapitalUnavailable });
@@ -387,19 +396,23 @@ export function buildFiveYearPlan({
   return {
     team: { rosterId: team.rosterId, name: team.name },
     seasons,
+    // Best ball only: what the starters are, or why they are not known.
+    ...(scored ? { startersBasis: startersUnknown ? { unavailable: startersUnknown } : bestBallStartersBasis(scored.weeks) } : {}),
     ageBasis: AGE_BASIS,
     ageCurveBasis: AGE_CURVE_BASIS,
     ageCurves: Object.fromEntries(Object.entries(ageCurves).map(([position, curve]) => [position, { ...curve }])),
     starterProduction: {
       weeksCovered: weeks.map((entry) => entry.week).sort((a, b) => a - b),
       basis:
-        "Points today's starters scored in starts in `weeksCovered`, for whichever team started them. " +
+        (scored
+          ? 'Points these starters scored in `weeksCovered` in the weeks they counted, for whichever team they counted for. '
+          : "Points today's starters scored in starts in `weeksCovered`, for whichever team started them. ") +
         'A player is placed on his curve by his age in each season; the points are the same ones each season.',
       ...(production.startsWithoutPoints ? { startsWithoutPoints: production.startsWithoutPoints } : {}),
     },
     players: rows,
     bySeason: seasons.map((season, offset) => ({
-      ...seasonRollup({ season, offset, rows, production, bands, noProduction }),
+      ...seasonRollup({ season, offset, rows, production, bands, noProduction, startersUnknown }),
       picks: picks.get(season),
     })),
     strength: strengthView(strength, team.rosterId, strengthUnavailable),

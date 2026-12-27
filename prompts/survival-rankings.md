@@ -68,6 +68,11 @@ weigh it as that, and never judge a team on how its lineup was set.
 - `byeExposure` — how many rostered starters each team loses to an NFL bye in
   each of the coming weeks, and which players. A cluster here is a genuine
   elimination risk and is weighted as one.
+<!-- if: bestBall -->
+  Nobody sets a lineup in this league: `bestBall.byeExposure` says who the
+  starters counted here are. A team whose entry is `unavailable` has no count.
+  That is not a team with nobody on a bye.
+<!-- end if -->
 - `faabMarket` — what each team has left to spend, and the pools earlier chops
   released. Budget is ammunition: every chop dumps a whole roster onto the
   wire, the pools get better as the season goes on, and a team with nothing

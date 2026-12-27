@@ -11,6 +11,16 @@ decides the order is whether a team misses the playoffs and then the measure
 in `tankWatch.race.measuredIn`. Explain that once, in a sentence, the first
 time it matters.
 
+<!-- if: bestBall -->
+## Nobody can tank a lineup here
+
+This is a best ball league (`bestBall`): each team's best lineup is picked for
+it after the games. A team cannot lose on purpose by sitting its good players,
+so never say or joke that one does. Points for and max points-for are the same
+number here, so an order by either is the same order: never set one against the
+other, and never say a team left points unused.
+<!-- end if -->
+
 ## What to cover
 
 - **The race for the top picks.** `tankWatch.topPicks` names them, and

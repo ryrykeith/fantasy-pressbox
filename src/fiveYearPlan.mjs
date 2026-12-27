@@ -154,8 +154,11 @@ export function fiveYearPlanView(plan) {
     ageBasis: plan.ageBasis,
     ageCurveBasis: plan.ageCurveBasis,
     ageCurves: Object.fromEntries(Object.entries(plan.ageCurves).map(([position, curve]) => [position, curveLine(curve)])),
-    starters: lines(aged.filter((row) => row.starter)),
-    bench: lines(aged.filter((row) => !row.starter)),
+    ...(plan.startersBasis ? { startersBasis: plan.startersBasis } : {}),
+    // Starters not known (best ball, no scored week): one list, split by nothing.
+    ...(plan.startersBasis?.unavailable
+      ? { roster: lines(aged) }
+      : { starters: lines(aged.filter((row) => row.starter)), bench: lines(aged.filter((row) => !row.starter)) }),
     ...(plan.players.some((row) => !row.seasons) ? { withoutAge: lines(plan.players.filter((row) => !row.seasons)) } : {}),
     starterProduction: plan.starterProduction,
     bySeason: plan.bySeason.map(({ rosterByAgeBand, picks, ...season }) => ({
@@ -194,8 +197,9 @@ export function planQuotesMarket(plan) {
  * @param plan              buildFiveYearPlan's output
  * @param draftProjection   the context's draftProjection, or null
  * @param marketUnavailable why pick and roster values are missing, when they are
+ * @param tradesOff         whether the league has trades switched off
  */
-export function fiveYearPlanUnavailable({ plan, draftProjection = null, marketUnavailable = null }) {
+export function fiveYearPlanUnavailable({ plan, draftProjection = null, marketUnavailable = null, tradesOff = false }) {
   const missing = [
     {
       field: 'futureSeasons',
@@ -214,12 +218,22 @@ export function fiveYearPlanUnavailable({ plan, draftProjection = null, marketUn
       field: 'otherRosters',
       why: 'Only this team\'s roster is in the context. Other teams appear only as the original teams of picks.',
       instruction:
-        'Do not name a player on another team, a trade partner or a target. Describe a move by what this team ' +
-        'would give up and why, from its own roster and picks.',
+        'Do not name a player on another team, a trade partner or a target. ' +
+        (tradesOff
+          ? 'Trades are switched off in this league, so describe no move: plan from its own roster and picks.'
+          : 'Describe a move by what this team would give up and why, from its own roster and picks.'),
     },
   ];
 
-  if (!plan.starterProduction.weeksCovered.length) {
+  if (plan.startersBasis?.unavailable) {
+    missing.push({
+      field: 'starters',
+      why: `Who this team's starters are is not known: ${plan.startersBasis.unavailable}.`,
+      instruction:
+        'Call no player a starter or a bench player, and quote no count or share of starters. Plan from the ages ' +
+        'and stages in `roster` and the picks alone, and say once that no scoring is on record to go by.',
+    });
+  } else if (!plan.starterProduction.weeksCovered.length) {
     missing.push({
       field: 'starterProduction',
       why: 'No settled week of this season is on file, so today\'s starters have no points to read.',

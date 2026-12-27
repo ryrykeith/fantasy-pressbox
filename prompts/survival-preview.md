@@ -24,6 +24,11 @@ invent any.
 - `byeExposure` — how many rostered starters each team loses to an NFL bye in
   each of the next few weeks, and which players. A cluster here is a genuine
   elimination risk, not a footnote.
+<!-- if: bestBall -->
+  Nobody sets a lineup in this league: `bestBall.byeExposure` says who the
+  starters counted here are. A team whose entry is `unavailable` has no count.
+  That is not a team with nobody on a bye.
+<!-- end if -->
 - `faabMarket` — what each team has left to spend, and the pools that earlier
   chops released onto the wire.
 - `league.positionalValue` — the ways this league's scoring changes what a

@@ -4,9 +4,11 @@ Research for best ball support, 2026-12-26, and the design it leads to. Built so
 far: `league.bestBall`, `doctor`'s format line, slots filled by every position
 Sleeper lists for a player, the rooting report, a week's analysis
 ([architecture.md](architecture.md#best-ball-weeks)), the preview
-([prompt-design.md](prompt-design.md#context-conditional-sections)), and the
-recaps and rankings ([editorial-model.md](editorial-model.md#best-ball)). The
-rest is not built yet.
+([prompt-design.md](prompt-design.md#context-conditional-sections)), the recaps
+and rankings ([editorial-model.md](editorial-model.md#best-ball)), and the trade
+and waiver reports, tank watch, future stock, five-year plan and bye exposure
+([architecture.md](architecture.md#best-ball-weeks)). Every edition below is
+built.
 
 In a best ball league nobody sets a lineup. After the games, each team's
 highest-scoring legal lineup is counted for it.
@@ -175,7 +177,7 @@ type it.
 | Trade report | `lineupEffect` ranks a full roster and still works. A trade that changes no projected starter is not "depth only" here: the player can count any week |
 | Waiver report | Off when `disable_adds` is 1, saying so. The trade report the same with `disable_trades` |
 | Tank watch | Max points-for equals points-for, so a draft order by either is the same. Nobody can tank by benching players, and the prompt should not suggest it |
-| Future stock, five-year plan, bye exposure | These read today's `starters`, the placeholder. Use the whole roster's usable players, or say the starters are not known |
+| Future stock, five-year plan, bye exposure | Never today's `starters`, the placeholder. The starters are the best legal lineup by points scored in the settled weeks, named as that, or not known |
 | Catch-up | Nothing of its own. Settled weeks are right, and it follows each edition |
 | `init` | No new question. It prints what was found |
 | `doctor` | The format line reads `Redraft, best ball (detected from Sleeper)` |

@@ -382,6 +382,9 @@ export function normalizeLeague({ mSettings, mDraftDetail }, { leagueId, declare
     medianGame: false,
     // Best ball is not known to exist on ESPN (docs/best-ball.md, "ESPN").
     bestBall: false,
+    // No documented field switches trades or pickups off.
+    tradesOff: false,
+    pickupsOff: false,
     playoffSeeding: seeding === undefined ? null : PLAYOFF_SEEDING[seeding],
     // Sleeper's tradeDeadline is a week; ESPN reports a date, so it goes in its own field.
     tradeDeadline: null,

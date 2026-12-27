@@ -104,6 +104,11 @@ the points a deep roster adds. `depth` measures something narrower: what the
 rest of the roster would have supplied had the best lineup's top scorers been
 missing. It understates what depth is worth in this league, so do not read a
 low `depth` as the whole answer.
+
+`rosterWindow.startersBasis` says what a team's starters are in each `window`:
+nobody chose them. Where the starting ages are `not known`, say
+nothing about how old a team's starters are, and judge its age on the roster
+figures.
 <!-- end if -->
 
 ## Reading the picks

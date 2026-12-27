@@ -198,7 +198,8 @@ reads:
   `head_to_head_record`); `UNKNOWN` and an absent rule are null.
 - `medianGame` is false: no documented field reports a weekly result against
   the league's median score. `bestBall` is false too: best ball is not known to
-  exist on ESPN ([best-ball.md](best-ball.md#espn)).
+  exist on ESPN ([best-ball.md](best-ball.md#espn)). `tradesOff` and
+  `pickupsOff` are false: no documented field switches either off.
 - `currentWeek` is `scoringPeriodId`, capped at `status.finalScoringPeriod`,
   as espn-api does. `lastScoredWeek` is the week before it, also capped (plan
   §9, R6; see [Working out the week](#working-out-the-week)).
@@ -1050,6 +1051,7 @@ never null.
 | `upcomingMatchups` | **Supported** in `preview`: each pairing with both teams' records and `starters`, one line per starting slot with any injury designation, "on bye" from the bye-week table, or "empty". No points of the week before it begins; once it has points, each team's `pointsSoFar` (the side's `totalPoints`) and "so far" points on a starter who has some, never on one at 0 or with no points entry. A team with no lineup set has no `starters` and is named in the `startingLineups` entry. | **assumed**: open questions 14, 20. |
 | `weekUnderway` | **Supported** in a current-week `preview` whose week has points: when the scores were read (on the import route, when the week's page was imported, which can be later than when it was saved) and a note that they are partial. Decided by the sides' `totalPoints`. While games are live ESPN also sends `totalPointsLive`, which is not read, so a team's points so far may lag its starters' ([Matchups and weekly scores](#matchups-and-weekly-scores)). | **assumed**: that `totalPoints` moves during the week. `tests/preview-underway.test.mjs`. |
 | `bestBall`, `weekNotFinal` | **Unavailable**: only a best ball league's editions carry them, and best ball is not known to exist on ESPN, so `league.bestBall` is always false there. | **verified**: `tests/best-ball-preview.test.mjs`, `tests/best-ball-editions.test.mjs`. |
+| `tradesOff`, `pickupsOff` | **Unavailable**: only a league that switched trades or pickups off carries them, and no documented ESPN field says so, so both are always false there. | **verified**: `tests/espn-normalize.test.mjs`. |
 | `unpairedTeams` | **Supported** in `preview` when a team has no opponent that week, by team name. Never marked as a bye or out of a bracket, because no ESPN bracket is read. | **assumed**: a matchup with no `away` side is a bye ([Matchups and weekly scores](#matchups-and-weekly-scores)). |
 | `bracket` | **Unavailable**: a playoff week's bracket comes from Sleeper's winners and losers brackets only. ESPN's provider reports `brackets: false`, so an ESPN preview gets no bracket at all, and its games carry no bracket, round, seed or stakes. No `unavailable` entry says so yet: an ESPN playoff week's games read as ordinary games. | **verified**: `tests/preview-bracket.test.mjs`. |
 | `thisWeek` | **Supported** in `recap` and the ranking editions: each game's points (the side's `totalPoints`), potential points, lineup efficiency, starters, best bench performances and best possible lineup, plus the award facts. A player with no points entry makes his team's efficiency and best lineup unavailable for that week (open question 32). | **assumed**: open questions 22, 32. |
@@ -1109,6 +1111,7 @@ reason.
 | `previousPredictions` | **Emitted** in `recap` when no prediction was recorded for the week. Told: claim no prediction and skip the self-grading section. | **verified**: `tests/espn-coverage-matrix.test.mjs`. |
 | `transactions` | **Emitted** outside the transaction editions, in one of two forms. A week imported without its transactions page: do not mention any move, and do not say the week was quiet. No completed transaction found: do not mention trades, waiver claims or free-agent moves. | **assumed**: "no completed transaction" rests on how a completed move is recognised (open question 6). `tests/espn-import.test.mjs`. |
 | `likelyToCount`, `pointsSoFar` | **Never**: a best ball preview only, and `bestBall` is always false on ESPN. | **verified**: `tests/best-ball-preview.test.mjs`. |
+| `starters` | **Never**: a best ball five-year plan only, and `bestBall` is always false on ESPN. | **verified**: `tests/best-ball-moves.test.mjs`. |
 | `matchups` | **Never**: only a format without head-to-head games (guillotine) gets it, and guillotine is refused on ESPN. | **verified**: `tests/espn-capability-gates.test.mjs`. |
 | `chopLine` | **Never**: survival editions only, refused on ESPN. | **verified**: `tests/espn-capability-gates.test.mjs`. |
 | `faabMarket` | **Never**: survival editions only, refused on ESPN. | **verified**: `tests/espn-capability-gates.test.mjs`. |

@@ -80,6 +80,20 @@ separate from the league type, so a dynasty league can be best ball too. What
 Sleeper sends for such a league before, during and after a week is in
 [best-ball.md](best-ball.md).
 
+### Trades and pickups switched off
+
+| Field | Read as | Meaning |
+|---|---|---|
+| `league.settings.disable_trades` | `tradesOff`, true only for `1` | No trades |
+| `league.settings.disable_adds` | `pickupsOff`, true only for `1` | No waiver claims or free-agent pickups |
+
+A best ball league starts with both off, but any league can have either, so read
+these and not `best_ball`. Sleeper reports only today's setting. The commissioner
+can change it at any time, so a move already made is on file and still reported.
+The settings are not in Sleeper's API documentation: `1` was seen in the league
+[best-ball.md](best-ball.md#telling-that-a-sleeper-league-is-best-ball)
+describes. Any other value, or none, is read as on.
+
 ### Chopped leagues, Sleeper's own guillotine
 
 **What is built.** Detection, the elimination ledger, `doctor` and setup all use

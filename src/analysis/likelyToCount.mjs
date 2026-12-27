@@ -22,7 +22,7 @@ const isRuledOut = (player) => RULED_OUT.has(String(player.injuryStatus ?? '').t
  * points and whoever rostered him. A week with 0 points is no game: the data
  * gives 0 both for a player who sat out and for one who played and scored none.
  */
-function seasonPoints(weeks) {
+export function seasonPoints(weeks) {
   const byPlayer = new Map();
   for (const { rosters = [] } of weeks) {
     for (const { playerPoints } of rosters) {

@@ -295,6 +295,11 @@ export function normalizeLeague(league, { declaredFormatType = null } = {}) {
     // sets one. It sits beside the format, not in it: a best ball league is
     // also dynasty, redraft or guillotine (docs/best-ball.md).
     bestBall: Boolean(settings.best_ball),
+    // Whether the commissioner has switched trades, or waiver claims and free
+    // agent pickups, off (docs/sleeper-data.md). The setting is today's: a move
+    // on file was made while it was on. Best ball leagues start with both off.
+    tradesOff: settings.disable_trades === 1,
+    pickupsOff: settings.disable_adds === 1,
     tradeDeadline: settings.trade_deadline ?? null,
     waiverBudget: settings.waiver_budget ?? null,
     // What Sleeper says, not the resolved format, so it stays out of `format`:

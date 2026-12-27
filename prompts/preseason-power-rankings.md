@@ -117,7 +117,12 @@ Read it as follows:
   allotment. That is the normal case and is not worth remarking on.
 
 Future picks are rookie picks. They matter because they become cheap young
+<!-- if: not tradesOff -->
 talent or trade currency, not because a spreadsheet says a 2nd is worth points.
+<!-- end if -->
+<!-- if: tradesOff -->
+talent, not because a spreadsheet says a 2nd is worth points.
+<!-- end if -->
 Never mention a pick for a draft that has already been held.
 <!-- end format -->
 
