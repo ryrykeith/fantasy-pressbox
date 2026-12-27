@@ -319,6 +319,13 @@ for (const route of ['import', 'fetch']) {
     // The preview is about week 5's pairings, with week 4's results beside them.
     assert.equal(preview.upcomingMatchups.length, 6);
     assert.deepEqual(preview.upcomingMatchups[0].teams.map((t) => t.team), [team(0), team(2)]);
+    // Each side's lineup, one line per starting slot in order, with byes and no points.
+    const sides = preview.upcomingMatchups.flatMap((game) => game.teams);
+    for (const side of sides) {
+      assert.deepEqual(side.starters.map((line) => line.split(' ')[0]), preview.league.startingSlots, side.team);
+      for (const line of side.starters) assert.match(line, /^\S+ (empty|.+ \([A-Z]{2,3}\)( \[[^\]]+\])?( on bye)?)$/, side.team);
+    }
+    assert.ok(sides.some((side) => side.starters.some((line) => line.endsWith(' on bye'))), 'no starter is on bye in week 5');
     assert.equal(preview.previousWeek.week, SCORED_WEEK);
     for (const game of preview.previousWeek.games) {
       for (const side of game.teams) {

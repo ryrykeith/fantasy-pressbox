@@ -70,6 +70,27 @@ QB Josh Allen (BUF) 35.66
 This cut the same prompt to under 60 KB with no loss of meaning. When adding
 context, prefer a readable line over a nested object.
 
+A preview's `upcomingMatchups` gives each team its `starters` the same way, in
+slot order and, before the week begins, with no points:
+
+```
+QB Sam Example (BUF) [Questionable]
+RB Al Example (NYJ) on bye
+FLEX empty
+```
+
+They are the only players the preview may name. A team with no lineup set has
+no `starters`, and `startingLineups` in `unavailable` names it. A past week's
+preview shows that week's saved lineup without injury tags: the tags on file
+are from after its games.
+
+Once the current week has points, a starter who has some carries them, always
+as "so far" (see "The week has begun" below):
+
+```
+RB Sam Example (BUF) 18.4 so far
+```
+
 ## Separate prompts for separate evidence rules
 
 Preseason and weekly power rankings are different files, because their
@@ -147,6 +168,17 @@ of that name in `system.md` tells the model to write as of that moment: nothing
 later has happened, no foreshadowing, no later trade, injury, rename or result
 (even from real NFL news it knows), and each team under the name the context
 gives it. A current-week edition carries neither the field nor the section.
+
+**The week has begun.** A current-week `preview` built once its week has points
+carries `weekUnderway: { scoresReadAt, note }`, a `pointsSoFar` for each team in
+`upcomingMatchups`, and points on the starters who have some. The section in
+`weekly-preview.md` tells the model to say the week has started, to quote points
+only as "so far", and to predict a final score no lower than them. The context
+gives no result, margin, leader or award. A starter at 0 gets no number:
+Sleeper reports 0 both for a player yet to play and for one who scored nothing,
+and ESPN's missing points are not known either. A preview built before kickoff
+and a past week's preview have none of this. `survival-preview` never does: its
+chop line must not see a week in progress.
 
 ## The output contract
 

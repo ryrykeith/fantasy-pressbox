@@ -115,6 +115,31 @@ export function bestLineup({ slots, candidates }) {
   return { lineup, total };
 }
 
+/**
+ * Whether `entry` could have come off the bench for the starter at index
+ * `out`, with every other starter still in the lineup. The others may move
+ * between slots: from the vacated slot, follow the starters who could move
+ * into it, and the slots they would vacate, until one takes `entry`.
+ *
+ * `lineup` is one `{ slot, entry }` per starting slot, as bestLineup returns
+ * it. A starter nobody moves keeps his slot whatever his position on file; a
+ * starter with no position cannot move, and an `entry` with none fits nowhere.
+ */
+export function canReplaceStarter({ lineup, out, entry }) {
+  const vacated = [out];
+  const seen = new Set(vacated);
+  while (vacated.length) {
+    const { slot } = lineup[vacated.shift()];
+    if (canFill(slot, entry)) return true;
+    lineup.forEach((held, index) => {
+      if (seen.has(index) || !canFill(slot, held.entry)) return;
+      seen.add(index);
+      vacated.push(index);
+    });
+  }
+  return false;
+}
+
 export function lineupEfficiency(actual, optimal) {
   if (!optimal) return null;
   return Number(((actual / optimal) * 100).toFixed(1));

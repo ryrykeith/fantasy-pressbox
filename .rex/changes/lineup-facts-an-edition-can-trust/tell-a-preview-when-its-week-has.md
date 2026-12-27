@@ -1,0 +1,16 @@
+---
+id: "507d360c-1a16-4188-97dc-8bcaff7cb4ec"
+type: "task"
+title: "Tell a preview when its week has already begun"
+slug: "tell-a-preview-when-its-week-has"
+description: "READ FIRST. A preview built after Thursday's game (captured.played, src/edition.mjs) only warns \"week N already has scores. A preview may read strangely.\" The prompt still says no game has been played, so the edition is wrong about a game its readers watched. Builds on the starters lines from the task before this one.\n\nWHEN. Only a current-week preview whose week has points. A past week's preview (pastWeek) is written as of before its games and gets none of this. survival-preview is not changed: its chop line must not see a week in progress.\n\nCONTEXT. `weekUnderway`: when the scores were read, and a note that they are partial. Each team in upcomingMatchups gets `pointsSoFar`, and a starter with points gets them on his line (\"RB Sam Example (BUF) 18.4 so far\"). Give no result, margin, leader or award for the week.\nA starter at 0 gets no number. Sleeper reports 0 both for a player who has not played and for one who played and scored nothing (checked on saved weeks: every starter yet to play is listed at 0), and nothing we fetch tells them apart. ESPN's null points are the same: no number.\n\nPROMPT. Add an `<!-- if: weekUnderway -->` section to prompts/weekly-preview.md, and make the opening paragraph (\"These games have not been played. There are no scores...\") true in both cases. The section says: the opening tells readers the week has started and this was written after it did; quote points only from the context, always as \"so far\"; a starter with no number has no points recorded, so do not say he has yet to play or that he was shut out; nobody has won, lost or clinched; the predicted score is the final score, counts the points so far and is never below them.\n\nCLI. Replace the warning with one that says week N has begun, the preview gives the points so far, and to run it before the first kickoff for a clean one. If every game is over, a recap is the edition to build once the week is scored.\n\nTESTS. An under-way week carries weekUnderway, pointsSoFar and points only on starters who have some; no zero is printed; no winner or margin; the prompt section is present then and absent before kickoff and in a past week's preview; ESPN and Sleeper both. A playoff week keeps its bracket stakes. Recorded predictions still grade as before.\n\nDOCS. docs/espn-data.md matrix rows for the new facts, docs/architecture.md, and the comment in buildContext that says a preview must not be shown scores. CHANGELOG.md \"## Unreleased\". Do not bump the version. Invented names only. Run the whole npm test. tests/rooting-command.test.mjs line 184 fails when the clock time and date are both long; that is not yours. Commit. Do not push."
+acceptanceCriteria:
+  - "A preview built after the week's first game carries each team's points so far and says the week is under way"
+  - "A starter at 0 or with no points is given no number"
+  - "A preview before kickoff, and a past week's preview, carry no points of their week"
+  - "npm test passes"
+priority: "medium"
+source: "week 16 previews on real leagues, 2026-12-24"
+blockedBy:
+  - "abe17804-2419-47d0-928d-f9b83d801ef9"
+---

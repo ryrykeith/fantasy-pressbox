@@ -3,6 +3,38 @@
 Every published version of `fantasy-pressbox`, newest first. Each release is
 also tagged `v<version>` with a GitHub release.
 
+## Unreleased
+
+- **Fixed**: the bench pain award names only a swap the league's starting slots
+  allow. A one-QB league could be told a benched QB should have replaced a
+  running back.
+  - The award now goes to the swap that would have gained the most points, not
+    to the highest-scoring bench player, and says how many (`pointsGained`).
+  - An empty starting slot is called an empty slot, not "Unknown player 0".
+  - Weeks already saved are corrected as they are read. Their files are not
+    changed.
+- **Fixed**: a preview now carries each team's starting lineup, with injury
+  tags, byes and empty slots marked. The prompt asked for the players who decide
+  each game but never listed any, so the writer had to supply names itself.
+  - It names players only from those lineups, which are the ones set when you
+    build the preview. Build it again if lineups change before kickoff.
+  - A team that has not set a lineup is named as such, and none of its players
+    are mentioned.
+  - If your league folder has its own `prompts/weekly-preview.md`, take the new
+    text from the shipped one. Your copy still asks for names "from the
+    rosters", which the preview does not have.
+- **Fixed**: a preview built after the week's first game no longer says that no
+  game has been played. It tells readers the week has started and gives each
+  team's points so far.
+  - A starter with points has them on his line. One at 0 has no number, because
+    the data does not say whether he has played.
+  - It names no winner, and its predicted scores are final scores that count
+    the points so far.
+  - The command says the week has begun. For a clean preview, run it before the
+    first kickoff.
+  - If your league folder has its own `prompts/weekly-preview.md`, copy the new
+    "The week has already begun" section and the opening paragraph into it.
+
 ## 0.4.0
 
 - **The rooting report** (Sleeper): `fantasy-pressbox rooting --username
