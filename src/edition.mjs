@@ -33,6 +33,7 @@ import {
   readPickCapital,
   readProjectedRoles,
   readRosterWindow,
+  readSavedWeek,
   readStarterValues,
   readStrength,
   readTradedPicksAsOf,
@@ -40,6 +41,7 @@ import {
   resolveWeek,
   settledWeeks,
 } from './pipeline.mjs';
+import { CARD_TASKS, buildCardFacts } from './cardFacts.mjs';
 import { FUTURE_STOCK_TASK, refuseFutureStock } from './futureStock.mjs';
 import { FIVE_YEAR_PLAN_TASK, refuseFiveYearPlan, refuseWithoutTeam, resolvePlanTeam } from './fiveYearPlan.mjs';
 import { buildFiveYearPlan } from './analysis/fiveYearPlan.mjs';
@@ -530,6 +532,19 @@ async function captureMissingEarlierWeeks({ ctx, week, config, log, commandFor }
 }
 
 /**
+ * The saved weeks the card facts read scores from: the edition's own and the
+ * settled ones before it. One that cannot be read leaves the facts that need
+ * it null; it never stops an edition whose prompt does not need it.
+ */
+function weeksForCards({ week, ...ctx }) {
+  try {
+    return { savedWeek: readSavedWeek({ ...ctx, week }), earlierWeeks: settledWeeks({ ...ctx, throughWeek: week - 1 }) };
+  } catch {
+    return {};
+  }
+}
+
+/**
  * The name an edition's files share: `2026-week03-rankings`, or
  * `2026-preseason-rankings`. An edition about one team (`rosterId`) names it,
  * `2026-week03-five-year-plan-team7`, so two teams' plans for the same week
@@ -572,8 +587,10 @@ export function editionFileStem({ task, season, week, rosterId = null }) {
  *
  * → `{ built: false, message }` for a transaction edition about a quiet week
  *   (nothing was built, and that is a result, not an error), or
- *   `{ built: true, task, week, prompt, context, fileStem, league, teams,
- *   store, previousRankings, rivalries, recordsBlock, tankWatchPath }`.
+ *   `{ built: true, task, week, prompt, context, cardFacts, fileStem, league,
+ *   teams, store, previousRankings, rivalries, recordsBlock, tankWatchPath }`.
+ *   `cardFacts` (src/cardFacts.mjs) is what the image cards need and the
+ *   prompt does not carry; null for an edition with no cards.
  *   `rivalries` are the declared rivalries resolved to roster ids
  *   (resolveRivalries); one naming a team the league does not have refuses
  *   the edition.
@@ -718,6 +735,8 @@ export async function prepareEdition({
   let strength = null;
   let rivalryRecords = null;
   let fiveYearPlan = null;
+  // Whether the captured week has scores. The card facts call no unplayed game a tie.
+  let weekPlayed = false;
 
   /**
    * The team strength rating, for an edition in STRENGTH_TASKS, from what is
@@ -790,6 +809,7 @@ export async function prepareEdition({
         if (picksAsOf.unavailable) warn(`Future draft capital is left out of week ${week}'s edition: ${picksAsOf.unavailable}.`);
       }
     }
+    weekPlayed = Boolean(captured.played);
     eliminationLedger = captured.elimination ?? null;
     faabMarket = captured.faab ?? null;
     // Already normalized by captureWeek, with the same lines describePlayer
@@ -1104,16 +1124,18 @@ export async function prepareEdition({
   // edition, the names they went by that week), with the published name kept
   // as `formerly`, so a rename reads as a rename and not as a team that
   // appeared from nowhere while another vanished.
+  const lastPublishedRankings = () =>
+    withQuotability(
+      presentPreviousRankings(
+        store.loadPreviousRankings(league.season, week),
+        teamIdentityFor(asOf ? { ...ctx, teams: asOf.teams } : ctx),
+      ),
+      { store, league },
+    );
   const loadPreviousRankings = () =>
     task === 'preseason-rankings' || isTransactionEdition || isTankWatch || isFutureStock || isFiveYearPlan
       ? null
-      : withQuotability(
-          presentPreviousRankings(
-            store.loadPreviousRankings(league.season, week),
-            teamIdentityFor(asOf ? { ...ctx, teams: asOf.teams } : ctx),
-          ),
-          { store, league },
-        );
+      : lastPublishedRankings();
   let previousRankings = loadPreviousRankings();
   if (previousRankings) {
     say(`Measuring movement against "${previousRankings.label ?? 'previous'}" rankings.`);
@@ -1220,6 +1242,32 @@ export async function prepareEdition({
 
   const prompt = buildPrompt({ task, context, assets });
 
+  // For the image cards, never for the prompt.
+  const cardFacts = CARD_TASKS.includes(task)
+    ? buildCardFacts({
+        task,
+        config,
+        league,
+        teams: teamsShown(),
+        players: asOf?.players ?? players,
+        week,
+        // A trade report's prompt has no ranking in it, but its cards show each side's rank.
+        previousRankings: isTransactionEdition ? lastPublishedRankings() : previousRankings,
+        upcomingAnalysis,
+        priorWeekAnalysis,
+        weekUnderway,
+        weekAnalysis,
+        played: weekPlayed,
+        bracket,
+        rivalries,
+        gradedPredictions,
+        rosterIdOf: (name) => teamIdentityFor({ ...ctx, teams: teamsShown() }).rosterIdFor(name, { week }),
+        enrichedTransactions,
+        ...(task === 'preview' || task === 'recap' ? weeksForCards({ ...ctx, week }) : {}),
+        asOf,
+      })
+    : null;
+
   // Saved when the prompt is built, not when posts come back, so the next
   // tank watch measures movement from this one in the paste-into-a-chat
   // workflow too. A re-run for the same week replaces it.
@@ -1232,6 +1280,7 @@ export async function prepareEdition({
     format,
     prompt,
     context,
+    cardFacts,
     fileStem: editionFileStem({ task, season: league.season, week, rosterId: planTeam?.rosterId ?? null }),
     league,
     teams,

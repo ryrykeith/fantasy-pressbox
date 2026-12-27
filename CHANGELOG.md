@@ -5,6 +5,10 @@ also tagged `v<version>` with a GitHub release.
 
 ## Unreleased
 
+- **Core**: `prepareEdition` also returns `cardFacts` for rankings, previews,
+  recaps and trade reports: the league data image cards will be drawn from, by
+  roster id. It is plain JSON, null for every other edition, and never part of
+  the prompt. No prompt changes.
 - **Fixed**: a team with a tie now shows it in every record. Standings, recap
   games and preview matchups printed wins and losses only, so a 5-1-1 team read
   5-1. Standings also count a tie as half a win when ordering teams, as playoff
