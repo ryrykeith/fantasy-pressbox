@@ -66,6 +66,13 @@ replyCards(reply, { task, context, cardFacts })
 - `creditLine` is set when that card's text quotes a market value. The image must print it.
 - Names and reply text are plain text from strangers. Draw them as text, never as HTML.
 
+### Clarified while building
+
+No field name or shape has changed. These say when a field is null:
+
+- `lastWeek` is null for a team that had no game the week before, such as one coming off a playoff bye.
+- `recordIncludesGame` can be null when the data does not say either way. Treat it like false.
+
 ### Notes
 
 Each is `{ code, post, field, reason }`. `post` is null when the note is about the whole reply.
