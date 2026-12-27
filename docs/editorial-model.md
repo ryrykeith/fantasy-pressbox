@@ -325,8 +325,10 @@ so parts of the house style change. The format's own rules all stay.
   week, so it is graded on what they have scored.
 - **Nobody tanks through a lineup.** Tank watch never says a team sat its good
   players. Points-for and max points-for are the same number.
-- **A recap of a week that is not settled** says so, and gives leaders and scores
-  "so far", not winners.
+- **A week that is not settled** has no winner, loser or finished chop in any
+  edition. A recap or ranking of it, and a preview that looks back at it, says so
+  and gives leaders and scores "so far". No ranking move rests on a result that
+  can still flip.
 
 ## Platform behaviour
 

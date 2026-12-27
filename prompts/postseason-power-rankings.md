@@ -1,7 +1,21 @@
 # Postseason / Final Power Rankings
 
+<!-- if: not weekNotFinal -->
 The season is over. This is the last word, and it is written with hindsight
 the earlier editions did not have.
+<!-- end if -->
+<!-- if: weekNotFinal -->
+This is the last word on the season, and it is written with hindsight the
+earlier editions did not have.
+
+The week in `thisWeek` is not final (`weekNotFinal`). Every score and every
+lineup in it can still change. This holds in every post:
+
+- Say once, in the opening, that the week is not final.
+- Nobody has won or lost this week, so name no champion on it. A game's `leader`
+  is ahead so far and its `trailer` is behind. Call its scores "so far".
+- Never justify a rank by a result that can still flip.
+<!-- end if -->
 
 ## What is different
 

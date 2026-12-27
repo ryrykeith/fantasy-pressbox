@@ -184,6 +184,7 @@ export const CONTEXT_BLOCK_FIELDS = [
   'weekUnderway',
   'bestBall',
   'weekNotFinal',
+  'previousWeekNotFinal',
   'tradesOff',
   'pickupsOff',
 ];

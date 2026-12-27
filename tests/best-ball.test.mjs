@@ -104,6 +104,11 @@ test('best ball leaves the lineup judgements out of a ranking\'s data, says so, 
     const ordinary = withoutWeekJudgements(await build('rankings', {}));
     for (const award of ['manager_of_week', 'lineup_malpractice', 'bench_pain']) delete ordinary.editorial.awards[award];
     for (const team of ordinary.teams) delete team.potentialPoints;
+    // Nobody has won an unsettled week, so the same facts go by other names.
+    const SO_FAR = { winner: 'leader', loser: 'trailer', highestLosingScore: 'highestTrailingScore' };
+    ordinary.thisWeek = JSON.parse(
+      JSON.stringify(ordinary.thisWeek).replace(/"(winner|loser|highestLosingScore)":/g, (_, key) => `"${SO_FAR[key]}":`),
+    );
     assert.deepEqual(context, ordinary);
 
     // The league switches after week 15 is settled. A recap keeps the rule its
