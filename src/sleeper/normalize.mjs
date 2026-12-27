@@ -330,6 +330,7 @@ export function normalizePlayer(id, player) {
     id,
     name,
     position: player.position ?? null,
+    positions: positionsOf(player),
     team: player.team ?? null,
     age: player.age ?? null,
     // What a past week's edition works his age then out from (src/asOfWeek.mjs).
@@ -342,7 +343,22 @@ export function normalizePlayer(id, player) {
 }
 
 /**
- * Sleeper's depth chart slot for a player: `{ position, order }` (SWR 2 is a
+ * Every position Sleeper lets a player start at (`fantasy_positions`): a
+ * two-way player can be filed as DB and listed as DB and WR, a fullback filed
+ * as FB and listed as RB. His one `position` when Sleeper lists none, and an
+ * empty list when it gives neither. The lineup solver reads it; it is never
+ * printed.
+ */
+function positionsOf(player) {
+  const listed = Array.isArray(player.fantasy_positions)
+    ? player.fantasy_positions.filter((position) => typeof position === 'string')
+    : [];
+  if (listed.length) return listed;
+  return player.position ? [player.position] : [];
+}
+
+/**
+ * Sleeper's depth chart slot for a player:`{ position, order }` (SWR 2 is a
  * slot receiver listed second), or null when Sleeper lists neither. It is the
  * chart as of the player file's download, not as of any past event.
  */

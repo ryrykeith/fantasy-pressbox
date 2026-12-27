@@ -46,6 +46,15 @@ also tagged `v<version>` with a GitHub release.
     results a week read as playoff games counted into the record.
   - The prompt says that a record counts two results a week. Other leagues'
     prompts are unchanged.
+- **Fixed**: a player can fill every slot Sleeper lets him fill. Only his main
+  position was read, so a cornerback who also counts as a receiver could not
+  start at WR here, and a fullback could not start at RB.
+  - A team with one could read as more than 100% efficient, because its best
+    possible lineup left him out. Potential points, bench pain, the strength
+    rating and a trade's projected lineups now count him.
+  - The best possible lineup is also found when several starters have to change
+    slots to fit one more in.
+  - Weeks already saved as final keep their numbers.
 - **Added**: `doctor` says when a Sleeper league is best ball, beside its
   format: "Redraft, best ball (detected from Sleeper)". Nothing else changes for
   these leagues yet: editions still treat them as if managers set lineups, and

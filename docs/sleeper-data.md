@@ -124,6 +124,13 @@ once a day. The CLI caches it at `data/cache/players-nfl.json`
 (`src/diskPlayerCache.mjs`; the one-day rule is `src/playerCache.mjs`) and
 refreshes it after 24 hours, or on demand with `--refresh-players`.
 
+A player has two position fields. `position` is the one Sleeper files him
+under, and the one every edition prints. `fantasy_positions` is a list, and it
+decides which slots he can fill: a two-way player can be `DB` with
+`["DB", "WR"]`, and a fullback `FB` with `["RB"]`. `normalizePlayer` keeps the
+list as `positions`, or `[position]` when Sleeper sends none. Only
+`src/analysis/lineup.mjs` reads it (`canFill`), and it never reaches a prompt.
+
 Player IDs are resolved to names in the normalizer. **A raw player ID must
 never reach a prompt** — the model cannot know who `9228` is, and will guess.
 

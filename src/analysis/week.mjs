@@ -9,7 +9,7 @@
 import { pairOnKey } from '../league/pairing.mjs';
 import { emptySlotPlayer, playerFor } from '../league/players.mjs';
 import { hasMatchups } from '../format.mjs';
-import { bestLineup, canReplaceStarter, lineupEfficiency } from './lineup.mjs';
+import { bestLineup, canReplaceStarter, lineupEfficiency, playablePositions } from './lineup.mjs';
 
 /** How many bench performances to carry forward per team. */
 const BENCH_REPORT_LIMIT = 5;
@@ -75,14 +75,14 @@ const hasPoints = (entry) => typeof entry.points === 'number';
  * game cannot score. Any other player with no points makes the whole lineup
  * unknowable for the week: it is not computed around the gap.
  *
- * So does a player whose position is not on file (one the player dictionary
+ * So does a player with no position of any kind on file (one the player dictionary
  * does not know): no slot can take him, so a lineup solved without him could
  * fall below the points the team actually scored. An empty starting slot (a
  * null id) is no player and does not count.
  */
 export function optimalLineup(slots, candidates) {
   if (candidates.some((entry) => !hasPoints(entry) && !entry.onBye)) return null;
-  if (candidates.some((entry) => entry.id !== null && !entry.player?.position)) return null;
+  if (candidates.some((entry) => entry.id !== null && playablePositions(entry).length === 0)) return null;
   return bestLineup({ slots, candidates: candidates.map((entry) => (hasPoints(entry) ? entry : { ...entry, points: 0 })) });
 }
 

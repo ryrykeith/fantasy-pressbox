@@ -25,7 +25,7 @@
  */
 import { playerFor } from '../league/players.mjs';
 import { claimMarket } from './faab.mjs';
-import { bestLineup, eligiblePositions } from './lineup.mjs';
+import { bestLineup, canFill, eligiblePositions } from './lineup.mjs';
 import { starterValueSource } from './starterValue.mjs';
 import { reportedOnBye, reportedPoints } from './week.mjs';
 
@@ -58,8 +58,9 @@ function pointsPerGame(playerId, weeks) {
 /**
  * A roster's positional shape against the league's starting slots.
  *
- * `byPosition` counts what is rostered at each position a starting slot can
- * use, beside how many slots are that position's alone. `projectedStarters`
+ * `byPosition` counts who can start at each position a starting slot can use
+ * (a player listed at two counts at both), beside how many slots are that
+ * position's alone. `projectedStarters`
  * is the best legal lineup on `valueOf` before the move — the one place
  * quality enters, and the reason a depth add and a hole filled read
  * differently.
@@ -80,7 +81,7 @@ export function positionalShape({ playerIds, startingSlots, players, valueOf }) 
   const byPosition = {};
   for (const position of startable) {
     byPosition[position] = {
-      rostered: roster.filter((entry) => entry.player.position === position).length,
+      rostered: roster.filter((entry) => canFill(position, entry)).length,
       dedicatedSlots: dedicated[position] ?? 0,
     };
   }

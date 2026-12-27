@@ -1,7 +1,8 @@
 # Best ball
 
 Research for best ball support, 2026-12-26, and the design it leads to. Built so
-far: `league.bestBall`, and `doctor`'s format line. The rest is not built yet.
+far: `league.bestBall`, `doctor`'s format line, and slots filled by every
+position Sleeper lists for a player. The rest is not built yet.
 
 In a best ball league nobody sets a lineup. After the games, each team's
 highest-scoring legal lineup is counted for it.
@@ -98,11 +99,16 @@ Nearly. `bestLineup` (`src/analysis/lineup.mjs`) matched Sleeper's `points` for
 second league it matched 12 of 12 in the settled week and was above Sleeper for
 12 of 12 in the unsettled one [3].
 
-All four misses are one player. Sleeper lists him as `position: "DB"` and
-`fantasy_positions: ["DB", "WR"]`, and `normalizePlayer` reads only `position`,
-so our solver thinks no slot can take him. The same gap hides every fullback
-(`FB`, eligible as `RB`). It is not a best ball problem: it lowers potential
-points in every Sleeper league that rosters one.
+All four misses were one player. Sleeper lists him as `position: "DB"` and
+`fantasy_positions: ["DB", "WR"]`, and `normalizePlayer` read only `position`,
+so our solver thought no slot could take him. The same gap hid every fullback
+(`FB`, eligible as `RB`). It was not a best ball problem: it lowered potential
+points in every Sleeper league that rostered one.
+
+**Closed.** The solver now goes by `fantasy_positions`
+([sleeper-data.md](sleeper-data.md#players)), and its answer is tested against
+every possible lineup on small made-up rosters. The 180 team weeks have not been
+read again since.
 
 ## What goes wrong today
 
@@ -110,7 +116,8 @@ Run on the checked league with the code at `e7aa5db`:
 
 - **Recap awards are noise.** Every team is 100% efficient with 0 left on the
   bench, so "manager of the week" and "lineup malpractice" go to whoever sorts
-  first. In a week with the player above, one team reads 121.5% efficient.
+  first. In a week with the player above, one team read 121.5% efficient
+  (closed, above).
 - **A preview, or anything built during the week, is wrong.** The placeholder is
   printed as each team's starters and its total as the points so far.
 - **Records rebuilt from saved weeks are empty.** `playoff_week_start: 0` is

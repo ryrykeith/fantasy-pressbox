@@ -2,8 +2,10 @@
  * The player dictionary every module past the provider reads.
  *
  * A provider's normalizer builds it once per run (`openLeague` in
- * src/pipeline.mjs): `players[id] = { id, name, position, team, age, yearsExp,
- * injuryStatus, status, depthChart }`; `depthChart` is Sleeper's
+ * src/pipeline.mjs): `players[id] = { id, name, position, positions, team, age,
+ * yearsExp, injuryStatus, status, depthChart }`. `position` is the one that is
+ * printed; `positions` is every one he can start at (absent from ESPN), read
+ * only through src/analysis/lineup.mjs. `depthChart` is Sleeper's
  * `{ position, order }` slot as of the player file (null when it lists none,
  * absent from ESPN). A field the provider does not supply is absent,
  * not null. Nothing here knows which platform the record came from.

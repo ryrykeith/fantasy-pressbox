@@ -239,7 +239,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/league/players.mjs` | The player dictionary lookup and the one-line player description every edition prints |
 | `src/league/draftCapital.mjs` | Draft capital from normalized traded picks and the league's draft status: who holds each pick, and whether it is still a future asset |
 | `src/league/pairing.mjs` | Head-to-head pairing on a WeekData roster's `pairingKey` |
-| `src/analysis/lineup.mjs` | Optimal lineup solving, and whether a bench player could legally have replaced a starter (`canReplaceStarter`) |
+| `src/analysis/lineup.mjs` | Which slots a player can fill (`canFill`, the only place that decides it), optimal lineup solving, and whether a bench player could legally have replaced a starter (`canReplaceStarter`) |
 | `src/analysis/week.mjs` | Week facts and award candidates |
 | `src/analysis/elimination.mjs` | Who is still alive in a guillotine league, and who was chopped when |
 | `src/analysis/danger.mjs` | The chop line, survival margin and rolling floor for a guillotine league |
