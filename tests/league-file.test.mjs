@@ -577,6 +577,40 @@ test('a Chopped league with no declared format is exported and imported undeclar
   ok(runCli(copy, ['chop-recap', '--week', '1'], chopped));
 });
 
+test('a league file says whether its league is best ball, and an older one without that still imports', () => {
+  const bestBall = { preload: FAKE_SLEEPER_API, env: { FAKE_SLEEPER_API_SETTINGS: '{"best_ball":1}' } };
+  const root = tempDir('pressbox-league-file-best-ball-');
+  writeFileSync(join(root, '.env'), `SLEEPER_LEAGUE_ID=${FAKE_LEAGUE_ID}\n`);
+  ok(runCli(root, ['fetch', '--week', '1'], bestBall));
+
+  const exportPath = join(root, 'league.json');
+  ok(runCli(root, ['export-league', exportPath]));
+  const file = parseLeagueFile(readFileSync(exportPath, 'utf8'));
+  assert.equal(inspectLeagueFile(file).league.bestBall, true);
+
+  // Imported with no network, and exported again: still best ball.
+  const copy = join(tempDir('pressbox-league-file-import-'), 'rebuilt');
+  ok(runCli(copy, ['import-league', exportPath]));
+  const again = join(copy, 'again.json');
+  ok(runCli(copy, ['export-league', again]));
+  const returned = parseLeagueFile(readFileSync(again, 'utf8'));
+  assert.deepEqual(returned.seasons, file.seasons);
+  assert.equal(inspectLeagueFile(returned).league.bestBall, true);
+
+  // A file whose weeks were saved before the setting was read.
+  const older = structuredClone(file);
+  for (const { snapshots } of Object.values(older.seasons)) {
+    for (const saved of Object.values(snapshots)) delete saved.league.bestBall;
+  }
+  const olderPath = join(root, 'older.json');
+  writeFileSync(olderPath, JSON.stringify(older));
+  assert.equal(inspectLeagueFile(parseLeagueFile(readFileSync(olderPath, 'utf8'))).league.bestBall, null);
+  const olderCopy = join(tempDir('pressbox-league-file-import-'), 'rebuilt');
+  ok(runCli(olderCopy, ['import-league', olderPath]));
+  // Sleeper's setting is read as soon as the league is opened.
+  assert.match(ok(runCli(olderCopy, ['doctor'], bestBall)).said, /Format +Redraft, best ball \(detected from Sleeper\)/);
+});
+
 test('an ESPN league file holds no member ID, owner or real name, and the rebuilt folder builds the same recap', async () => {
   const root = tempDir('pressbox-league-file-espn-');
   writeFileSync(

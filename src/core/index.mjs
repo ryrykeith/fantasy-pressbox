@@ -62,7 +62,8 @@ export {
 } from '../providers.mjs';
 
 // Rooting report (Sleeper only). Arithmetic: no AI call and no prompt. The
-// person's leagues and teams, the default weights, and the report itself.
+// person's leagues and teams, the default weights, the report itself, and the
+// note a page that draws its own says once when a counted league is best ball.
 export { weightsFromOrder, buildRootingReport } from '../rooting.mjs';
-export { rootingView, renderRootingHtml, rootingBuiltAtText } from '../rootingView.mjs';
+export { rootingView, renderRootingHtml, rootingBuiltAtText, ROOTING_BEST_BALL_NOTE } from '../rootingView.mjs';
 export { findManagerLeagues, leagueTeams, loadRootingReport } from '../providers.mjs';

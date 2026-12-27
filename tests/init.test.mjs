@@ -191,6 +191,7 @@ const BROKEN_ID = '555555555555';
 // Leagues Sleeper runs as Chopped: chopping teams, and with eliminations off.
 const CHOPPED_ID = '666666666666';
 const CHOPPED_OFF_ID = '777777777777';
+const BEST_BALL_ID = '888888888888';
 const choppedLeague = (id, name, settings = {}) => ({
   league_id: id,
   name,
@@ -211,6 +212,14 @@ const LEAGUES = {
     settings: { type: 2, num_teams: 12, playoff_teams: 6, playoff_week_start: 15 },
     scoring_settings: { rec: 1, bonus_rec_te: 0.5, pass_td: 4 },
     roster_positions: ['QB', 'RB', 'WR', 'TE', 'FLEX', 'SUPER_FLEX', 'BN'],
+  },
+  [BEST_BALL_ID]: {
+    league_id: BEST_BALL_ID,
+    name: 'Invented Autopilots',
+    season: '2026',
+    settings: { type: 0, best_ball: 1, num_teams: 12, playoff_week_start: 0 },
+    scoring_settings: { rec: 1, pass_td: 4 },
+    roster_positions: ['QB', 'RB', 'WR', 'TE', 'FLEX', 'BN'],
   },
   [REDRAFT_ID]: {
     league_id: REDRAFT_ID,
@@ -425,6 +434,23 @@ test('a league Sleeper runs as Chopped is offered guillotine as the default, wit
   );
   assert.equal(loadConfig({ workspaceRoot: workspace }).leagueFormat, 'guillotine');
   assert.match(result.stdout, /survival-preview/);
+});
+
+test('a best ball league is named as one, with nothing new asked and nothing written for it', () => {
+  const workspace = tempDir();
+  // The answers an ordinary redraft league takes, and no more.
+  const result = runSetup(choppedAnswers(BEST_BALL_ID), { workspace });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const kind = section(result.stdout, 'What kind of league it is');
+  assert.match(kind, /say this is a redraft league\.\nIt is also best ball: Sleeper picks each team's best lineup after the games/);
+  assert.match(kind, /there is nothing to choose\./);
+  assert.match(kind, /Choose 1-3 \[2\]/);
+  assert.equal(loadConfig({ workspaceRoot: workspace }).leagueFormat, 'redraft');
+  assert.doesNotMatch(readFileSync(join(workspace, '.env'), 'utf8'), /best.?ball/i);
+
+  const ordinary = runSetup(choppedAnswers(REDRAFT_ID), { workspace: tempDir() });
+  assert.equal(ordinary.status, 0, ordinary.stdout + ordinary.stderr);
+  assert.doesNotMatch(ordinary.stdout, /best ball/i);
 });
 
 test('a Chopped league already declared redraft keeps redraft as the default, and is told the two differ', () => {

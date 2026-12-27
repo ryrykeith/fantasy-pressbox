@@ -1,14 +1,21 @@
 # Best ball
 
-Research for best ball support, 2026-12-26, and the design it leads to. Built so
-far: `league.bestBall`, `doctor`'s format line, slots filled by every position
-Sleeper lists for a player, the rooting report, a week's analysis
-([architecture.md](architecture.md#best-ball-weeks)), the preview
-([prompt-design.md](prompt-design.md#context-conditional-sections)), the recaps
-and rankings ([editorial-model.md](editorial-model.md#best-ball)), and the trade
-and waiver reports, tank watch, future stock, five-year plan and bye exposure
-([architecture.md](architecture.md#best-ball-weeks)). Every edition below is
-built.
+Research for best ball support, 2026-12-26, and the design it led to. The design
+is built, for Sleeper leagues:
+
+| Part | Where it is described |
+|---|---|
+| `league.bestBall`, and slots filled by every position Sleeper lists for a player | [sleeper-data.md](sleeper-data.md#best-ball) |
+| A week's scores and awards | [architecture.md](architecture.md#best-ball-weeks) |
+| The preview | [prompt-design.md](prompt-design.md#context-conditional-sections) |
+| Recaps and rankings | [editorial-model.md](editorial-model.md#best-ball) |
+| Trade and waiver reports, tank watch, future stock, five-year plan, bye exposure | [architecture.md](architecture.md#best-ball-weeks) |
+| The rooting report | [below](#the-rooting-report) |
+| `init`, `doctor`, the league file and the status report | [below](#edition-by-edition) |
+| What a page built on `fantasy-pressbox/core` has to handle | [below](#what-the-website-sees) |
+
+Not built: anything for ESPN ([why](#espn)). Not checked against a real league: a
+dynasty best ball league, one with playoffs, and one that is also Chopped.
 
 In a best ball league nobody sets a lineup. After the games, each team's
 highest-scoring legal lineup is counted for it.
@@ -116,24 +123,24 @@ points in every Sleeper league that rostered one.
 every possible lineup on small made-up rosters. Read again with the fix, all 180
 team weeks match.
 
-## What goes wrong today
+## What went wrong before
 
-Run on the checked league with the code at `e7aa5db`:
+Run on the checked league with the code at `e7aa5db`. All four are closed:
 
-- **Recap awards are noise.** Every team is 100% efficient with 0 left on the
-  bench, so "manager of the week" and "lineup malpractice" go to whoever sorts
-  first. In a week with the player above, one team read 121.5% efficient
-  (closed, above).
-- **A preview, or anything built during the week, is wrong.** The placeholder is
-  printed as each team's starters and its total as the points so far. (Closed
-  for the preview and for points so far.)
-- **Records rebuilt from saved weeks are empty.** `playoff_week_start: 0` is
-  read as "playoffs began in week 0", so 0 of 15 weeks count. This affects any
-  league without playoffs, not only best ball. (Closed: `noPlayoffs`,
-  `docs/sleeper-data.md`, "Playoff brackets".)
-- **The rooting report leaves the league out**, on purpose and says so. Whether
-  a reader's complaint is about this, or about a league the flag missed, is
-  **not known**. (Closed: the league is counted.)
+- **Recap awards were noise.** Every team was 100% efficient with 0 left on the
+  bench, so "manager of the week" and "lineup malpractice" went to whoever sorted
+  first. In a week with the player above, one team read 121.5% efficient. Closed:
+  a best ball week has neither the awards nor the figures.
+- **A preview, or anything built during the week, was wrong.** The placeholder was
+  printed as each team's starters and its total as the points so far. Closed: the
+  placeholder is never read.
+- **Records rebuilt from saved weeks were empty.** `playoff_week_start: 0` was
+  read as "playoffs began in week 0", so 0 of 15 weeks counted. This affected any
+  league without playoffs, not only best ball. Closed: `noPlayoffs`
+  ([sleeper-data.md](sleeper-data.md), "Playoff brackets").
+- **The rooting report left the league out**, on purpose, and said so. Whether
+  a reader's complaint was about this, or about a league the flag missed, is
+  **not known**. Closed: the league is counted.
 
 ## ESPN
 
@@ -179,8 +186,10 @@ type it.
 | Tank watch | Max points-for equals points-for, so a draft order by either is the same. Nobody can tank by benching players, and the prompt should not suggest it |
 | Future stock, five-year plan, bye exposure | Never today's `starters`, the placeholder. The starters are the best legal lineup by points scored in the settled weeks, named as that, or not known |
 | Catch-up | Nothing of its own. Settled weeks are right, and it follows each edition |
-| `init` | No new question. It prints what was found |
+| `init` | No new question. It prints what was found, and writes nothing for it |
 | `doctor` | The format line reads `Redraft, best ball (detected from Sleeper)` |
+| League file | Each saved week carries `league.bestBall`. It is not in `settings`, which holds only what a folder declares |
+| `inspectLeague` | `league.bestBall`: what Sleeper says now, else the newest saved week that says, else null |
 
 ### The rooting report
 
@@ -213,6 +222,176 @@ fourth-string back in the top league ranks beside a sure starter. The choices:
    average. But it halves a star who counts nearly every week.
 3. **By projection.** Only the likeliest best lineup counts. It is the closest
    to other leagues, but it needs projections for every player, and it guesses.
+
+## What the website sees
+
+Every change to what `fantasy-pressbox/core` returns or accepts, compared with
+0.5.0. "Any league" marks a change that is not only for best ball. A field that is
+"only there" in some case is absent otherwise, not false.
+
+### Exports
+
+- **New:** `ROOTING_BEST_BALL_NOTE`, the sentence "Best ball: his points count only
+  if he makes the best lineup."
+- No export was removed or renamed.
+
+### The league (`openLeague`, and `league` from `prepareEdition`)
+
+| Field | What it holds |
+|---|---|
+| `bestBall` | New, always there. True when lineups set themselves. False on ESPN. It is not in `league.format` |
+| `noPlayoffs` | New, any league, always there. True when Sleeper says the league plays none. False on ESPN, which does not say |
+| `playoffWeekStart` | Any league. Null where Sleeper sends 0. With `noPlayoffs: false`, null still means not known |
+| `tradesOff`, `pickupsOff` | New, any league, always there. True when that kind of move is switched off now. False on ESPN |
+
+Each record in `players` has a new `positions` list on Sleeper, every position he
+can start at. `position` is still the one to print.
+
+`league` from `prepareEdition` has today's setting. An edition about a past week
+goes by the rule that week was played under, so ask whether `context.bestBall` is
+there, not `league.bestBall`.
+
+### The status report and the league file
+
+- `inspectLeague(...).league.bestBall`: new. True, false, or null when not known:
+  nothing is saved, or every saved week is from 0.5.0 or earlier. Do not show null
+  as "no".
+- A saved week's `league` in `seasons.<year>.snapshots` has a new `bestBall`. No
+  top-level key or setting was added and `schemaVersion` is still 1, so older files
+  import here and 0.5.0 can read new ones.
+- A saved best ball week's `analysis` has no `potentialPoints`, `lineupEfficiency`
+  or `optimalLineup` on a team, and no `benchPain`, `managerOfTheWeek` or
+  `lineupMalpractice` award. One saved before the week settled has `notFinal: true`,
+  and can have null `points` with `pointsUnavailable`, as in `thisWeek`
+  [below](#the-context).
+- A saved week's `byeExposure` entry has `scoredWeeks` in a best ball league, or
+  `startersUnavailable` in place of `weeks`.
+- A saved `draftOrder` in a league with no playoffs has `noPlayoffs: true`, and
+  each slot's `inPlayoffField` is null (any league).
+
+### Image cards (`cardFacts` and `replyCards`)
+
+No field was added, removed or renamed. What changes is what some hold:
+
+- **`starters`** (`cardFacts`, preview) is not a lineup in a best ball league. It
+  holds the players the prompt listed as likely to count, in the same shape. It is
+  null when none was listed: in week 1, in a preview built after its week was
+  played, and for a team with nobody to go by.
+- **`watch`** (preview card) is matched against that list, so do not call him a
+  starter. It is null when there was no list.
+- **`pointsSoFar`** (preview) is the best lineup so far, and can go to another
+  player's points later. It is null when that lineup cannot be worked out.
+- **When a team's score is not known** (recap; a player has no position on file and
+  the week is not settled), that team's `score` is null. The game's
+  `winnerRosterId`, `margin` and `tie` are null, `pick.correct` is null, and
+  `topScorers` is empty, even though the other team's score is known.
+- **A recap card does not say that its week is not final.** One built before
+  Sleeper settles the week still has a `winnerRosterId`, a `margin` and
+  `topScorers`, all as they stood. Look for `context.weekNotFinal`, and label the
+  card "so far".
+- Trade cards and ranking cards are unchanged.
+
+Three notes are reworded, in any league. Their codes are the same:
+
+| Code | `reason` now |
+|---|---|
+| `unknown_player` | "WATCH has a name that could not be matched to a player listed for *team*." It said "one of *team*'s starters" |
+| `unknown_player` | "WATCH has a name that could not be matched to a player listed for either team." It said "one of either team's starters" |
+| `missing_label` | "WATCH names no player for *team*." It said "names no starter" |
+
+### The rooting report
+
+- **Left-out codes.** `best-ball` is gone. `no-players` is new: "You have no active
+  player who can fill a starting slot in this league."
+- `findManagerLeagues` returns a best ball league with `canCount: true` and a null
+  `reason` and `code`. Whether anyone can count is known only once
+  `loadRootingReport` has read the week.
+- **The mark.** `bestBall: true` is only there on a best ball league, in `leagues`,
+  and on that league's entries in each player's `leagues`. `rootingView` keeps both.
+  Pass it on a league given to `buildRootingReport`, with every player who could
+  count for each side as its `starters`.
+- **Words.** In a marked entry a player is "on your roster" or "on your opponent's
+  roster". He does not start. Say `ROOTING_BEST_BALL_NOTE` once when any counted
+  league is marked. `renderRootingHtml` does all of this, adds "best ball" beside
+  the league's name, and says in its key what a filled and an outlined letter mean.
+- **Order.** At equal scores, players who start in an ordinary league come before
+  those only on best ball rosters. With no best ball league the order is as before.
+
+### Building an edition (`prepareEdition`)
+
+- A best ball `preview` or `survival-preview` first saves any earlier weeks missing
+  from the store, so it can make more requests than before.
+- `message` on an edition that was not built can add "This league has trades
+  switched off.", "This league has pickups switched off." or "This league has trades
+  and pickups switched off." (any league).
+- `buildPrompt` refuses an empty trade or waiver report with the same words added
+  (any league).
+- New refusals for a league with no playoffs (any league). They are errors with no
+  code:
+  - a tank watch whose draft order splits teams on the playoffs: "This league has no
+    playoffs, but the rookie draft order in config/rookie-draft.yml puts the teams
+    that make the playoffs and the teams that miss them in separate groups, …";
+  - a tank watch with no start week declared: "This league has no playoffs, so there
+    is no playoff start to work out the middle of the season from. …"
+- A five-year plan with no scored week warns "who this best ball team starts is not
+  known" in place of "today's starters have no production to report".
+- `gradePredictions` has a new `reason` on an entry it could not grade: "a score is
+  not known".
+
+### The context
+
+`prepareEdition` returns it as `context`, and `buildPrompt` reads it. All the
+fields below are only there when they apply.
+
+**New at the top level**
+
+| Field | When | What it holds |
+|---|---|---|
+| `bestBall` | A best ball edition | `note`, and what explains the edition's lists: `likelyToCount` and `countingNow` (preview), `depth` (trade and waiver reports), `byeExposure` (survival editions) |
+| `weekNotFinal` | A recap, chop recap or ranking built on a best ball week that is not settled | `note` |
+| `tradesOff`, `pickupsOff` | Any league with that move switched off | `note` |
+
+**Changed inside**
+
+| Field | Change |
+|---|---|
+| `league` | `noPlayoffs: true` is new, and `playoffTeams` is then null (any league) |
+| `editorial.awards` | No `manager_of_week`, `lineup_malpractice` or `bench_pain` in best ball |
+| `teams[]` | No `potentialPoints` in best ball. In future stock, `startingLineupAge` can read "not known: …", and `byPosition` then has no starting ages |
+| `upcomingMatchups[].teams[]` (preview) | No `starters` in best ball. `likelyToCount` and, once the week has begun, `countingNow` are new, as lists of lines. `pointsSoFar` is absent when not known |
+| `weekUnderway.note` | In best ball it points to `countingNow`, not to a starter's line |
+| `thisWeek`, `previousWeek` | No `potentialPoints` or `lineupEfficiency` in best ball, and no `bestPossibleLineup` in `thisWeek` |
+| `thisWeek` when a score is not known | That team's `points` is null, with `pointsUnavailable` saying why. The game has no `winner`, `loser` or `margin` (null), `awardFacts` is empty, and every `rank` in `scoringOrder` is null |
+| `trades[].sides[].lineupEffect` | No `depthMove` in best ball. `depthThatCanScore` lists the players received who are outside the projected lineup |
+| `playerHistory`, `playerHistoryNote` (trades, pickups) | "counted" and "did not count" in best ball, not "started" and "benched" |
+| `byeExposure[]` | `unavailable` in place of `weeks` when a best ball team's starters are not known |
+| `faabMarket` | Absent with pickups off (any league) |
+| `rosterWindow` (future stock) | `startersBasis` in best ball: what the starters are, or `{ unavailable }` |
+| `fiveYearPlan` | `startersBasis`, as above. When it is unavailable, `roster` replaces `starters` and `bench`, and `startersPastDecline` and `starterPointsBeforeCliff` in each season are `{ unavailable }` |
+| `trades[].sides[].draftPosition` | With no playoffs, `playoffLine` is "none: this league has no playoffs" and `belowPlayoffLine` is null (any league) |
+| `currentSeed` (each side of a trade) | Absent with no playoffs (any league) |
+| `depthBefore`, `depthAfter` (trades, pickups) | A player listed at two positions is counted at both (any league) |
+
+**`unavailable` entries**
+
+| `field` | When |
+|---|---|
+| `likelyToCount` | New. A best ball preview has nobody to list, for every team or for some |
+| `pointsSoFar` | New. A best ball team's points so far cannot be worked out |
+| `starters` | New. A best ball five-year plan has no scored week to go by |
+| `startingLineups` | Can now also give the reason a best ball lineup could not be worked out |
+| `playoffField` | Now also for a league with no playoffs, with its own words (any league) |
+| `faabMarket` | Says that pickups are switched off, when they are (any league) |
+| `previousWeek` | Its instruction names `likelyToCount` in best ball, not `starters` |
+| `otherRosters` | In a five-year plan with trades off, its instruction says to describe no move (any league) |
+
+### Prompts (`loadAssets`)
+
+All 14 shipped prompt files changed. The new text is in `<!-- if: ... -->` blocks,
+which now also take `bestBall`, `weekNotFinal`, `tradesOff` and `pickupsOff`, a
+`not`, and an `and`. Load the prompts and the code from the same version: 0.5.0
+refuses the new conditions. A league that is not best ball and has trades and
+pickups on gets the same instructions as before.
 
 ## Sources
 

@@ -158,6 +158,11 @@ the website uses.
   `guillotine.yml`'s eliminations, `rookie-draft.yml`, `rivalries.yml` and every
   `prospects.<year>.yml`. `postFormat` is the website's posting choice; the CLI
   takes it from `--format` on each run.
+- **What the provider said about the league is not a setting.** Its name, its
+  detected format and whether it is best ball are in each saved week
+  (`snapshots["week-3"].league`), and `inspectLeague` reads them from the newest
+  one. So best ball needed no new key, and an older package can still read the
+  file. A file whose weeks do not say reads as not known (`bestBall: null`).
 - **The folder is read through an allowlist** (`leagueFileFromWorkspace`): from
   `.env` only `LEAGUE_FILE_ENV_KEYS`, every other line dropped before its value
   is read; the config files above; `data/<kind>/<YYYY>/<name>.json`. Everything
@@ -270,7 +275,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/fantasycalc/client.mjs` | FantasyCalc trade values: query from the league's format and scoring, fetch, normalize. FantasyCalc field names stop here, as Sleeper's stop at `src/sleeper/` |
 | `src/eliminationReport.mjs` | The elimination ledger as `doctor` prints it |
 | `src/scoringReport.mjs` | The scoring-profile lines `doctor` prints |
-| `src/inspect.mjs` | `inspectLeague` and `inspectLeagueFile`: one status report for `doctor` and the website. `format.detected` can be `guillotine` (a league Sleeper runs as Chopped); with nothing declared, the weekly editions are then the survival ones. No `node:` imports |
+| `src/inspect.mjs` | `inspectLeague` and `inspectLeagueFile`: one status report for `doctor` and the website. `format.detected` can be `guillotine` (a league Sleeper runs as Chopped); with nothing declared, the weekly editions are then the survival ones. `league.bestBall` is the provider's answer now, else the newest saved week's, else null. No `node:` imports |
 | `src/storeCore.mjs` | The store's methods (raw, snapshots, rankings, predictions, market values, tank watch, imported league, and each recorded edition's whole reply) over a back end, and `createMemoryStore`. No `node:` imports |
 | `src/leagueFile.mjs` | The league file: one versioned JSON file holding a league's history and settings, which the website and the CLI share ([The league file](#the-league-file)). Schema, validator, migration, the folder mapping both ways, and the stripping of people from saved ESPN pages. No `node:` imports |
 | `src/leagueFolder.mjs` | The disk half of `export-league` and `import-league`: reads a league folder's files (only those the mapping reads) and writes a league file's folder without overwriting anything |

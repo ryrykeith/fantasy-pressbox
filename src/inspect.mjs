@@ -35,6 +35,16 @@ const asId = (value) => (value === null || value === undefined ? null : String(v
 const isWeek = (value) => Number.isInteger(value) && value > 0;
 
 /**
+ * Whether the league is best ball (docs/best-ball.md): what the provider says
+ * now, else the newest saved week that says. Null when neither does: weeks saved
+ * by 0.5.0 and earlier do not, and nothing here takes that for a no.
+ */
+function bestBallOf(liveLeague, snapshots) {
+  const said = [liveLeague, ...snapshots.map((snapshot) => snapshot.league).reverse()].map((league) => league?.bestBall);
+  return said.find((value) => typeof value === 'boolean') ?? null;
+}
+
+/**
  * What was recorded for one edition and week: whether, when, from what, by
  * whom. `writtenBy` is null for a reply filed before editions carried it, and
  * `fullReply` says whether the whole reply was kept or only its tail.
@@ -119,6 +129,8 @@ function gradability({ store, season, week }) {
  * → `{ league, format, season, week, espn, lastWeek, missingWeeks, coverage, seasonLong, rankings, gradable, thisWeek, rivalries, problems }`
  *   `rankings` is `{ task, newest, missingWeeks }` (rankingHistory), or null
  *   without a completed week or a weekly ranking edition for the format.
+ *   `league.bestBall` is true, false, or null when it is not known. It is a
+ *   field of the league and not of `format`, as it is everywhere else.
  *   `rivalries` is `{ declared, checked, unresolved }`: `checked` is false
  *   when no team list was known (nothing is saved yet), and `unresolved`
  *   lists each rivalry that no longer resolves to a team, `{ index, code,
@@ -289,7 +301,7 @@ export function inspectLeague({
   }
 
   return {
-    league: { provider, id: expectedId, name: name.value, nameFrom: name.from },
+    league: { provider, id: expectedId, name: name.value, nameFrom: name.from, bestBall: bestBallOf(live?.league, snapshots) },
     format,
     season: seasonName,
     week,
@@ -339,7 +351,8 @@ export function describeInspection(report) {
     row(
       'Format',
       `declared ${format.declared ?? 'none'}, detected ${format.detected ?? 'not known offline'}` +
-        (format.winner ? ` — ${format.winner} wins` : ''),
+        (format.winner ? ` — ${format.winner} wins` : '') +
+        (league.bestBall ? '; best ball' : ''),
     ),
   ];
 

@@ -30,6 +30,11 @@
  * operator's own words about real people: they travel in the file the
  * operator exports and nowhere else.
  *
+ * What the provider said about the league (its name, detected format and
+ * whether it is best ball) is not a setting: each saved week carries it, in
+ * `snapshots['week-<n>'].league`, and src/inspect.mjs reads it from there. A
+ * file from before weeks said best ball reads as not known.
+ *
  * Never in the file: an API key, ESPN_S2, ESPN_SWID, AI_PROVIDER, AI_MODEL,
  * DATA_DIR, OUTPUT_DIR or DEBUG. A folder's .env is read through an allowlist
  * (LEAGUE_FILE_ENV_KEYS), so those lines are dropped as they are read. Saved

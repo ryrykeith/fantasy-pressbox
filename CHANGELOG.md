@@ -5,6 +5,23 @@ also tagged `v<version>` with a GitHub release.
 
 ## Unreleased
 
+- **If your league folder has its own copy of a prompt**: every shipped prompt file
+  changed in this version. Copy the shipped file again and redo your changes. Until
+  you do, that edition misses what is below about best ball and about trades or
+  pickups being off. `weekly-preview.md` matters most in a best ball league: an old
+  copy still asks for `starters`, which a best ball preview no longer has. In any
+  other league with trades and pickups on, your copy works as before.
+- **Added**: `init` says when your Sleeper league is best ball. It asks nothing new.
+  The README has a section on what changes in a best ball league and what is not
+  known.
+- **For people building on `fantasy-pressbox/core`**: a league file and
+  `inspectLeague` say whether the league is best ball.
+  - It is `league.bestBall` in the report: true, false, or null when not known.
+    Older league files still import, and read as not known until a new week is saved.
+  - `ROOTING_BEST_BALL_NOTE` is exported, for a page that draws its own rooting
+    report.
+  - `docs/best-ball.md` lists every change to what core returns, under "What the
+    website sees".
 - **Fixed**: a league with trades or pickups switched off on Sleeper is no longer
   told to make one. This holds in any league, not only best ball.
   - No edition suggests a trade or a pickup the league does not allow. One already
@@ -23,9 +40,7 @@ also tagged `v<version>` with a GitHub release.
   - A survival preview saves any earlier weeks missing from your league folder
     first.
   - Tank watch no longer suggests that a team can lose by benching players.
-  - Trade cards are unchanged, and so are other leagues' prompts. If your league
-    folder has its own copy of `system.md` or of a prompt for one of these
-    editions, copy the shipped file again and redo your changes.
+  - Trade cards are unchanged, and so are other leagues' prompts.
 - **Fixed**: recaps, chop recaps and rankings of a best ball league know that
   lineups set themselves.
   - No recap asks for, or allows, a joke about a lineup. The draft, trades,
@@ -39,9 +54,7 @@ also tagged `v<version>` with a GitHub release.
     lineups can still change.
   - On a recap's image cards, `topScorers` is empty when one team's score is not
     known. No field changed.
-  - Other leagues' prompts are the same as before. If your league folder has its
-    own copy of `system.md`, a recap or a ranking prompt, copy the shipped file
-    again and redo your changes.
+  - Other leagues' prompts are the same as before.
 - **Fixed**: a preview of a best ball league no longer names a lineup nobody set.
   Sleeper sends a placeholder until the week is scored, and the preview printed
   it as each team's starters.
@@ -55,9 +68,6 @@ also tagged `v<version>` with a GitHub release.
     averages cover the whole season.
   - `WATCH:` on the image cards is checked against the same players. No field
     changed.
-  - If your league folder has its own `prompts/weekly-preview.md`, copy the
-    shipped file again and redo your changes. Yours still asks for `starters`,
-    which a best ball preview no longer has.
 - **Fixed**: a best ball week no longer judges lineups nobody set. Sleeper picks
   each team's best lineup after the games, so "manager of the week", "lineup
   malpractice" and "bench pain" went to whichever team sorted first.
@@ -90,9 +100,8 @@ also tagged `v<version>` with a GitHub release.
     slots to fit one more in.
   - Weeks already saved as final keep their numbers.
 - **Added**: `doctor` says when a Sleeper league is best ball, beside its
-  format: "Redraft, best ball (detected from Sleeper)". The trade and waiver
-  reports, tank watch, future stock and five-year plan do not fully allow for it
-  yet.
+  format: "Redraft, best ball (detected from Sleeper)". Every edition allows for
+  it.
 - **Added**: the rooting report counts best ball leagues, which it used to leave
   out. Nobody sets a lineup there, so every player on your roster who can fill a
   starting slot counts for you, and every one on your opponent's counts against

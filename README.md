@@ -293,7 +293,8 @@ number of teams, so you know immediately if you grabbed the wrong number.
 what Sleeper reports, including guillotine for a league Sleeper runs itself,
 which it calls Chopped. If your commissioner chops teams by hand in an ordinary
 Sleeper league, Sleeper does not know, so choose guillotine here. [What your league format changes](#what-your-league-format-changes)
-explains what each choice does.
+explains what each choice does. Setup also says when Sleeper runs your league as
+[best ball](#best-ball-leagues). That is not a choice, so it asks nothing.
 
 **4. Whether the scoring is right.** Setup shows the scoring Sleeper reports:
 PPR, any tight end premium, the passing touchdown value and superflex. Every
@@ -429,6 +430,7 @@ when `ESPN_ROUTE` is `import`. If they stop working, copy fresh values:
 | **Redraft** | A keeper league is treated as redraft. A declared dynasty is accepted, but the editions that need traded future picks refuse |
 | **Names** | Teams are named by their team name. Manager names are not available until ESPN's member display names are confirmed |
 | **Season** | The current season only |
+| **Best ball** | Not detected: we found no sign that ESPN offers it |
 
 [`docs/espn-data.md`](docs/espn-data.md#coverage-matrix) has the full coverage
 matrix: what every edition, command and context fact does on an ESPN league.
@@ -482,6 +484,40 @@ whether it was declared or detected.
 
 `tank-watch`, `future-stock` and `five-year-plan` look at future seasons and
 rookie drafts, so they refuse redraft and guillotine leagues.
+
+### Best ball leagues
+
+In a best ball league nobody sets a lineup. After the games, Sleeper counts each
+team's highest-scoring legal lineup.
+
+Fantasy Pressbox finds this from Sleeper, so there is nothing to set. It goes with
+any format: a best ball league is still dynasty, redraft or guillotine, and gets
+that format's editions. `init` and `doctor` both say when your league is one.
+
+| Edition | What changes in a best ball league |
+|---|---|
+| **Previews** | Name the players likeliest to count, by points per game this season, not a lineup. |
+| **Recaps and chop recaps** | Never praise or mock a lineup. There is no Manager of the Week, Lineup Malpractice or Bench Pain award. |
+| **Rankings** | Count depth as points, because the best of a deep roster scores each week. |
+| **Trade and waiver reports** | Treat a player outside the likely lineup as one who can still score, not as cover. |
+| **Tank watch** | Never suggests that a team can lose by benching players. |
+| **Future stock, five-year plan, survival editions** | Take each team's starters to be its best lineup by points scored so far. |
+| **Rooting report** | Counts whole rosters. See [How the weights work](#how-the-weights-work). |
+
+Best ball leagues on Sleeper start with trades and pickups switched off. In any
+league with either one off, no edition suggests that kind of move.
+
+**What is not known:**
+
+- **How soon after the last game Sleeper settles a week.** Until it does, a recap
+  uses each team's best lineup so far and says that scores can still change. Build
+  it again later for the final version.
+- **Whether Sleeper counts players on injured reserve or a taxi squad.** They are
+  left out of a best lineup so far, a preview's likely players and the rooting
+  report. A settled week uses Sleeper's own scores.
+
+**On ESPN, best ball is not detected.** We found no sign that ESPN offers it.
+[`docs/best-ball.md`](docs/best-ball.md) has the evidence behind all of this.
 
 ---
 

@@ -182,6 +182,37 @@ test('a detected guillotine league is reported against the survival editions, li
   }
 });
 
+test('the league is best ball, is not, or is not known: live first, then the newest saved week that says', () => {
+  const stored = (flags) => {
+    const store = createMemoryStore();
+    flags.forEach((bestBall, index) => {
+      const league = { name: 'Invented Autopilots', detectedFormat: 'redraft', ...(bestBall === undefined ? {} : { bestBall }) };
+      store.saveSnapshot(SEASON, index + 1, snapshot(index + 1, { league }));
+    });
+    return store;
+  };
+  const live = (bestBall) => ({
+    league: { id: ID, season: SEASON, format: { type: 'redraft', detectedType: 'redraft' }, bestBall },
+    week: 3,
+    source: 'Sleeper',
+  });
+  const reportOf = (flags, extra = {}) => inspectLeague({ ...base, store: stored(flags), ...extra });
+
+  assert.equal(reportOf([]).league.bestBall, null, 'nothing saved and nobody asked');
+  assert.equal(reportOf([undefined, undefined]).league.bestBall, null, 'weeks saved before the setting was read');
+  assert.equal(reportOf([false, true]).league.bestBall, true);
+  assert.equal(reportOf([true, false]).league.bestBall, false, 'the newest week wins');
+  assert.equal(reportOf([true, undefined]).league.bestBall, true, 'a week that does not say is passed over');
+  assert.equal(reportOf(['no']).league.bestBall, null, 'only true or false is an answer');
+  assert.equal(reportOf([true], { live: live(false) }).league.bestBall, false, "today's setting wins");
+  assert.equal(reportOf([], { live: live(true) }).league.bestBall, true);
+
+  // Beside the format, never in it.
+  assert.deepEqual(reportOf([true]).format, reportOf([false]).format);
+  assert.match(describeInspection(reportOf([true])).format.join('\n'), /detected wins; best ball$/);
+  assert.doesNotMatch(describeInspection(reportOf([false])).format.join('\n'), /best ball/);
+});
+
 test('a provider that names another league is a mismatch', () => {
   const live = { league: { id: OTHER_ID, name: 'Someone Else', season: SEASON }, week: 3, source: 'Sleeper' };
   const report = inspectLeague({ ...base, store: storeWith({ snapshots: [2] }), live });
