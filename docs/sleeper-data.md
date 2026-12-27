@@ -73,7 +73,8 @@ opponent still gets a median result.
 
 ### Chopped leagues, Sleeper's own guillotine
 
-**What is read** (`src/sleeper/normalize.mjs`):
+**What is built.** Detection, the elimination ledger, `doctor` and setup all use
+what Sleeper reports. The fields are read in `src/sleeper/normalize.mjs`:
 
 - `normalizeLeague` returns `providerChops`: `'reported'` when `type` is 3,
   `'off'` when it is 3 and `disable_elimination` is set, null for any other
@@ -90,9 +91,11 @@ elimination ledger takes each chop from `choppedWeek` when `providerChops` is
 `'reported'` ("The elimination ledger" in `docs/architecture.md`). A declared
 format still wins; an edition of a Chopped league declared as another format
 prints one warning naming both.
-The README and some comments in `src` still say Sleeper cannot report a
-guillotine league. The plan is in
-`.rex/changes/sleeper-reports-its-own-chopped-leagues`.
+Setup offers guillotine as the default when it is detected.
+
+**What is not built or checked.** The `chopped` transaction, `last_chopped_leg`
+and `tiebreaker_rank` are not used. Playoff Chopped leagues have not been
+checked: see "Not known" below.
 
 Sleeper runs guillotine leagues itself and calls them Chopped. Its
 [help page](https://support.sleeper.com/en/articles/12005468-introduction-to-chopped-leagues)

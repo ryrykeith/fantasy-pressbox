@@ -45,10 +45,11 @@ export const UNDETECTABLE_LEAGUE = 'a guillotine league run by hand';
 /**
  * Formats in which no team ever plays another.
  *
- * Sleeper pairs every league into matchups, including the ones that do not play
- * them, so this is the taxonomy's answer to "are those pairings real?". It is
- * asked by the analysis and by the prompt builder, which is why it lives here
- * rather than as a `=== 'guillotine'` check repeated in both.
+ * Sleeper can pair teams in a league that plays no matchups (a guillotine league
+ * run by hand looks head-to-head there), so this is the taxonomy's answer to
+ * "are those pairings real?". It is asked by the analysis and by the prompt
+ * builder, which is why it lives here rather than as a `=== 'guillotine'` check
+ * repeated in both.
  */
 export const FORMATS_WITHOUT_MATCHUPS = ['guillotine'];
 
@@ -62,9 +63,9 @@ export function hasMatchups(format) {
  *
  * In every other format the set of teams is fixed from the draft to the final
  * week, so "who is still in this league" is not a question anything needs to
- * ask. In a guillotine league it is the only question that matters, and it has
- * to be worked out (src/analysis/elimination.mjs) rather than read off a
- * field, because no provider reports it.
+ * ask. In a guillotine league it is the only question that matters.
+ * src/analysis/elimination.mjs answers it, from the operator's file, from the
+ * weeks Sleeper reports for a league it runs as Chopped, or from the scores.
  */
 export const FORMATS_WITH_ELIMINATION = ['guillotine'];
 

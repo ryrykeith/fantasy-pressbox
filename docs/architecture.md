@@ -453,9 +453,10 @@ detection from Sleeper is `detectFormatType` in `src/sleeper/normalize.mjs`.
 
 #### Formats that play no matchups
 
-Sleeper pairs every league into matchups, including the formats that never play
-one: a guillotine league scores each roster on its own and eliminates the lowest,
-but the API still reports pairings, and those pairings mean nothing.
+A guillotine league scores each roster on its own and eliminates the lowest. In
+one run by hand on an ordinary Sleeper league the API still reports pairings, and
+those pairings mean nothing. (In a league Sleeper runs as Chopped, every team has
+a `matchup_id` of its own, so nobody is paired.)
 
 They are **discarded, not ignored**. `hasMatchups(format)` in `src/format.mjs` is
 the single answer to whether the pairings are real, and two places act on it:
