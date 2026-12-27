@@ -140,6 +140,46 @@ In a redraft league, age is still a fair factor where it bears on this season
 (an ageing running back losing touches), but never as an argument about what
 a player is worth later.
 
+## Length blocks
+
+Rankings, previews, recaps and trade reports have two layouts, `short` (the
+default) and `full` (`--length full`). Both live in the edition's one prompt
+file, for the same reason formats do: the rules they share cannot drift apart.
+
+```
+<!-- length: short -->
+...
+<!-- end length -->
+```
+
+`renderLengthBlocks` in `src/promptTemplate.mjs` keeps the blocks for
+`context.length`, which is `"short"` on a short edition and absent on every
+other, so no length means full. A length block may sit beside, inside or around
+the format and `if` blocks, and malformed markup is refused. Only the layout
+belongs in one. The rules about what is true, and what may not be said, stay
+outside, so both lengths follow them.
+
+A prompt with no `short` block for the league's format builds full. That is how
+a league folder's own copy of a prompt, written before there was a short
+layout, keeps working; the command says so. An `imessage` edition is always
+full.
+
+**Ask for less than the limit.** Each short layout has a table with two numbers
+per part, "Aim for" and "Never more than". A model does not count characters
+reliably, so it is given a target with room to miss. Of 372 real ranking
+verdicts written with no such limit, the median was 58 characters. So a
+`VERDICT:` is asked for at 50 and checked at 60: a small overrun still fits an
+image card. The second number is the one `replyCards` checks (`LIMITS` in
+`src/replyCards.mjs`), so change the two together. Text over it gets a note and
+is never cut.
+
+**Full must stay unchanged.** `--length full` is the way back for a league that
+liked the longer posts, so it has to give the prompt they had.
+`tests/edition-length.test.mjs` compares its instructions byte for byte with
+`tests/fixtures/full-prompts/`. New wording for short editions goes in a `short`
+block. Text outside a length block is in both, so changing it changes full too:
+do that only on purpose, and update the fixtures in the same commit.
+
 ## Context-conditional sections
 
 A few instructions apply only when the context carries a particular field.

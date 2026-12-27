@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 
 import { replyCards } from '../src/core/index.mjs';
 import { findJsonBlock, formatPost, looksCollapsed, splitPosts } from '../src/validate.mjs';
+import { contractSample } from './fixtures/image-card-samples.mjs';
 
 const TEAMS = [
   { rosterId: 4, team: 'Bench Mob', record: '5-1' },
@@ -100,6 +101,18 @@ test('a short reply gives the cover and one card per team, shaped as in the cont
     body: BODY,
     verdict: VERDICT,
   });
+});
+
+test("the contract's rankings samples and its wrapped result are what replyCards returns", () => {
+  const { cards } = replyCards(goodReply(), edition());
+  assert.deepEqual(cards[0], contractSample('### rankings-cover'));
+  assert.deepEqual(cards[1], contractSample('### rankings-team'));
+
+  const posts = { 4: teamPost('4. BYE WEEK BLUES', { verdict: `VERDICT: ${'v'.repeat(68)}` }) };
+  const result = replyCards(goodReply({ posts }), edition());
+  assert.equal(result.cards.length, 5);
+  // The contract leaves the cards out of this one.
+  assert.deepEqual({ ...result, cards: [] }, contractSample('## 6. One sample per card kind'));
 });
 
 test("a card's numbers never come from the prose, and posts are matched by name, not place", () => {

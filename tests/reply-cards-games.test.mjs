@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { buildCardFacts } from '../src/cardFacts.mjs';
 import { replyCards } from '../src/core/index.mjs';
 import { gradePredictions } from '../src/rankingGrades.mjs';
+import { contractSample } from './fixtures/image-card-samples.mjs';
 
 const FENCE = '`'.repeat(3);
 const blockOf = (value) => `${FENCE}json\n${JSON.stringify(value, null, 2)}\n${FENCE}`;
@@ -123,6 +124,7 @@ test("preview: one card per game, and the contract's sample field for field", ()
     body: PREVIEW_BODY,
     prediction: { winnerRosterId: 4, winner: 'Bench Mob', scores: [134, 121], margin: 13 },
   });
+  assert.deepEqual(result.cards[1], contractSample('### preview'));
 });
 
 test('preview: a WATCH name that is not a starter is never shown, and the other one stays', () => {
@@ -430,6 +432,7 @@ test("recap: one card per game, and the contract's sample field for field", () =
     topScorers: [{ rosterId: 9, player: 'Al Placeholder', position: 'WR', points: 38.2 }],
     pick: { winnerRosterId: 4, winner: 'Bench Mob', correct: false },
   });
+  assert.deepEqual(result.cards[1], contractSample('### recap'));
 });
 
 test('recap: a tie has no winner and margin 0, and no recorded pick is null', () => {

@@ -697,6 +697,25 @@ consolidated message instead of Sleeper-sized posts:
 fantasy-pressbox rankings --format imessage
 ```
 
+### Short posts or longer ones
+
+Power rankings, previews, recaps and trade reports are **short by default**: a
+brief paragraph for each team, game or side of a trade, with labelled lines such
+as `VERDICT:`. For the longer posts, add `--length full`:
+
+```bash
+fantasy-pressbox rankings --length full
+```
+
+- It applies to that run only, so add it each time. `catch-up` takes it too.
+- Short rankings have no tiers post, and short previews have no
+  `KEY QUESTION:`. `--length full` brings both back.
+- An `--format imessage` edition is always full. Every other edition has one
+  length.
+- If your league folder has its own copy of an edition's prompt file from before
+  short posts existed, that edition still builds full, and the command says so.
+  To get short posts, copy the shipped file again and redo your changes.
+
 ---
 
 ## Commands
@@ -737,6 +756,7 @@ Useful options:
 |---|---|
 | `--week 3` | Work on a specific week instead of the current one. |
 | `--format imessage` | One long message instead of Sleeper-sized posts (`sleeper` is the default). |
+| `--length full` | The longer posts for rankings, previews, recaps and trade reports (`short` is the default). For that run only; `imessage` is always full. See [Short posts or longer ones](#short-posts-or-longer-ones). |
 | `--emoji none` | No rank emoji for this run (`default` puts the shipped table back). Your league's setting is not changed. |
 | `--generate` | Call the AI for you and write finished posts. |
 | `--task <name>` | Which edition a file is, for `record`. |
@@ -1434,7 +1454,10 @@ your league folder (see above) — they are just instructions, in English.
 
 A few passages only apply to some league formats. They sit between
 `<!-- format: dynasty -->` and `<!-- end format -->` lines, and are left out of
-the prompt for any other format. Keep those lines intact in your copy.
+the prompt for any other format. Keep those lines intact in your copy. The same
+goes for `<!-- length: short -->`, `<!-- length: full -->` and
+`<!-- end length -->`, which hold the short and longer layouts. A copy with no
+short layout [builds full](#short-posts-or-longer-ones).
 
 ---
 
@@ -1665,6 +1688,9 @@ New in 0.2.0. `import … from 'fantasy-pressbox/core'` is a browser-safe entry
 league files, settings, edition preparation, prompt building and reply checks,
 so the same prompts can be built outside the CLI. It is the only path the
 package exports; `tests/core-purity.test.mjs` keeps it free of Node APIs.
+
+`replyCards` reads a short edition's reply into the data for image cards. See
+[`docs/plans/image-cards.md`](docs/plans/image-cards.md).
 
 ### Design
 

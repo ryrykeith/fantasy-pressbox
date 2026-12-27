@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 
 import { replyCards } from '../src/core/index.mjs';
 import { checkPosts } from '../src/validate.mjs';
+import { contractSample } from './fixtures/image-card-samples.mjs';
 
 const CREDIT = 'Values: FantasyCalc (fantasycalc.com)';
 const TEAMS = [
@@ -112,6 +113,8 @@ test("a two-team trade gives a deal card and two side cards, the contract's samp
     projectedLineup: LINEUPS[2],
     creditLine: null,
   });
+  assert.deepEqual(result.cards[0], contractSample('### trade-deal'));
+  assert.deepEqual(result.cards[1], contractSample('### trade-side'));
   assert.deepEqual(shape(result)[2], ['trade-side', 3, 1, 7]);
 });
 

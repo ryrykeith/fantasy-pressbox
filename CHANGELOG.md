@@ -5,53 +5,34 @@ also tagged `v<version>` with a GitHub release.
 
 ## Unreleased
 
-- **Fixed**: the rooting report prints when it was built and the reminder about
-  lineups on separate lines. As one line it could pass 100 columns.
-- **Changed: weekly power rankings are short by default.** The opening gets a
-  `HEADLINE:` line, each team gets one short paragraph and a `VERDICT:`, and
-  there is no tiers post. `--length full` builds the longer edition, unchanged.
-  - `--length` is for that run only, and `catch-up` reads it too. An
-    `imessage` edition is always full.
+- **Changed: power rankings, previews, recaps and trade reports are now short by
+  default.** Add `--length full` for the longer posts, which are unchanged.
+  - `--length` is for that run only, and `catch-up` reads it too. An `imessage`
+    edition is always full.
   - If your league folder has its own copy of an edition's prompt file, it still
     builds full, and the command says so.
-- **Changed: previews and recaps are short by default too.** `--length full`
-  builds the longer ones, unchanged.
-  - Each preview game gets a short paragraph, a `WATCH:` line naming one starter
-    from each team, and the `PREDICTION:`. `KEY QUESTION:` is gone from short
-    previews.
-  - Each recap game gets a `HEADLINE:`, a short paragraph and a `VERDICT:`. A
-    game we picked wrong still says so, and the awards and our prediction record
-    stay.
-  - The playoff, rivalry and week-already-begun rules are the same in both
-    lengths.
-- **Changed: trade reports are short by default too.** `--length full` builds
-  the longer one, unchanged.
-  - A two-team trade is three posts, not four. The deal and the verdict come
-    first, in one post, then one post per side with its `GRADE:`.
-  - Every post says which trade it is about (`TRADE 1`), and the deal post lists
-    what each side got.
-  - The grading rules are the same in both lengths.
-- **Core**: `prepareEdition` also returns `cardFacts` for rankings, previews,
-  recaps and trade reports: the league data image cards will be drawn from, by
-  roster id. It is plain JSON, null for every other edition, and never part of
-  the prompt. No prompt changes.
-- **Core**: new `replyCards(reply, { task, context, cardFacts })` reads a short
-  rankings reply into image cards: a cover with the whole order, and one card
-  per team. The words are the reply's own, never cut. Ranks come from its JSON
-  block, and records and arrows from `cardFacts`.
-  - Anything missing, too long or not matched to a team comes back as a note.
-  - Previews and recaps give one card per game. A preview's `WATCH:` names are
-    shown only when they are that team's starters, and its prediction comes from
-    the JSON block. A recap's scores, winner, top scorers and our pick come from
-    `cardFacts`.
-  - Trade reports give a deal card and one card per side for each two-team trade.
-    What each side got, its record, rank and projected lineup come from
-    `cardFacts`. The letter grades are read from the reply, and the gap between
-    them says who won and by how much.
-  - A trade card whose text quotes a FantasyCalc value carries the credit line,
-    even when the writer left it out.
-  - A trade between three or more teams, or one whose contents are not known,
-    gets a note and no cards.
+  - Rankings: a `HEADLINE:` in the opening, then one short paragraph and a
+    `VERDICT:` per team. There is no tiers post.
+  - Previews: a short paragraph per game, a `WATCH:` line naming one starter from
+    each team, and the `PREDICTION:`. `KEY QUESTION:` is gone.
+  - Recaps: a `HEADLINE:`, a short paragraph and a `VERDICT:` per game. A game we
+    picked wrong still says so, and the awards and our prediction record stay.
+  - Trade reports: a two-team trade is three posts, not four. The deal and who
+    won come first, in one post, then one post per side with its `GRADE:`. Every
+    post says which trade it is about (`TRADE 1`), and the deal post lists what
+    each side got.
+  - The playoff, rivalry, week-already-begun and grading rules are the same in
+    both lengths.
+  - For people building on `fantasy-pressbox/core`: a short reply can be drawn as
+    image cards. `prepareEdition` also returns `cardFacts`, and the new
+    `replyCards(reply, { task, context, cardFacts })` gives one card per team,
+    game or side of a two-team trade, plus a cover for rankings and a deal card
+    for trades. The words are the reply's own, never cut. Scores and records come
+    from league data, and new ranks and predictions from the reply's JSON block.
+    Anything missing, too long or not matched comes back as a note. The shapes
+    are in `docs/plans/image-cards.md`.
+- **Fixed**: the rooting report prints when it was built and the reminder about
+  lineups on separate lines. As one line it could pass 100 columns.
 - **Fixed**: checking or recording a reply no longer slows to a crawl on one with
   thousands of blank lines, spaces or unclosed code fences.
 - **Fixed**: a team with a tie now shows it in every record. Standings, recap

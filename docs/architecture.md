@@ -216,7 +216,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/config.mjs` | The CLI half of settings: reads flags, `.env` and `config/*.yml` from disk and hands them to `resolveSettings` (`src/settings.mjs`); owns the package root and the workspace root (above) |
 | `src/settings.mjs` | The pure settings layer: defaults (`DEFAULT_EDITORIAL` among them), `deepMerge` and `mergeSettingsLayer`, validation, `resolveSettings`, `resolveRankingWeights`, `rankEmoji`. No `node:` imports |
 | `src/assets.mjs` | `loadAssets(readText)`: the prompts, the default config and `byeWeekTable(season)`, read through the `readText` it is given. No `node:` imports |
-| `src/promptTemplate.mjs` | `renderFormatBlocks`: the `<!-- format: -->` blocks inside prompts |
+| `src/promptTemplate.mjs` | The blocks inside prompts: `renderFormatBlocks` (`<!-- format: -->`), `renderLengthBlocks` (`<!-- length: -->`, short or full) and `renderContextBlocks` (`<!-- if: -->`) |
 | `src/workspace.mjs` | What makes a folder a league workspace, the refusal outside one, and the copy-only `migrate` |
 | `src/init.mjs` | What init offers and writes, without the terminal: format choices, rookie draft presets, answers read by the loader's parsers, and a `rookie-draft.yml` checked back through them. `setup.mjs` asks the questions |
 | `src/format.mjs` | The league format taxonomy: valid types, declaration parsing, resolution |
@@ -1190,6 +1190,38 @@ matchups gets no rivalry blocks, whatever is passed in.
 How hot a rivals' matchup is written is editorial: the preview and recap
 prompts take it one step above `roast_intensity`, for that post only, and
 `config/editorial.yml` says so. The code does not compute an intensity.
+
+### Image cards
+
+A short edition's reply can be drawn as images as well as posted as text. Core
+returns the data for each image and draws nothing; that is the website's job.
+The contract, with a sample of each card, is
+[`docs/plans/image-cards.md`](plans/image-cards.md).
+
+```
+prepareEdition → { prompt, context, cardFacts }
+                     ↓ the prompt is pasted, and the reply comes back
+replyCards(reply, { task, context, cardFacts }) → { status, label, cards, notes }
+```
+
+- **The words come from the reply and the numbers from the league.**
+  `cardFacts` (`src/cardFacts.mjs`) holds what the prompt does not: roster ids,
+  points per game, last published ranks, structured trade items. The reply's
+  JSON block gives new ranks and predictions. A trade's letter grade is the only
+  value read from the prose, so a wrong score in a post never becomes a score on
+  a card. The card's text is still the writer's own.
+- **`cardFacts` never enters the prompt.** It is plain JSON, so a caller can
+  save it with `context` until the reply is pasted. It is null for an edition
+  with no cards. A full or iMessage edition has it, but its reply is
+  `unsupported`.
+- **Nothing is guessed or cut.** An unknown fact is null. A part that is
+  missing, over its limit or not matched to a team comes back as a note, and
+  text over a limit is returned whole.
+- **A reply is a stranger's text.** `replyCards` reads it in linear time, never
+  uses a name from it as an object key, and never quotes it in a note.
+
+Both are pure and browser-safe. The CLI builds short editions but makes no
+cards.
 
 ### The rooting report
 

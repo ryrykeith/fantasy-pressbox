@@ -1,11 +1,13 @@
 # Short replies as image cards: final contract
 
-The contract between core and the website. Status: accepted by the website on 2026-12-26 and planned, not built. The website is building against these shapes, so any change to a field name or shape goes to it before release. All names and players here are invented.
+The contract between core and the website. Status: built on `feat/image-cards`, not yet released. The website accepted it on 2026-12-26 and is building against these shapes, so any change to a field name or shape goes to it before release. Still open: trying short replies in a real chat (operator-run), before the release. All names and players here are invented.
+
+**Changed since the website accepted it: no field name and no shape.** [Clarified while building](#clarified-while-building) says when a field is null and what order things come in. The `rankings-cover` sample has new values, because the accepted one showed only two of its teams. Every sample is now compared with what `replyCards` returns, in the `tests/reply-cards*.test.mjs` files.
 
 ## What changed from the proposal
 
 1. **A new `cardFacts` object.** The prompt context lacks several facts the cards need: points per game, power rank in trade reports, ties in records, structured trade items and picks matched across renames. `prepareEdition` returns them beside `context`. They never enter the prompt, so full prompts stay unchanged.
-2. **VERDICT is up to 60, not 45.** Of 372 real ranking verdicts written with no such limit, 330 ran over 45. The median was 58. The short prompt will ask for about 50.
+2. **VERDICT is up to 60, not 45.** Of 372 real ranking verdicts written with no such limit, 330 ran over 45. The median was 58. The short prompt asks for about 50.
 3. **Trade posts list what each side got.** The proposed layout never said it, so the text version would grade a trade without naming the players.
 4. **Trade posts carry a trade number.** A team can make two trades in one week, and its name alone cannot tell them apart.
 5. **The cover carries the full order.** The scoreboard then survives one bad team post.
@@ -16,10 +18,10 @@ The contract between core and the website. Status: accepted by the website on 20
 
 - `length`: `short` | `full`, default `short`, flag `--length`. Listed in `OPTIONS`.
 - Editions: `rankings`, `preview`, `recap`, `trade-report`. These are the `task` values; `weekly-power-rankings` and the like are prompt file names. `catch-up` accepts it too.
-- `full` builds today's prompt, byte for byte. `context.length` is `"short"` on a short edition and absent on a full one.
+- `full` builds the prompt from before there was a short layout, byte for byte. `context.length` is `"short"` on a short edition and absent on a full one.
 - No effect with `format: imessage`, which is always built as full.
 - Per run only. The league file schema does not change.
-- A league folder with its own copy of a prompt file has no short layout, so it builds full and says so. This affects the CLI only.
+- A league folder's own copy of a prompt file, made before this, has no short layout, so it builds full and says so. A copy that has `<!-- length: short -->` blocks builds short. This affects the CLI only.
 - The default changes what existing users get, so it ships as a minor release.
 
 ## 2. Short layout
@@ -39,7 +41,7 @@ Limits count characters the way `checkPosts` does: an emoji made of several code
 - Opening, awards and picks posts stay, shorter. The recap keeps the prediction record.
 - `WATCH: Sam Example / Al Placeholder` names one starter from each team, in the order the header lists them. A team with no lineup set is left out.
 - `KEY QUESTION:` is dropped from short previews.
-- The prompt asks for less than each limit, and replaces today's longer list of what each post must cover.
+- The prompt asks for less than each limit, and replaces the longer list of what each post must cover.
 - The model decides both trade grades before writing the deal post, since that post now comes first.
 
 ## 3. Export
@@ -50,7 +52,7 @@ replyCards(reply, { task, context, cardFacts })
 ```
 
 - Pure and browser-safe. Keep `context` and `cardFacts` from `prepareEdition` until the reply is pasted.
-- `status`: `ready` (at least one card), `none` (no card could be made), `unsupported` (another edition, a full-length or iMessage edition).
+- `status`: `ready` (at least one card), `none` (no card could be made), `unsupported` (another edition, a full-length or iMessage edition, or no `cardFacts` for this edition).
 - `label`: the catch-up line to show on or above the images, or null.
 - Every card has `kind` and `post`, its 1-based post number. Posts with no card stay as text.
 - A post is matched by team name: whole name, ignoring case and curly or straight quotes. Side posts also use the trade number.
@@ -63,48 +65,60 @@ replyCards(reply, { task, context, cardFacts })
 - `underway` is true for a preview built after its week began. Show `pointsSoFar` as "so far".
 - `climbs` and `falls` are lists, since teams can tie. They are empty when nobody moved that way.
 - `result.size` comes from the grade gap: 0 or 1 step is `even` (no winner), 2 is `narrow`, 3 or more is `clear`. It is null unless both grades were read.
-- `creditLine` is set when that card's text quotes a market value. The image must print it.
+- `creditLine` is set when that card's post quotes a market value, whether or not the writer printed the line. A printed one is taken out of the card's text. The image must print it.
 - Names and reply text are plain text from strangers. Draw them as text, never as HTML.
 
 ### Clarified while building
 
-No field name or shape has changed. These say when a field is null, and what order teams come in:
+No field name or shape has changed. These say when a field is null, and what order things come in:
 
 - `lastWeek` is null for a team that had no game the week before, such as one coming off a playoff bye.
 - `recordIncludesGame` can be null when the data does not say either way. Treat it like false.
 - `rankedWeek` is null when the ranks are, and also for a preseason ranking, which has no week.
 - `prediction` is null when the block leaves the game out or has it twice. Inside it, `scores` is null when either score cannot be used, and the winner is null when the one named is not in the game.
 - `teams` in a preview or recap is in the order the post names them. The prompt asks a recap for the winner first, but read `winnerRosterId`, never the position.
+- `order` on the cover has every team. One the JSON block leaves out, repeats or gives an unusable rank comes last, with `rank` and `movement` null.
+- `movement` is also null for a team the last ranking left out. `weeksSpanned` is null in a first edition.
+- `prediction.margin` is null when the named winner does not have the higher score.
+- A tied game has `tie: true`, `winnerRosterId: null`, `margin: 0`, and a `pick.correct` of null. When a score is not known, all four are null.
+- `topScorers` lists every starter level on the most points. It is empty when none is known.
+- `projectedLineup` is null when either lineup starts a player with no projection. `record` is null in a guillotine league.
+- Each `watch` stands alone: a name that cannot be used leaves the other team's in place.
+- A rankings reply with no opening post has team cards and no cover.
 
 ### Notes
 
-Each is `{ code, post, field, reason }`. `post` is null when the note is about the whole reply.
+Each is `{ code, post, field, reason }`. `post` is null when the note is about the whole reply, its JSON block, or a team, game or trade that no post was matched to. `field` is the card's field name, or `team`, `rank` or `trade` for what could not be matched or used. It is null for `missing_block` and `collapsed`.
 
 | Code | Meaning | Card? |
 |---|---|---|
-| `missing_label` | A labelled part is not there | Yes, that field is null |
+| `missing_label` | A labelled part or the body is not there, or `WATCH` leaves out a team | Yes, that field is null. No cover when the whole opening is missing |
 | `over_length` | A part is over its limit; the text is never cut | Yes, full text |
 | `invalid_value` | A grade, rank or predicted score cannot be used | Yes, that field is null |
-| `unknown_player` | A WATCH name is not one of that team's starters | Yes, `watch` is null |
-| `unknown_team` | No team, game or trade matches | No |
-| `ambiguous_team` | Two teams share the name | No |
+| `unknown_player` | A WATCH name is not one of that team's starters | Yes, that team's `watch` is null |
+| `unknown_team` | No team, game or trade matches, or an earlier post already has that card | No. If it is about an entry in the JSON block, the cards stay |
+| `ambiguous_team` | Two teams share the name | No. If it is about an entry in the JSON block, the other cards stay |
 | `unsupported_trade` | Three or more teams, or contents unknown | No |
 | `missing_block` | The JSON block is absent or unreadable | Rankings: none. Previews: yes, `prediction` is null |
 | `collapsed` | The reply lost its blank lines | Yes |
 
 ## 4. Tests
 
-The proposal's list, plus: a team in two trades, a rename between pick and result, a median league, a team named only with a number or emoji, one name inside another, a losers-bracket game, a preview already underway, a catch-up edition, a custom prompt file, and full prompts compared byte for byte with today's.
+In `tests/reply-cards*.test.mjs`, `tests/card-facts.test.mjs` and `tests/edition-length.test.mjs`. The proposal's list, plus: a team in two trades, a rename between pick and result, a median league, a team named only with a number or emoji, one name inside another, a losers-bracket game, a preview already underway, a catch-up edition, a custom prompt file, and full prompts compared byte for byte with the ones from before (`tests/fixtures/full-prompts/`).
 
-## 5. What has to land first
+## 5. What had to land first
 
-1. The lineup fixes, already built on a branch. `WATCH` needs the starting lineups they add.
-2. Past-week records in median leagues, which leave out the median result today.
-3. Ties, which previews, recaps and standings drop from a record today.
+All three have landed.
+
+1. The lineup fixes (#28). `WATCH` needs the starting lineups they added.
+2. Past-week records in median leagues, which left out the median result (#29).
+3. Ties, which previews, recaps and standings dropped from a record (#29).
 
 ## 6. One sample per card kind
 
-A full result wraps the cards:
+These are what `replyCards` returns for the invented leagues in `tests/reply-cards*.test.mjs`.
+
+A full result wraps the cards. `cards` is left empty here to save space; this reply has five:
 
 ```json
 { "status": "ready", "label": null, "cards": [], "notes": [
@@ -114,7 +128,7 @@ A full result wraps the cards:
 
 ### rankings-cover
 
-`order` lists every team; two are shown.
+`order` lists every team; this league has four.
 
 ```json
 {
@@ -129,12 +143,13 @@ A full result wraps the cards:
     { "rosterId": 4, "team": "Bench Mob", "movement": 3 }
   ],
   "falls": [
-    { "rosterId": 1, "team": "Kickoff Kings", "movement": -2 },
-    { "rosterId": 7, "team": "Bye Week Blues", "movement": -2 }
+    { "rosterId": 1, "team": "Kickoff Kings", "movement": -2 }
   ],
   "order": [
     { "rank": 1, "rosterId": 4, "team": "Bench Mob", "record": "5-1", "movement": 3 },
-    { "rank": 2, "rosterId": 2, "team": "Taco Tuesday", "record": "4-2", "movement": 0 }
+    { "rank": 2, "rosterId": 2, "team": "Taco Tuesday", "record": "4-2", "movement": 0 },
+    { "rank": 3, "rosterId": 1, "team": "Kickoff Kings", "record": "3-3", "movement": -2 },
+    { "rank": 4, "rosterId": 7, "team": "Bye Week Blues", "record": "1-5", "movement": -1 }
   ]
 }
 ```
