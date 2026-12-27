@@ -82,11 +82,12 @@ function gradeMatchupPrediction(prediction, results) {
  *
  * A week the ledger has not settled is left UNGRADED, never scored wrong. That
  * is the state of every guillotine league every Monday: the scores are in but
- * the commissioner has not processed the chop, or two teams tied for lowest and
+ * the chop has not been processed or posted, or two teams tied for lowest and
  * there is no lowest scorer to speak of. Marking those wrong would invent a
  * result, which is the one thing this project refuses to do — and it would also
  * punish a correct call for a commissioner's timing. `chop_source` travels with
- * a graded result so a reader can tell a declaration from a derivation.
+ * a graded result so a reader can tell a declaration, a chop Sleeper reported
+ * and a derivation apart.
  */
 function gradeChopPrediction(prediction, { week, eliminationLedger, results }) {
   if (!eliminationLedger) {

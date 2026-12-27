@@ -27,47 +27,6 @@ also tagged `v<version>` with a GitHub release.
     teams on the playoffs cannot be projected.
   - The tank watch needs a declared start week (`start_week` in
     `config/rookie-draft.yml`) in such a league.
-- **Fixed**: a team with a tie now shows it in every record. Standings, recap
-  games and preview matchups printed wins and losses only, so a 5-1-1 team read
-  5-1. Standings also count a tie as half a win when ordering teams, as playoff
-  seeds already did.
-- **Fixed**: the bench pain award names only a swap the league's starting slots
-  allow. A one-QB league could be told a benched QB should have replaced a
-  running back.
-  - The award now goes to the swap that would have gained the most points, not
-    to the highest-scoring bench player, and says how many (`pointsGained`).
-  - An empty starting slot is called an empty slot, not "Unknown player 0".
-  - Weeks already saved are corrected as they are read. Their files are not
-    changed.
-- **Fixed**: a preview now carries each team's starting lineup, with injury
-  tags, byes and empty slots marked. The prompt asked for the players who decide
-  each game but never listed any, so the writer had to supply names itself.
-  - It names players only from those lineups, which are the ones set when you
-    build the preview. Build it again if lineups change before kickoff.
-  - A team that has not set a lineup is named as such, and none of its players
-    are mentioned.
-  - If your league folder has its own `prompts/weekly-preview.md`, take the new
-    text from the shipped one. Your copy still asks for names "from the
-    rosters", which the preview does not have.
-- **Fixed**: a preview built after the week's first game no longer says that no
-  game has been played. It tells readers the week has started and gives each
-  team's points so far.
-  - A starter with points has them on his line. One at 0 has no number, because
-    the data does not say whether he has played.
-  - It names no winner, and its predicted scores are final scores that count
-    the points so far.
-  - The command says the week has begun. For a clean preview, run it before the
-    first kickoff.
-  - If your league folder has its own `prompts/weekly-preview.md`, copy the new
-    "The week has already begun" section and the opening paragraph into it.
-- **Fixed: leagues that also play the weekly median** (Sleeper's extra result
-  each week against the league's median score).
-  - A past week's edition counts both results, so its records match the ones
-    Sleeper showed after that week.
-  - Playoff previews and recaps carry seeds. They were left out because two
-    results a week read as playoff games counted into the record.
-  - The prompt says that a record counts two results a week. Other leagues'
-    prompts are unchanged.
 - **Fixed**: a player can fill every slot Sleeper lets him fill. Only his main
   position was read, so a cornerback who also counts as a receiver could not
   start at WR here, and a fullback could not start at RB.
@@ -93,6 +52,112 @@ also tagged `v<version>` with a GitHub release.
     its entries in a player's `leagues`. Other leagues do not have the field. A
     best ball league where you have nobody to count is left out with the new code
     `no-players`.
+
+## 0.5.0
+
+- **Short editions by default**: power rankings, previews, recaps and trade
+  reports are now short. Add `--length full` for the longer posts, which are
+  unchanged.
+  - `--length` is for that run only, and `catch-up` reads it too. An `imessage`
+    edition is always full.
+  - If your league folder has its own copy of an edition's prompt file, it still
+    builds full, and the command says so.
+  - Rankings: a `HEADLINE:` in the opening, then one short paragraph and a
+    `VERDICT:` per team. There is no tiers post.
+  - Previews: a short paragraph per game, a `WATCH:` line naming one starter from
+    each team, and the `PREDICTION:`. `KEY QUESTION:` is gone.
+  - Recaps: a `HEADLINE:`, a short paragraph and a `VERDICT:` per game. A game we
+    picked wrong still says so, and the awards and our prediction record stay.
+  - Trade reports: a two-team trade is three posts, not four. The deal and who
+    won come first, in one post, then one post per side with its `GRADE:`. Every
+    post says which trade it is about (`TRADE 1`), and the deal post lists what
+    each side got.
+  - The playoff, rivalry, week-already-begun and grading rules are the same in
+    both lengths.
+- **Leagues Sleeper runs as Chopped are covered as guillotine**, with no
+  `LEAGUE_FORMAT` to set. They were read as redraft.
+  - Each chop comes from Sleeper, not from the lowest score and an emptied
+    roster. Ties and corrected scores are settled the way Sleeper settled them,
+    and a week Sleeper has not posted yet stays open.
+  - A week in `config/guillotine.yml` still wins. If Sleeper names a different
+    team, a warning names both. So does a chop that was not the lowest score.
+  - `LEAGUE_FORMAT` still wins too. If it says redraft or dynasty, each edition
+    prints a warning that names both and is written as you set it.
+  - `doctor` says when Sleeper runs the league as Chopped, and `init` offers
+    guillotine as the default for one. If your `.env` already sets another
+    `LEAGUE_FORMAT`, that stays the default and setup says the two differ.
+  - A guillotine league your commissioner runs by hand still needs
+    `LEAGUE_FORMAT=guillotine`, and works as before. So does a Chopped league
+    with eliminations turned off, which `doctor` and `init` point out.
+  - With no `LEAGUE_FORMAT` set, asking for a guillotine edition in a league that
+    is not guillotine now reads the league before refusing. Nothing is saved.
+  - Sleeper's Playoff Chopped leagues have not been checked.
+- **Fixed**: a preview now carries each team's starting lineup, with injury
+  tags, byes and empty slots marked. The prompt asked for the players who decide
+  each game but never listed any, so the writer had to supply names itself.
+  - It names players only from those lineups, which are the ones set when you
+    build the preview. Build it again if lineups change before kickoff.
+  - A team that has not set a lineup is named as such, and none of its players
+    are mentioned.
+- **Fixed**: a preview built after the week's first game no longer says that no
+  game has been played. It tells readers the week has started and gives each
+  team's points so far.
+  - A starter with points has them on his line. One at 0 has no number, because
+    the data does not say whether he has played.
+  - It names no winner, and its predicted scores are final scores that count
+    the points so far.
+  - The command says the week has begun. For a clean preview, run it before the
+    first kickoff.
+- **Fixed**: the bench pain award names only a swap the league's starting slots
+  allow. A one-QB league could be told a benched QB should have replaced a
+  running back.
+  - The award now goes to the swap that would have gained the most points, not
+    to the highest-scoring bench player, and says how many (`pointsGained`).
+  - An empty starting slot is called an empty slot, not "Unknown player 0".
+  - Weeks already saved are corrected as they are read. Their files are not
+    changed.
+- **Fixed**: leagues that also play the weekly median (Sleeper's extra result
+  each week against the league's median score).
+  - A past week's edition counts both results, so its records match the ones
+    Sleeper showed after that week.
+  - Playoff previews and recaps carry seeds. They were left out because two
+    results a week read as playoff games counted into the record.
+  - The prompt says that a record counts two results a week. Other leagues'
+    prompts are unchanged.
+- **Fixed**: a team with a tie now shows it in every record. Standings, recap
+  games and preview matchups printed wins and losses only, so a 5-1-1 team read
+  5-1. Standings also count a tie as half a win when ordering teams, as playoff
+  seeds already did.
+- **Fixed**: checking or recording a reply no longer slows to a crawl on one with
+  thousands of blank lines, spaces or unclosed code fences.
+- **Fixed**: the rooting report prints when it was built and the reminder about
+  lineups on separate lines. As one line it could pass 100 columns.
+- **For people building on `fantasy-pressbox/core`**: a short reply can be
+  drawn as image cards. `prepareEdition` also returns `cardFacts`, and the new
+  `replyCards(reply, { task, context, cardFacts })` gives one card per team,
+  game or side of a two-team trade, plus a cover for rankings and a deal card
+  for trades. The words are the reply's own, never cut. Scores and records come
+  from league data, and new ranks and predictions from the reply's JSON block.
+  Anything missing, too long or not matched comes back as a note. The shapes
+  are in `docs/plans/image-cards.md`.
+
+**Changes for 0.4.0 users**
+
+- Power rankings, previews, recaps and trade reports are shorter unless you add
+  `--length full`.
+- All four of their shipped prompt files changed (`trade-report.md`,
+  `weekly-power-rankings.md`, `weekly-preview.md` and `weekly-recap.md`).
+- If your league folder has its own copy of one, that edition keeps building
+  full and does not get the new text. Copy the shipped file again and redo your
+  edits. `weekly-preview.md` matters most: an old copy still asks for player
+  names "from the rosters", which the preview does not have.
+- A league Sleeper runs as Chopped, with no `LEAGUE_FORMAT` set, now gets the
+  survival editions, and `preview`, `recap`, `rankings` and `preseason-rankings`
+  are refused. To keep the old editions, set `LEAGUE_FORMAT=redraft`.
+- The only shipped config file that changed is `config/guillotine.yml`, and only
+  its comments. A copy already in your league folder works the same.
+- Saved data is read as it is. Weeks of a Chopped league saved as redraft are
+  read as guillotine weeks from their raw data, and the files are not changed.
 
 ## 0.4.0
 

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   FORMAT_TYPES,
   FORMAT_LABELS,
-  UNDETECTABLE_FORMAT_TYPES,
+  UNDETECTABLE_LEAGUE,
   describeFormat,
   parseDeclaredFormatType,
   resolveFormatType,
@@ -17,8 +17,12 @@ test('the taxonomy is exactly the three declared formats', () => {
   }
 });
 
-test('guillotine is the format Sleeper cannot report', () => {
-  assert.deepEqual(UNDETECTABLE_FORMAT_TYPES, ['guillotine']);
+test('only a guillotine league run by hand is said to be undetectable', () => {
+  assert.equal(UNDETECTABLE_LEAGUE, 'a guillotine league run by hand');
+  assert.throws(
+    () => parseDeclaredFormatType('keeper'),
+    /It can miss one kind: a guillotine league run by hand looks like an ordinary league there, so declare that one yourself\./,
+  );
 });
 
 test('an absent declaration is not an error', () => {

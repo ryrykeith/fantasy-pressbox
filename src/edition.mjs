@@ -17,7 +17,12 @@
  * assets and the league's prospect board are passed in.
  */
 import { providerDisplayName, providerOf, getProvider } from './providers.mjs';
-import { hasFutureDraftCapital, refuseEditionWithoutCapability } from './format.mjs';
+import {
+  UNDETECTABLE_LEAGUE,
+  describeOverriddenGuillotine,
+  hasFutureDraftCapital,
+  refuseEditionWithoutCapability,
+} from './format.mjs';
 import {
   captureEarlierWeeks,
   captureWeek,
@@ -33,13 +38,16 @@ import {
   readPickCapital,
   readProjectedRoles,
   readRosterWindow,
+  readSavedWeek,
   readStarterValues,
   readStrength,
   readTradedPicksAsOf,
   readTransactions,
   resolveWeek,
   settledWeeks,
+  snapshotInFormat,
 } from './pipeline.mjs';
+import { CARD_TASKS, buildCardFacts } from './cardFacts.mjs';
 import { FUTURE_STOCK_TASK, refuseFutureStock } from './futureStock.mjs';
 import { FIVE_YEAR_PLAN_TASK, refuseFiveYearPlan, refuseWithoutTeam, resolvePlanTeam } from './fiveYearPlan.mjs';
 import { buildFiveYearPlan } from './analysis/fiveYearPlan.mjs';
@@ -58,6 +66,7 @@ import {
   buildContext,
   buildPrompt,
   describePlayer,
+  hasShortLayout,
 } from './promptContext.mjs';
 import { tradedPicksOf, tradedPicksProjectionNote } from './tradePicks.mjs';
 import { findJsonBlock } from './validate.mjs';
@@ -69,7 +78,7 @@ import { resolveRivalries } from './rivalries.mjs';
 import { headToHead, readSavedSeasons } from './analysis/rivalry.mjs';
 import { missingWeeksIn } from './analysis/weekCoverage.mjs';
 import { TANK_WATCH_TASK, refuseTankWatch, resolveTankWatchStartWeek } from './tankWatch.mjs';
-import { OPTIONS, editionNamed, optionNamed, quotedValues } from './options.mjs';
+import { OPTIONS, chosenValue, editionNamed, optionNamed, quotedValues } from './options.mjs';
 import {
   ESPN_ROUTE_KEY,
   resolveAgeCurves,
@@ -148,19 +157,23 @@ const ORDINARY_EDITION_FOR = Object.fromEntries(
 );
 
 /**
- * Refuses an ordinary edition before any work begins, for a guillotine league.
+ * Refuses an ordinary edition for a guillotine league.
  *
- * Guillotine can only ever be DECLARED — Sleeper has no field that reveals it
- * (see UNDETECTABLE_FORMAT_TYPES in src/format.mjs) — so `config.leagueFormat`
- * already answers the question with no Sleeper call needed. This is the first
- * line of defence; buildPrompt in src/promptContext.mjs carries a second check
- * against the resolved format, in case some other caller reaches it without
- * going through here.
+ * Runs twice in prepareEdition, like refuseTankWatch: on the declared format
+ * before the provider is contacted, and on the resolved one (`formatType`)
+ * once the league is open, before a week is captured or a file written. With
+ * nothing declared the first run refuses nothing: the league has not been
+ * asked yet. buildPrompt in src/promptContext.mjs checks the resolved format
+ * again, in case some other caller reaches it without going through here.
  *
  * `commandFor(name)` is how the message names a command to run instead.
  */
-export function refuseOrdinaryEditionInGuillotineLeague(config, task, { commandFor = bareCommand } = {}) {
-  if (config.leagueFormat !== 'guillotine') return;
+export function refuseOrdinaryEditionInGuillotineLeague(
+  config,
+  task,
+  { commandFor = bareCommand, formatType = config.leagueFormat } = {},
+) {
+  if (formatType !== 'guillotine') return;
 
   const because = GUILLOTINE_REFUSAL_BECAUSE[task];
   if (!because) return;
@@ -187,25 +200,29 @@ export function refuseOrdinaryEditionInGuillotineLeague(config, task, { commandF
 /**
  * Refuses an elimination-shaped edition in a league where nobody is eliminated.
  *
- * The mirror of the guard above, and sound for the same reason: guillotine is
- * the only format anyone is chopped out of, and it can only ever be declared.
- * So an undeclared league is definitively not one, `config.leagueFormat`
- * settles it outright, and no Sleeper call is needed to find out.
+ * The mirror of the guard above, run at the same two points: guillotine is the
+ * only format anyone is chopped out of, so any other declared or resolved
+ * format is refused. With nothing declared the first run lets it through, and
+ * the resolved format settles it.
  *
  * Covers every edition ELIMINATION_ONLY_TASKS names — the forward-looking
  * survival preview, the backward-looking chop recap and the survival
  * rankings — with one message, naming whichever ordinary edition
  * (ORDINARY_EDITION_FOR) actually replaces the one that was asked for.
  */
-export function refuseSurvivalEditionWithoutEliminations(config, task, { commandFor = bareCommand } = {}) {
-  if (!ELIMINATION_ONLY_TASKS.includes(task) || config.leagueFormat === 'guillotine') return;
+export function refuseSurvivalEditionWithoutEliminations(
+  config,
+  task,
+  { commandFor = bareCommand, formatType = config.leagueFormat } = {},
+) {
+  if (!ELIMINATION_ONLY_TASKS.includes(task) || !formatType || formatType === 'guillotine') return;
   const replacement = ORDINARY_EDITION_FOR[task] ?? 'preview';
   throw new Error(
     `\`${task}\` is a guillotine edition: nobody is eliminated during the season in this league ` +
       '— every team plays all the way to the end.\n\n' +
       `Run \`${replacement}\` instead: ${commandFor(replacement)}\n\n` +
-      'If this really is a guillotine league, say so with LEAGUE_FORMAT=guillotine in .env. ' +
-      'Sleeper cannot report that format, so it has to be declared.',
+      'If this really is a guillotine league, say so with LEAGUE_FORMAT=guillotine in .env: ' +
+      `${UNDETECTABLE_LEAGUE} looks like an ordinary one, so it has to be declared.`,
   );
 }
 
@@ -411,16 +428,6 @@ export async function openLeagueOnSurface(config, { surface = 'core', ...options
   return openLeague(config, options);
 }
 
-/** The `--format` value an edition is written for, or a refusal naming the allowed ones. */
-function outputFormat(options) {
-  const option = optionNamed('format');
-  const format = options.format || option.default;
-  if (!option.values.includes(format)) {
-    throw new Error(`${option.flag} must be ${quotedValues(option.values)}, got "${format}".`);
-  }
-  return format;
-}
-
 /** Resolves published team names to rosters for this league and season. */
 export function teamIdentityFor({ teams, store, league }) {
   return createTeamIdentity({
@@ -530,6 +537,19 @@ async function captureMissingEarlierWeeks({ ctx, week, config, log, commandFor }
 }
 
 /**
+ * The saved weeks the card facts read scores from: the edition's own and the
+ * settled ones before it. One that cannot be read leaves the facts that need
+ * it null; it never stops an edition whose prompt does not need it.
+ */
+function weeksForCards({ week, ...ctx }) {
+  try {
+    return { savedWeek: readSavedWeek({ ...ctx, week }), earlierWeeks: settledWeeks({ ...ctx, throughWeek: week - 1 }) };
+  } catch {
+    return {};
+  }
+}
+
+/**
  * The name an edition's files share: `2026-week03-rankings`, or
  * `2026-preseason-rankings`. An edition about one team (`rosterId`) names it,
  * `2026-week03-five-year-plan-team7`, so two teams' plans for the same week
@@ -551,8 +571,8 @@ export function editionFileStem({ task, season, week, rosterId = null }) {
  *
  * - `task`         the edition (EDITIONS in src/options.mjs).
  * - `week`         the week asked for, or undefined to work it out.
- * - `options`      the edition's options, by OPTIONS name (format, early,
- *                  refreshPlayers, refreshMarket, team).
+ * - `options`      the edition's options, by OPTIONS name (format, length,
+ *                  early, refreshPlayers, refreshMarket, team).
  * - `settings`     the league's resolved settings (the CLI's loadConfig
  *                  output); its provider is opened from them. Its `rivalries`
  *                  (src/rivalries.mjs, as declared) are resolved to roster ids
@@ -572,8 +592,10 @@ export function editionFileStem({ task, season, week, rosterId = null }) {
  *
  * → `{ built: false, message }` for a transaction edition about a quiet week
  *   (nothing was built, and that is a result, not an error), or
- *   `{ built: true, task, week, prompt, context, fileStem, league, teams,
- *   store, previousRankings, rivalries, recordsBlock, tankWatchPath }`.
+ *   `{ built: true, task, week, prompt, context, cardFacts, fileStem, league,
+ *   teams, store, previousRankings, rivalries, recordsBlock, tankWatchPath }`.
+ *   `cardFacts` (src/cardFacts.mjs) is what the image cards need and the
+ *   prompt does not carry; null for an edition with no cards.
  *   `rivalries` are the declared rivalries resolved to roster ids
  *   (resolveRivalries); one naming a team the league does not have refuses
  *   the edition.
@@ -602,6 +624,8 @@ export async function prepareEdition({
   const { say, warn } = log;
   refuseCliOnly({ settings: config, options, surface });
   refuseEditionForProvider(config, task);
+  // A declared format refuses before the provider is contacted. The resolved
+  // one is checked once the league is open.
   refuseOrdinaryEditionInGuillotineLeague(config, task, { commandFor });
   refuseSurvivalEditionWithoutEliminations(config, task, { commandFor });
   const isTankWatch = task === TANK_WATCH_TASK;
@@ -621,7 +645,8 @@ export async function prepareEdition({
     refuseFiveYearPlan({ formatType: config.leagueFormat });
     refuseWithoutTeam(options.team, { commandFor });
   }
-  const format = outputFormat(options);
+  const format = chosenValue('format', { format: options.format || undefined });
+  const lengthAsked = chosenValue('length', options);
 
   // Without allowStaleLeague: a provider with an import route refuses a saved
   // league page older than its saved week pages (EspnStaleLeagueError).
@@ -634,6 +659,10 @@ export async function prepareEdition({
     provider: leagueProvider.displayName,
     formatType: league.format.type,
   });
+  refuseOrdinaryEditionInGuillotineLeague(config, task, { commandFor, formatType: league.format.type });
+  refuseSurvivalEditionWithoutEliminations(config, task, { commandFor, formatType: league.format.type });
+  const overridden = describeOverriddenGuillotine(league.format, { provider: leagueProvider.displayName });
+  if (overridden) warn(overridden);
   // Null for a provider with no traded future picks (ESPN); every use is gated on that capability.
   const tradedPicks = ctx.draftCapital?.tradedPicks ?? [];
   const teamsByRosterId = new Map(teams.map((team) => [team.rosterId, team]));
@@ -721,6 +750,8 @@ export async function prepareEdition({
   let strength = null;
   let rivalryRecords = null;
   let fiveYearPlan = null;
+  // Whether the captured week has scores. The card facts call no unplayed game a tie.
+  let weekPlayed = false;
 
   /**
    * The team strength rating, for an edition in STRENGTH_TASKS, from what is
@@ -793,6 +824,7 @@ export async function prepareEdition({
         if (picksAsOf.unavailable) warn(`Future draft capital is left out of week ${week}'s edition: ${picksAsOf.unavailable}.`);
       }
     }
+    weekPlayed = Boolean(captured.played);
     eliminationLedger = captured.elimination ?? null;
     faabMarket = captured.faab ?? null;
     // Already normalized by captureWeek, with the same lines describePlayer
@@ -1107,16 +1139,18 @@ export async function prepareEdition({
   // edition, the names they went by that week), with the published name kept
   // as `formerly`, so a rename reads as a rename and not as a team that
   // appeared from nowhere while another vanished.
+  const lastPublishedRankings = () =>
+    withQuotability(
+      presentPreviousRankings(
+        store.loadPreviousRankings(league.season, week),
+        teamIdentityFor(asOf ? { ...ctx, teams: asOf.teams } : ctx),
+      ),
+      { store, league },
+    );
   const loadPreviousRankings = () =>
     task === 'preseason-rankings' || isTransactionEdition || isTankWatch || isFutureStock || isFiveYearPlan
       ? null
-      : withQuotability(
-          presentPreviousRankings(
-            store.loadPreviousRankings(league.season, week),
-            teamIdentityFor(asOf ? { ...ctx, teams: asOf.teams } : ctx),
-          ),
-          { store, league },
-        );
+      : lastPublishedRankings();
   let previousRankings = loadPreviousRankings();
   if (previousRankings) {
     say(`Measuring movement against "${previousRankings.label ?? 'previous'}" rankings.`);
@@ -1178,6 +1212,14 @@ export async function prepareEdition({
     }
   }
 
+  // Short only where the prompt has the layout: a league folder's own prompt
+  // file may not, and an iMessage edition is one long message.
+  const isShort =
+    lengthAsked === 'short' &&
+    format !== 'imessage' &&
+    optionNamed('length').editions.includes(task) &&
+    hasShortLayout(task, league.format.type, { assets });
+
   const context = buildContext({
     task,
     config,
@@ -1196,7 +1238,8 @@ export async function prepareEdition({
     bracket,
     priorWeekAnalysis,
     previousRankings,
-    skippedWeekSnapshots: (skipped) => store.loadSnapshot(league.season, skipped),
+    skippedWeekSnapshots: (skipped) =>
+      snapshotInFormat({ store, assets, league, teams, players, snapshot: store.loadSnapshot(league.season, skipped) }),
     gradedPredictions,
     transactions,
     transactionsUnavailable,
@@ -1219,9 +1262,36 @@ export async function prepareEdition({
     rivalryRecords,
     fiveYearPlan,
     format,
+    length: isShort ? 'short' : 'full',
   });
 
   const prompt = buildPrompt({ task, context, assets });
+
+  // For the image cards, never for the prompt.
+  const cardFacts = CARD_TASKS.includes(task)
+    ? buildCardFacts({
+        task,
+        config,
+        league,
+        teams: teamsShown(),
+        players: asOf?.players ?? players,
+        week,
+        // A trade report's prompt has no ranking in it, but its cards show each side's rank.
+        previousRankings: isTransactionEdition ? lastPublishedRankings() : previousRankings,
+        upcomingAnalysis,
+        priorWeekAnalysis,
+        weekUnderway,
+        weekAnalysis,
+        played: weekPlayed,
+        bracket,
+        rivalries,
+        gradedPredictions,
+        rosterIdOf: (name) => teamIdentityFor({ ...ctx, teams: teamsShown() }).rosterIdFor(name, { week }),
+        enrichedTransactions,
+        ...(task === 'preview' || task === 'recap' ? weeksForCards({ ...ctx, week }) : {}),
+        asOf,
+      })
+    : null;
 
   // Saved when the prompt is built, not when posts come back, so the next
   // tank watch measures movement from this one in the paste-into-a-chat
@@ -1235,6 +1305,7 @@ export async function prepareEdition({
     format,
     prompt,
     context,
+    cardFacts,
     fileStem: editionFileStem({ task, season: league.season, week, rosterId: planTeam?.rosterId ?? null }),
     league,
     teams,

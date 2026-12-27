@@ -170,7 +170,9 @@ test('sleeper: a week that has begun gives each team its points so far, and poin
 });
 
 test('the prompt says the week has begun, and the command says how to get a clean preview', async () => {
-  const { prompt, warnings } = await sleeper({ points: THURSDAY });
+  const { context, prompt, warnings } = await sleeper({ points: THURSDAY });
+  assert.equal(context.length, 'short', 'the default length keeps the section');
+  assert.match(prompt, /Never drop the words that keep a fact true, such as "so far"/);
   assert.match(prompt, /## The week has already begun/);
   assert.match(prompt, /always as "so far"/);
   assert.match(prompt, /Do not say he has yet to play, and do not say he was shut out/);

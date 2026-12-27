@@ -395,13 +395,44 @@ function weekScoresOf(analysis) {
     .map((entry) => ({ rosterId: entry.rosterId, points: entry.points }));
 }
 
-/** Every week already written down, reduced to the scores the ledger reads. */
-function storedWeekScores(store, season, throughWeek) {
-  return store.loadSnapshotsThrough(season, throughWeek).map((snapshot) => ({
+/**
+ * A saved week as the league's resolved format reads it.
+ *
+ * A guillotine league covered as redraft or dynasty before (Sleeper's Chopped
+ * leagues were, until they were detected) has weeks saved with matchup results,
+ * or with no scores at all: each team in a Chopped league has a matchup id of
+ * its own, so nobody was paired. Such a snapshot has no elimination ledger. Its
+ * analysis is worked out again from the week's raw bundle, under the names and
+ * the best ball setting the snapshot saved and without today's injury tags.
+ * Nothing is written: the snapshot on disk stays as it was. Any other snapshot,
+ * and one whose raw bundle is gone, is returned as it is.
+ */
+export function snapshotInFormat({ store, assets, league, teams, players = {}, snapshot, bundle = null }) {
+  if (!snapshot || !eliminates(league) || snapshot.elimination || snapshot.multiWeekMatchup) return snapshot;
+  const raw = bundle ?? store.loadRaw(league.season, snapshot.week);
+  if (!raw) return snapshot;
+  const analysis = analyzeWeek({
+    league: { ...league, bestBall: wasBestBall(snapshot, league.bestBall) },
+    teams: snapshot.teams?.length ? snapshot.teams : teams,
+    rosters: readBundle(raw, { store, assets, league, teams, players }).rosters,
+    players: withoutInjuryTags(players),
     week: snapshot.week,
-    played: snapshot.played,
-    scores: weekScoresOf(snapshot.analysis),
-  }));
+    // Best ball only: a bundle saved before the week settled holds a placeholder lineup.
+    settled: snapshot.settled === true,
+  });
+  return { ...snapshot, analysis, played: analysis.teamWeeks.some((entry) => entry.points > 0) };
+}
+
+/** Every week already written down, reduced to the scores the ledger reads. */
+function storedWeekScores({ store, assets, league, teams }, throughWeek) {
+  return store.loadSnapshotsThrough(league.season, throughWeek).map((saved) => {
+    const snapshot = snapshotInFormat({ store, assets, league, teams, snapshot: saved });
+    return {
+      week: snapshot.week,
+      played: snapshot.played,
+      scores: weekScoresOf(snapshot.analysis),
+    };
+  });
 }
 
 /**
@@ -412,13 +443,14 @@ function storedWeekScores(store, season, throughWeek) {
  * season of matchups first is a check nobody runs. Null for a format where
  * nobody is ever eliminated.
  */
-export function readEliminationLedger({ store, league, teams, config = null, throughWeek }) {
+export function readEliminationLedger({ store, assets, league, teams, config = null, throughWeek }) {
   if (!eliminates(league)) return null;
   return buildEliminationLedger({
     teams,
     startingSlots: league.startingSlots,
     declared: config?.guillotine?.eliminations ?? [],
-    weeks: storedWeekScores(store, league.season, throughWeek),
+    providerChops: league.providerChops,
+    weeks: storedWeekScores({ store, assets, league, teams }, throughWeek),
     throughWeek,
   });
 }
@@ -430,13 +462,14 @@ export function readEliminationLedger({ store, league, teams, config = null, thr
  * caller's to still match `throughWeek`. Null for a format where nobody is
  * ever eliminated — there is no chop line to report.
  */
-export function readDangerBoard({ store, league, teams, config = null, throughWeek }) {
+export function readDangerBoard({ store, assets, league, teams, config = null, throughWeek }) {
   if (!eliminates(league)) return null;
-  const weeks = storedWeekScores(store, league.season, throughWeek);
+  const weeks = storedWeekScores({ store, assets, league, teams }, throughWeek);
   const ledger = buildEliminationLedger({
     teams,
     startingSlots: league.startingSlots,
     declared: config?.guillotine?.eliminations ?? [],
+    providerChops: league.providerChops,
     weeks,
     throughWeek,
   });
@@ -452,11 +485,12 @@ export function readDangerBoard({ store, league, teams, config = null, throughWe
  */
 export function readFaabMarket({ store, assets, league, teams, config = null, throughWeek }) {
   if (!eliminates(league)) return null;
-  const weeks = storedWeekScores(store, league.season, throughWeek);
+  const weeks = storedWeekScores({ store, assets, league, teams }, throughWeek);
   const ledger = buildEliminationLedger({
     teams,
     startingSlots: league.startingSlots,
     declared: config?.guillotine?.eliminations ?? [],
+    providerChops: league.providerChops,
     weeks,
     throughWeek,
   });
@@ -1095,11 +1129,12 @@ export function readByeExposure({
   weekCount,
 }) {
   if (!eliminates(league)) return null;
-  const weeks = storedWeekScores(store, league.season, throughWeek);
+  const weeks = storedWeekScores({ store, assets, league, teams }, throughWeek);
   const ledger = buildEliminationLedger({
     teams,
     startingSlots: league.startingSlots,
     declared: config?.guillotine?.eliminations ?? [],
+    providerChops: league.providerChops,
     weeks,
     throughWeek,
   });
@@ -1296,10 +1331,12 @@ export function isSettledSnapshot(snapshot, league) {
  * playoff line for a league that has no playoffs. A bench pain award saved before it
  * checked positions is worked out again from the week's own records
  * (week.mjs#withLegalBenchPain), and a best ball week saved with fields that
- * judge a lineup is read without them (week.mjs#withoutLineupJudgements).
- * Nothing is written, and `kept` says so.
+ * judge a lineup is read without them (week.mjs#withoutLineupJudgements). A week
+ * of a guillotine league saved as another format is read in this one
+ * (snapshotInFormat), and what is built from its ledger is worked out from the
+ * weeks on disk. Nothing is written, and `kept` says so.
  */
-async function readSettledWeek({ provider, store, assets, league, teams, players, week, config, tradedPicks, snapshot }) {
+async function readSettledWeek({ provider, store, assets, league, teams, players, week, config, tradedPicks, snapshot: saved }) {
   const raw = store.loadRaw(league.season, week);
   // A settled week whose raw bundle is gone is fetched again for its
   // transactions; nothing is saved, so the settled record stays as it is.
@@ -1311,6 +1348,17 @@ async function readSettledWeek({ provider, store, assets, league, teams, players
     teams,
     players,
   });
+  let snapshot = snapshotInFormat({ store, assets, league, teams, players, snapshot: saved, bundle });
+  if (snapshot !== saved) {
+    const onDisk = { store, assets, league, teams, players, config, throughWeek: week };
+    snapshot = {
+      ...snapshot,
+      elimination: readEliminationLedger(onDisk),
+      danger: readDangerBoard(onDisk),
+      faab: readFaabMarket(onDisk),
+      byeExposure: readByeExposure(onDisk),
+    };
+  }
   const savedOrder = league.noPlayoffs && !snapshot.draftOrder?.noPlayoffs ? null : snapshot.draftOrder;
   const draftOrder = savedOrder ?? readDraftOrder({ league, teams, config, tradedPicks });
   return {
@@ -1423,7 +1471,7 @@ export async function captureWeek({
   // on ESPN, so the two never meet; if they did, no ledger is built from nulls.
   const weeksThroughNow = eliminates(league) && analysis
     ? [
-        ...storedWeekScores(store, league.season, week - 1),
+        ...storedWeekScores({ store, assets, league, teams }, week - 1),
         {
           week,
           played,
@@ -1437,6 +1485,7 @@ export async function captureWeek({
         teams,
         startingSlots: league.startingSlots,
         declared: config?.guillotine?.eliminations ?? [],
+        providerChops: league.providerChops,
         weeks: weeksThroughNow,
         throughWeek: week,
       })

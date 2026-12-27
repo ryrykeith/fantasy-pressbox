@@ -210,19 +210,40 @@ export function deriveScoringProfile(scoringSettings = {}, { startingSlots = [] 
 /**
  * The format Sleeper's own settings imply.
  *
- * `settings.type` is 2 for a dynasty league, and a taxi squad only exists in
- * one — either is enough. Everything else is reported as redraft, which is the
- * honest reading: Sleeper has no field that distinguishes a guillotine league
- * from an ordinary head-to-head one, because the commissioner eliminates teams
- * by hand. Detection therefore never returns guillotine; declaring it is the
- * only way in. See src/format.mjs.
+ * A league Sleeper runs as Chopped, and chops teams in, is guillotine
+ * (docs/sleeper-data.md, "Chopped leagues"). `settings.type` is 2 for a dynasty
+ * league, and a taxi squad only exists in one — either is enough. Everything
+ * else is redraft. That includes a Chopped league with eliminations turned off,
+ * and a guillotine league whose commissioner eliminates teams by hand: nothing
+ * Sleeper reports tells that one from an ordinary league, so it has to be
+ * declared. See src/format.mjs.
  *
  * Total by design: every league Sleeper can describe gets a type back.
  */
 export function detectFormatType(league) {
   const settings = league.settings || {};
+  if (providerChopsOf(settings) === 'reported') return 'guillotine';
   const dynasty = (settings.type ?? null) === 2 || Number(settings.taxi_slots ?? 0) > 0;
   return dynasty ? 'dynasty' : 'redraft';
+}
+
+/** `settings.type` for a league Sleeper runs as Chopped, its own guillotine. */
+const CHOPPED_LEAGUE_TYPE = 3;
+
+/**
+ * Whether Sleeper runs this league as Chopped (docs/sleeper-data.md, "Chopped
+ * leagues"): 'reported' when it does, 'off' when the league is Chopped but
+ * Sleeper eliminates nobody, null for every other league. A new league has no
+ * `last_chopped_leg` until its first chop, so that field is not asked for.
+ */
+function providerChopsOf(settings) {
+  if (settings.type !== CHOPPED_LEAGUE_TYPE) return null;
+  return settings.disable_elimination ? 'off' : 'reported';
+}
+
+/** The week Sleeper says a team was chopped, or null. */
+function choppedWeekOf(settings) {
+  return Number.isInteger(settings.eliminated) && settings.eliminated > 0 ? settings.eliminated : null;
 }
 
 /**
@@ -276,6 +297,9 @@ export function normalizeLeague(league, { declaredFormatType = null } = {}) {
     bestBall: Boolean(settings.best_ball),
     tradeDeadline: settings.trade_deadline ?? null,
     waiverBudget: settings.waiver_budget ?? null,
+    // What Sleeper says, not the resolved format, so it stays out of `format`:
+    // that object is printed whole in every prompt.
+    providerChops: providerChopsOf(settings),
     // What kind of league this is, and how points are scored in it, are two
     // different questions: a guillotine league can be superflex and TE premium
     // at the same time. Keeping the modifiers in their own sub-object stops
@@ -317,6 +341,7 @@ export function normalizeTeams({ rosters, users }) {
       seasonPointsAgainst: points(settings.fpts_against, settings.fpts_against_decimal),
       seasonPotentialPoints: points(settings.ppts, settings.ppts_decimal),
       waiverBudgetUsed: settings.waiver_budget_used ?? 0,
+      choppedWeek: choppedWeekOf(settings),
       playerIds: roster.players || [],
       // Lined up with the starting slots; null is an empty slot.
       starterIds: starterIdsOf(roster.starters),

@@ -68,10 +68,13 @@ next. A real environment variable still overrides the file.
 
 `init` makes the folder and runs `setup.mjs` in it. Setup asks for the league
 (confirmed against the provider at entry, through `lookupLeague`), declares the format (Sleeper's reading is
-offered first, but guillotine can only be chosen), shows the scoring profile
-back, then asks what that format needs: a dynasty league's rookie draft order
-from common presets, its later-round order and tank watch start week; a
-guillotine league gets the empty `guillotine.yml` ledger. Every answer is read
+offered first; it is guillotine when Sleeper runs the league as Chopped, and a
+guillotine league run by hand has to be chosen; when `.env` already declares
+something else for a Chopped league, that stays the default and setup says the
+two differ), shows the scoring profile back, then asks what that format needs:
+a dynasty league's rookie draft order from common presets, its later-round
+order and tank watch start week; a guillotine league gets the empty `guillotine.yml` ledger, which setup says is
+only for corrections when Sleeper reports the chops. Every answer is read
 by the parser `loadConfig` uses (`src/init.mjs`), the rookie draft file is read
 back through them before it is written, and the finished folder is loaded with
 `loadConfig` before setup reports success. It never writes a prospect board:
@@ -216,7 +219,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/config.mjs` | The CLI half of settings: reads flags, `.env` and `config/*.yml` from disk and hands them to `resolveSettings` (`src/settings.mjs`); owns the package root and the workspace root (above) |
 | `src/settings.mjs` | The pure settings layer: defaults (`DEFAULT_EDITORIAL` among them), `deepMerge` and `mergeSettingsLayer`, validation, `resolveSettings`, `resolveRankingWeights`, `rankEmoji`. No `node:` imports |
 | `src/assets.mjs` | `loadAssets(readText)`: the prompts, the default config and `byeWeekTable(season)`, read through the `readText` it is given. No `node:` imports |
-| `src/promptTemplate.mjs` | `renderFormatBlocks`: the `<!-- format: -->` blocks inside prompts |
+| `src/promptTemplate.mjs` | The blocks inside prompts: `renderFormatBlocks` (`<!-- format: -->`), `renderLengthBlocks` (`<!-- length: -->`, short or full) and `renderContextBlocks` (`<!-- if: -->`) |
 | `src/workspace.mjs` | What makes a folder a league workspace, the refusal outside one, and the copy-only `migrate` |
 | `src/init.mjs` | What init offers and writes, without the terminal: format choices, rookie draft presets, answers read by the loader's parsers, and a `rookie-draft.yml` checked back through them. `setup.mjs` asks the questions |
 | `src/format.mjs` | The league format taxonomy: valid types, declaration parsing, resolution |
@@ -264,7 +267,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/fantasycalc/client.mjs` | FantasyCalc trade values: query from the league's format and scoring, fetch, normalize. FantasyCalc field names stop here, as Sleeper's stop at `src/sleeper/` |
 | `src/eliminationReport.mjs` | The elimination ledger as `doctor` prints it |
 | `src/scoringReport.mjs` | The scoring-profile lines `doctor` prints |
-| `src/inspect.mjs` | `inspectLeague` and `inspectLeagueFile`: one status report for `doctor` and the website. No `node:` imports |
+| `src/inspect.mjs` | `inspectLeague` and `inspectLeagueFile`: one status report for `doctor` and the website. `format.detected` can be `guillotine` (a league Sleeper runs as Chopped); with nothing declared, the weekly editions are then the survival ones. No `node:` imports |
 | `src/storeCore.mjs` | The store's methods (raw, snapshots, rankings, predictions, market values, tank watch, imported league, and each recorded edition's whole reply) over a back end, and `createMemoryStore`. No `node:` imports |
 | `src/leagueFile.mjs` | The league file: one versioned JSON file holding a league's history and settings, which the website and the CLI share ([The league file](#the-league-file)). Schema, validator, migration, the folder mapping both ways, and the stripping of people from saved ESPN pages. No `node:` imports |
 | `src/leagueFolder.mjs` | The disk half of `export-league` and `import-league`: reads a league folder's files (only those the mapping reads) and writes a league file's folder without overwriting anything |
@@ -279,6 +282,8 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/pipeline.mjs` | Opening the league, resolving and capturing a week, and the `read*` helpers over saved history |
 | `src/options.mjs` | `EDITIONS` and `OPTIONS`, the descriptors both surfaces read: each edition's command, formats, and whether it is recordable or forward-looking; each option's flag, values, default, help line, the editions it changes, and whether only the CLI offers it. `parseArgs` is built from them. No `node:` imports |
 | `src/edition.mjs` | The steps of an edition, shared by the CLI and the website: `prepareEdition` (every refusal, open, resolve the week, capture, build the context and the prompt), `openLeagueOnSurface` (the league opened for a surface: `refuseCliOnly` first, so off the command line an ESPN league on `ESPN_ROUTE=fetch` is refused before any client exists; the CLI passes `surface: 'cli'`, and `fantasy-pressbox/core` exports it as `openLeague`) and `recordEdition` (file a reply's machine-readable tail, then keep the whole reply). No `node:` imports, directly or through anything it imports |
+| `src/cardFacts.mjs` | `buildCardFacts`: what the image cards need and the prompt does not carry (roster ids, points per game, ranks, structured trade items, picks matched across renames), for rankings, previews, recaps and trade reports. Plain JSON that `prepareEdition` returns beside `context`; it never enters the prompt, and an unknown fact is null. No `node:` imports |
+| `src/replyCards.mjs` | `replyCards`: a short edition's reply read into image cards, with a note for each part it could not use. Rankings, previews, recaps and trade reports; every other edition is `unsupported`. A preview's or recap's post is matched to its game by both team names, and a post that is not about one game (opening, picks, awards, byes) gets no card and no note. A trade report's post is matched by its `TRADE` number and its teams, and its letter grade is the one value read from the prose. Words come from the reply, whole; numbers come from `cardFacts` and the reply's JSON block. The contract is `docs/plans/image-cards.md`. No `node:` imports |
 | `src/cli.mjs` | Commands and human-facing output: finds the league folder, calls `prepareEdition`/`recordEdition`, writes files, and makes the optional AI call. `--help` is built from the descriptors |
 | `src/rooting.mjs` | The rooting report's platform-free half: `weightsFromOrder`, `buildRootingReport` and the written-down reasons a league is left out ([The rooting report](#the-rooting-report)). Pure, no `node:` imports, no prompt |
 | `src/sleeper/rooting.mjs` | The rooting report's Sleeper half: a person's leagues by username, one league's teams, and each counted league's matchup turned into `buildRootingReport`'s input. Reached through `src/providers.mjs` |
@@ -430,11 +435,20 @@ to how it scores. The two are orthogonal and are modelled separately:
 ```
 
 Format has to be **declared as well as detected**. Sleeper reports enough to
-recognise dynasty (`settings.type == 2`, or a taxi squad) and redraft, but a
-guillotine league is run by manual commissioner action — the API still
-describes an ordinary head-to-head league. So a declaration always wins,
-detection is the fallback, and `source` records which happened so `doctor` can
-tell the user whether the tool was told or guessed.
+recognise dynasty (`settings.type == 2`, or a taxi squad), redraft, and the
+guillotine leagues it runs itself (Chopped: `settings.type == 3` with
+eliminations on). A guillotine league run by manual commissioner action, or a
+Chopped league with eliminations off, still looks like an ordinary head-to-head
+league (`UNDETECTABLE_LEAGUE`). So a declaration always wins, detection is the
+fallback, and `source` records which happened so `doctor` can tell the user
+whether the tool was told or guessed. When the declaration overrides a detected
+guillotine, `prepareEdition` logs one warning naming both
+(`describeOverriddenGuillotine`) and builds what was declared.
+
+A Chopped league covered before it was detected has weeks saved as `redraft`:
+no ledger, and no scores for a team that was not paired. Those snapshots are
+never rewritten. `snapshotInFormat` in `src/pipeline.mjs` reads such a week
+again from its raw bundle each time a guillotine league needs it.
 
 A misspelled declaration is refused at config load, listing the valid values.
 Silently defaulting would mean the wrong coverage with nothing to show for it.
@@ -444,9 +458,10 @@ detection from Sleeper is `detectFormatType` in `src/sleeper/normalize.mjs`.
 
 #### Formats that play no matchups
 
-Sleeper pairs every league into matchups, including the formats that never play
-one: a guillotine league scores each roster on its own and eliminates the lowest,
-but the API still reports pairings, and those pairings mean nothing.
+A guillotine league scores each roster on its own and eliminates the lowest. In
+one run by hand on an ordinary Sleeper league the API still reports pairings, and
+those pairings mean nothing. (In a league Sleeper runs as Chopped, every team has
+a `matchup_id` of its own, so nobody is paired.)
 
 They are **discarded, not ignored**. `hasMatchups(format)` in `src/format.mjs` is
 the single answer to whether the pairings are real, and two places act on it:
@@ -472,12 +487,15 @@ both editions are *about* a game, so a guillotine league leaves them with
 nothing to describe, not just fewer facts to describe it with. Rather than
 generate a thin, confused edition, both commands refuse outright.
 
-Two lines of defence, both keyed off `hasMatchups`/the declared format:
+Two lines of defence:
 
-- `refuseOrdinaryEditionInGuillotineLeague` in `src/edition.mjs` runs first, before any
-  Sleeper call or file write. It only needs `config.leagueFormat`: guillotine
-  can never be *detected* (see above), so a declaration is the only way it is
-  ever true, and checking it costs nothing.
+- `refuseOrdinaryEditionInGuillotineLeague` in `src/edition.mjs` runs twice in
+  `prepareEdition`, as `refuseTankWatch` does. A declared format
+  (`config.leagueFormat`) is refused before the provider is contacted. The
+  resolved `league.format.type` is checked once the league is open, before a
+  week is captured or a file written. With nothing declared, the first check
+  refuses nothing. `catch-up` has the league open when it plans its editions,
+  so it reads the resolved format too.
 - `buildPrompt` in `src/promptContext.mjs` checks again against the resolved
   `context.league.format`, in case some other caller reaches it directly and
   skips the CLI guard.
@@ -501,11 +519,11 @@ preview. `prompts/survival-preview.md` is registered in `TASK_PROMPTS` as
 
 It is guarded in both directions, mirroring the matchup guard exactly:
 `refuseSurvivalEditionWithoutEliminations` in `src/edition.mjs` refuses it before
-any work begins for a league that is not declared guillotine, and `buildPrompt`
-refuses again from the resolved format via `ELIMINATION_ONLY_TASKS`. The CLI
-guard can read the declaration alone for the same reason the matchup one can:
-guillotine is the only format anyone is chopped out of and it can never be
-detected, so an undeclared league is definitively not one.
+the provider is contacted for a league declared as another format, and once the
+league is open for one whose resolved format is not guillotine. `buildPrompt`
+refuses again from the resolved format via `ELIMINATION_ONLY_TASKS`. So an
+undeclared league that is not guillotine is read once before its refusal, and
+no week is captured or file written.
 
 Its facts are the ones the format actually turns on, and all of them come from
 analysis that already existed:
@@ -706,32 +724,45 @@ week. In a guillotine league it shrinks, and "who is still in this league" is
 the question every edition is built on — get it wrong and the publication
 reports on teams that are not in the league any more.
 
-Sleeper has no elimination field. Commissioners run the format by hand: each
-week they remove the chopped team's owner and force-drop its players to the
-waiver pool. So `buildEliminationLedger` in `src/analysis/elimination.mjs`
-works from two unreliable signals and one reliable declaration:
+In a league Sleeper runs as Chopped, each chopped roster carries its week
+("Chopped leagues" in `docs/sleeper-data.md`). In a league run by hand nothing
+is reported: each week the commissioner removes the chopped team's owner and
+force-drops its players to the waiver pool. So `buildEliminationLedger` in
+`src/analysis/elimination.mjs` settles each week by the first of these it has:
 
-| | Where it comes from | Why it can be wrong |
-|---|---|---|
-| **derived** | the lowest scorer among the teams still alive that week, *confirmed* by that roster now being ownerless or unable to field a lineup | both halves need a human to have done manual work promptly and correctly |
-| **declared** | `eliminations:` in `config/guillotine.yml`, a week → team map the operator maintains | nothing about it goes stale |
+| | Where it comes from | When it is used | Why it can be wrong |
+|---|---|---|---|
+| **declared** | `eliminations:` in `config/guillotine.yml`, a week → team map the operator maintains | always | nothing about it goes stale |
+| **reported** | the team's `choppedWeek`, the week Sleeper says it was chopped | only when the league's `providerChops` is `reported` | not posted until after the week's last game |
+| **derived** | the lowest scorer among the teams still alive that week, *confirmed* by that roster now being ownerless or unable to field a lineup | only when Sleeper reports no chops (`providerChops` `off` or null) | both halves need a human to have done manual work promptly and correctly |
 
-Three rules follow, and they are the whole design:
+Four rules follow, and they are the whole design:
 
-- **A declaration always wins.** It is the only signal that does not depend on
-  a commissioner's timing. `doctor` prints the ledger it produced and, when
-  there is no declared one, says plainly that every week in it was a
-  derivation.
-- **A derivation that contradicts a declaration is reported, never swallowed.**
-  The two disagreeing means one of them is wrong, and nothing in the numbers
-  says which. The warning names both teams and the week.
+- **A declaration always wins.** `doctor` prints the ledger it produced and,
+  when there is no declared one and Sleeper reports no chops, says plainly that
+  every week in it was a derivation.
+- **Where Sleeper reports chops, none is worked out from scores.** A played week
+  it has not posted is `unresolved`. A team chopped after the ledger's last week
+  is alive in it, with no warning, so a past week reads as it did then. Teams
+  sharing a `choppedWeek` all go out that week: the week's record has the first
+  as `eliminated` and the rest as `alsoEliminated`.
+- **A disagreement is reported, never swallowed.** It means one of the two is
+  wrong, and nothing in the numbers says which. The warning names both teams and
+  the week.
+  - The file against Sleeper: the file wins for that week. Sleeper's team stays
+    alive unless the file has it in another week. A team the file puts in one
+    week is not chopped in the different week Sleeper gives it.
+  - Sleeper against the scores: Sleeper's team is used. A tie for lowest that
+    includes it is not a disagreement, because Sleeper breaks ties on season
+    points.
+  - The file against the scores: the file wins, as before.
 - **A week nothing settles is `unresolved`, with its candidate named.** That is
   the state of every guillotine league every Monday, and it is not an error. An
   edition that says "we do not know yet who was chopped" is recoverable; one
   that names the wrong team is not, because in this format the error compounds
   — every later week is then judged against the wrong field.
 
-A tie for lowest is also `unresolved`: the lowest scorer is not a fact when two
+Where Sleeper reports no chops, a tie for lowest is also `unresolved`: the lowest scorer is not a fact when two
 teams share the score. Before any week has been played the chop signature is
 not read at all, because every roster is empty in the preseason and reading it
 then would eliminate the entire league in week 1.
@@ -1195,6 +1226,38 @@ matchups gets no rivalry blocks, whatever is passed in.
 How hot a rivals' matchup is written is editorial: the preview and recap
 prompts take it one step above `roast_intensity`, for that post only, and
 `config/editorial.yml` says so. The code does not compute an intensity.
+
+### Image cards
+
+A short edition's reply can be drawn as images as well as posted as text. Core
+returns the data for each image and draws nothing; that is the website's job.
+The contract, with a sample of each card, is
+[`docs/plans/image-cards.md`](plans/image-cards.md).
+
+```
+prepareEdition → { prompt, context, cardFacts }
+                     ↓ the prompt is pasted, and the reply comes back
+replyCards(reply, { task, context, cardFacts }) → { status, label, cards, notes }
+```
+
+- **The words come from the reply and the numbers from the league.**
+  `cardFacts` (`src/cardFacts.mjs`) holds what the prompt does not: roster ids,
+  points per game, last published ranks, structured trade items. The reply's
+  JSON block gives new ranks and predictions. A trade's letter grade is the only
+  value read from the prose, so a wrong score in a post never becomes a score on
+  a card. The card's text is still the writer's own.
+- **`cardFacts` never enters the prompt.** It is plain JSON, so a caller can
+  save it with `context` until the reply is pasted. It is null for an edition
+  with no cards. A full or iMessage edition has it, but its reply is
+  `unsupported`.
+- **Nothing is guessed or cut.** An unknown fact is null. A part that is
+  missing, over its limit or not matched to a team comes back as a note, and
+  text over a limit is returned whole.
+- **A reply is a stranger's text.** `replyCards` reads it in linear time, never
+  uses a name from it as an object key, and never quotes it in a note.
+
+Both are pure and browser-safe. The CLI builds short editions but makes no
+cards.
 
 ### The rooting report
 

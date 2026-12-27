@@ -234,7 +234,7 @@ test('the survival-preview prompt never mentions a matchup, an opponent or a gam
 /* ----------------------------------------------- neither edition crosses formats */
 
 test('the CLI refuses a survival preview in a league where nobody is eliminated', () => {
-  for (const format of ['dynasty', 'redraft', null]) {
+  for (const format of ['dynasty', 'redraft']) {
     assert.throws(
       () => refuseSurvivalEditionWithoutEliminations(testConfig(format), 'survival-preview'),
       (error) => {
@@ -242,7 +242,7 @@ test('the CLI refuses a survival preview in a league where nobody is eliminated'
         assert.match(error.message, /`preview`/, 'names the edition to run instead');
         return true;
       },
-      `expected a refusal for a ${format ?? 'undeclared'} league`,
+      `expected a refusal for a ${format} league`,
     );
   }
 });

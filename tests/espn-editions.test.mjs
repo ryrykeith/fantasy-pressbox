@@ -672,7 +672,8 @@ test('import route: transactions still grades a known trade, and carries one wit
   const unknown = context.trades.find((trade) => trade.contentsUnknown);
   assert.equal(known.sides.length, 2);
   // Made by its team, contents unknown: no sides, so nothing in it reads as gradeable.
-  assert.deepEqual(Object.keys(unknown).sort(), ['completedAt', 'contentsUnknown', 'teams', 'week']);
+  // `trade` is the number a short edition's posts name it by.
+  assert.deepEqual(Object.keys(unknown).sort(), ['completedAt', 'contentsUnknown', 'teams', 'trade', 'week']);
   assert.equal(unknown.teams.length, 1);
   assert.ok(!known.sides.some((side) => unknown.teams.includes(side.team)), 'the fixture trade does not involve team 3');
 

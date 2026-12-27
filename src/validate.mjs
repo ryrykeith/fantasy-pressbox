@@ -7,8 +7,12 @@
  * in half in front of the whole league. It reports, and the human decides.
  */
 
-/** Posts are separated by a line containing only %%%. */
-export const POST_DELIMITER = /^\s*%%%\s*$/m;
+/**
+ * Posts are separated by a line containing only %%%. The spaces around it are
+ * matched within its own line: `\s*` would also run over blank lines, and take
+ * quadratic time on a long run of them.
+ */
+export const POST_DELIMITER = /^[^\S\n\r\u2028\u2029]*%%%[^\S\n\r\u2028\u2029]*$/m;
 
 export function splitPosts(text) {
   return String(text)
@@ -26,7 +30,9 @@ export function splitPosts(text) {
 export function formatPost(text) {
   return String(text)
     .replace(/\r\n?/g, '\n')
-    .replace(/[ \t]+$/gm, '')
+    // Each run is matched once and then judged: `[ \t]+$` retries from every
+    // space in it, which is quadratic on a long run inside a line.
+    .replace(/[ \t]+/g, (run, at, whole) => (/^[\n\u2028\u2029]?$/.test(whole.charAt(at + run.length)) ? '' : run))
     .replace(/\n{3,}/g, '\n\n');
 }
 
@@ -85,6 +91,18 @@ function quotesValue(post, valueNumbers) {
 }
 
 /**
+ * The credit line an edition's posts owe: a function from a post's text to the
+ * line, or to null when the post quotes no market value. Whether the post
+ * already prints the line makes no difference.
+ */
+export function marketCreditFor(context) {
+  const line = context?.marketCredit?.line ?? null;
+  if (!line) return () => null;
+  const valueNumbers = marketValueNumbers(context);
+  return (post) => (quotesValue(post, valueNumbers) ? line : null);
+}
+
+/**
  * @param {string} text
  * @param {object} [options]
  * @param {number} [options.maxChars]
@@ -94,13 +112,14 @@ function quotesValue(post, valueNumbers) {
  */
 export function checkPosts(text, { maxChars = 900, context = null } = {}) {
   const creditLine = context?.marketCredit?.line ?? null;
-  const valueNumbers = creditLine ? marketValueNumbers(context) : new Set();
+  const creditFor = marketCreditFor(context);
   const posts = splitPosts(text);
   const checked = posts.map((post, index) => {
     // Sleeper counts characters, and emoji outside the basic plane count as
     // more than one UTF-16 code unit, so measure the way a chat box would.
     const length = [...post].length;
-    const missingCredit = Boolean(creditLine) && quotesValue(post, valueNumbers) && !post.includes(creditLine);
+    const owed = creditFor(post);
+    const missingCredit = owed !== null && !post.includes(owed);
     return {
       index: index + 1,
       length,
@@ -119,6 +138,32 @@ export function checkPosts(text, { maxChars = 900, context = null } = {}) {
     creditLine,
     creditMissing: checked.filter((post) => post.missingCredit),
   };
+}
+
+/**
+ * Every closed fence in the text, in order: `{ tag, body, start, end }`.
+ *
+ * Opener and closer are looked for separately, and the search stops at the
+ * first opener with no closer after it, since no later one has one either. One
+ * pattern for both would scan to the end again from every such opener.
+ *
+ * \x60 is a backtick: tests/espn-coverage-matrix.test.mjs scans source files
+ * with a tokenizer that reads a lone literal backtick as a template.
+ */
+function closedFences(text) {
+  const opener = /^[ \t]*\x60{3}([A-Za-z]*)[ \t]*\n/gm;
+  const closer = /\x60{3}[ \t]*$/gm;
+  const fences = [];
+  for (let open = opener.exec(text); open; open = opener.exec(text)) {
+    const bodyStart = opener.lastIndex;
+    closer.lastIndex = bodyStart;
+    const close = closer.exec(text);
+    if (!close) break;
+    const end = closer.lastIndex;
+    fences.push({ tag: open[1].toLowerCase(), body: text.slice(bodyStart, close.index), start: open.index, end });
+    opener.lastIndex = end;
+  }
+  return fences;
 }
 
 /**
@@ -154,22 +199,14 @@ export function findJsonBlock(text) {
     tailStart = endOf(delimiters.at(-2));
   }
   const tail = source.slice(tailStart);
-  const fenced = /^[ \t]*```([A-Za-z]*)[ \t]*\n([\s\S]*?)```[ \t]*$/gm;
-  const all = [...tail.matchAll(fenced)];
+  const all = closedFences(tail);
   const fences = all
-    .map((m) => ({
-      tag: m[1].toLowerCase(),
-      body: m[2],
-      start: tailStart + m.index,
-      end: tailStart + m.index + m[0].length,
-    }))
+    .map((fence) => ({ ...fence, start: tailStart + fence.start, end: tailStart + fence.end }))
     .filter((fence) => fence.tag === 'json' || fence.tag === '');
   const chosen = fences.findLast((fence) => fence.tag === 'json') ?? fences.at(-1);
   if (!chosen) {
     // Past the last closed fence, an opener left without its closer.
-    const consumed = all.length ? endOf(all.at(-1)) : 0;
-    // \x60 is a backtick: tests/espn-coverage-matrix.test.mjs scans source
-    // files with a tokenizer that reads a lone literal backtick as a template.
+    const consumed = all.length ? all.at(-1).end : 0;
     const open = /^[ \t]*\x60{3}([A-Za-z]*)[ \t]*\n/m.exec(tail.slice(consumed));
     const openTag = open?.[1].toLowerCase();
     if (open && (openTag === 'json' || openTag === '')) {

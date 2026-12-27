@@ -47,13 +47,27 @@ One post per item, separated by `%%%`, numbered in the header:
 WEEK <n> PREVIEW • 1/8
 ```
 
+<!-- length: full -->
 1. **Opening.** What the league is walking into. Name the storyline that
    actually matters this week — a rematch, an unbeaten team, someone trying to
    avoid 0-2, a take of yours that has already aged badly.
+<!-- end length -->
+<!-- length: short -->
+1. **Opening.** Two to four sentences on the one storyline that actually
+   matters this week — a rematch, an unbeaten team, someone trying to avoid
+   0-2, a take of yours that has already aged badly.
+<!-- end length -->
 2-7. **One post per matchup.** Order them from least to most interesting so
    the best game lands late.
+<!-- length: full -->
 8. **Picks and closing.** Every pick in one list, plus matchup of the week,
    an upset watch, and whatever danger zone the standings justify.
+<!-- end length -->
+<!-- length: short -->
+8. **Picks and closing.** Every pick in one list, one line each, then one line
+   each for matchup of the week, an upset watch, and a danger zone if the
+   standings justify one.
+<!-- end length -->
 
 Adjust the count if the league has a different number of games; keep the
 `x/total` numbering honest.
@@ -71,6 +85,7 @@ vs.
 The emoji are the default table's. Use `editorial.rankEmoji.table`; when
 `editorial.rankEmoji.mode` is `none`, print both lines without one.
 
+<!-- length: full -->
 Then, in prose and in this order:
 
 - What each team did last week, with real numbers from `previousWeek`
@@ -81,6 +96,54 @@ Then, in prose and in this order:
 - One joke rooted in something specific to this league.
 - A line beginning `KEY QUESTION:` — the real uncertainty, not a platitude.
 - A line beginning `PREDICTION:` with both teams and a projected score.
+<!-- end length -->
+
+<!-- length: short -->
+Then a body, a line beginning `WATCH:` and a line beginning `PREDICTION:`.
+
+These are short posts with a fixed layout. Every matchup post looks like this:
+
+```
+WEEK <n> PREVIEW • 2/8
+
+🥇 #1 KICKOFF KINGS (1-0)
+vs.
+🔥 #4 BENCH MOB (0-1)
+
+<body>
+
+WATCH: <a starter from the first team> / <a starter from the second team>
+
+PREDICTION: <both teams and a projected score>
+```
+
+| Part | Aim for | Never more than |
+|---|---|---|
+| Body | 140 characters | 170 characters |
+
+- Count spaces, punctuation and emoji. Write to the first number; the second is
+  a hard limit.
+- A label starts its own line, spelled exactly as above, and its text ends with
+  that line. Leave a blank line between parts.
+- The body is one or two sentences making one argument: the best single reason
+  this game goes the way you say, or the one thing the underdog needs. Do not
+  walk through both teams' last week.
+- `WATCH:` gives the one player on each side who decides this game,
+  named only from the two teams' `starters`, in the order the header lists the
+  teams, with ` / ` between them. Write the name exactly as `starters` spells
+  it, and only the name: no slot, NFL team, tag or points. Follow "Naming
+  players" below.
+- A team with no lineup set is left out of `WATCH:`, along with the ` / `. When
+  neither team has one, leave the line out.
+- The sections above and below say what is true and what you may not say. All of
+  it holds here, in every part. They are not a list of what each post must
+  mention: a playoff game's stakes or a rivalry comes first, and the rest goes
+  in only if it fits.
+- Never drop the words that keep a fact true, such as "so far" or the weeks a
+  record covers. If they do not fit, leave the fact out.
+- The limit is for matchup posts. Keep the opening, any byes post and the picks
+  post brief, but say in them what the sections here ask for.
+<!-- end length -->
 
 Predictions are not optional and not hedged. Pick a winner. You will be graded
 on this next week, in public, by yourself.

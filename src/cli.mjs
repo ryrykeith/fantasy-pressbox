@@ -45,9 +45,9 @@ import {
   workspaceIsPackage,
 } from './config.mjs';
 import { copyLeagueWorkspace, isLeagueWorkspace, requireLeagueWorkspace } from './workspace.mjs';
-import { describeFormat, hasFutureDraftCapital, UNDETECTABLE_FORMAT_TYPES } from './format.mjs';
+import { describeFormat, hasFutureDraftCapital, UNDETECTABLE_LEAGUE } from './format.mjs';
 import { describeScoringSummary, describeUnmodelledScoring } from './scoringReport.mjs';
-import { describeEliminationLedger } from './eliminationReport.mjs';
+import { describeEliminationLedger, describeProviderChops } from './eliminationReport.mjs';
 import { describeDraftOrder } from './rookieDraft.mjs';
 import { describeProspectBoard } from './prospectBoard.mjs';
 import {
@@ -62,7 +62,14 @@ import { FUTURE_STOCK_TASK } from './futureStock.mjs';
 import { FIVE_YEAR_PLAN_TASK } from './fiveYearPlan.mjs';
 import { describeInspection, inspectLeague } from './inspect.mjs';
 import { PACKAGE_NAME, PACKAGE_VERSION } from './version.mjs';
-import { catchUpLabel, systemPromptOnly, taskPromptOnly, withCatchUpLabel } from './promptContext.mjs';
+import {
+  catchUpLabel,
+  hasShortLayout,
+  promptFileFor,
+  systemPromptOnly,
+  taskPromptOnly,
+  withCatchUpLabel,
+} from './promptContext.mjs';
 import {
   CATCH_UP_EDITIONS,
   DEFAULT_CATCH_UP_EDITIONS,
@@ -89,6 +96,7 @@ import {
   EDITIONS,
   OPTIONS,
   RECORDABLE_TASKS,
+  chosenValue,
   editionForCommand,
   editionNamed,
   editionOptions,
@@ -319,7 +327,8 @@ const cliCommandFor = (name) => `${CLI_COMMAND} ${name}`;
 
 /**
  * The guillotine refusals (src/edition.mjs), naming this CLI's commands.
- * prepareEdition runs them before any work begins; exported for the tests.
+ * These read the declared format; prepareEdition runs its own on the resolved
+ * one as well. Exported for the tests.
  */
 export const refuseOrdinaryEditionInGuillotineLeague = (config, task) =>
   refuseOrdinaryEditionFor(config, task, { commandFor: cliCommandFor });
@@ -433,9 +442,11 @@ async function commandDoctor(config) {
   say(`  Teams              ${teams.length}`);
   say(`  Format             ${describeFormat(league.format, { provider: providerDisplayName(league.provider), bestBall: league.bestBall })}`);
   if (league.format.source === 'detected') {
-    say(`                     Set LEAGUE_FORMAT in .env if that is wrong ` +
-        `(${UNDETECTABLE_FORMAT_TYPES.join(', ')} can only be declared)`);
+    const handRun = league.format.type === 'guillotine' ? '' : ` (${UNDETECTABLE_LEAGUE} can only be declared)`;
+    say(`                     Set LEAGUE_FORMAT in .env if that is wrong${handRun}`);
   }
+  const chops = describeProviderChops(league, { provider: providerDisplayName(league.provider) });
+  if (chops) say(`                     ${chops}`);
   try {
     const { preset, weights } = resolveRankingChoice(config.rankings, league.format.type);
     const chosenBy = preset ? `the ${preset} preset` : 'the league\'s own weights';
@@ -677,6 +688,7 @@ async function commandCatchUp(config, args) {
     throw new Error('--through must be a week number (1, 2, 3, ...).');
   }
   // Read before anything is fetched, so a typo costs nothing.
+  chosenValue('length', args);
   const choice = {
     editions: args.editions === undefined ? null : parseCatchUpEditions(args.editions),
     weeks: args.weeks === undefined ? null : parseCatchUpWeeks(args.weeks),
@@ -734,7 +746,8 @@ async function catchUpEditions(config, args, ctx, { lastCompleted, choice }) {
   const { league, store } = ctx;
   const through = Number.isInteger(args.through) ? Math.min(args.through, lastCompleted) : lastCompleted;
   if (!(through >= 1) || (choice.editions && choice.editions.length === 0)) return 0;
-  if (config.leagueFormat === 'guillotine') {
+  // The league is open, so this is its resolved format, declared or not.
+  if (league.format.type === 'guillotine') {
     say(
       '\nNo missed editions are built for a guillotine league: its survival editions are not built as of a past week. ' +
         'Build one at a time with --week if you want them.',
@@ -1031,6 +1044,9 @@ async function buildCliEdition(config, args, task, requestedWeek, { fromCatchUp 
 
   const promptPath = writeOutput(config, `${fileStem}-prompt.md`, prompt);
   say(`\nPrompt written to ${promptPath}`);
+  if (customPromptBuiltFull({ task, args, format, context })) {
+    say(`Built full length: your league folder's own prompts/${promptFileFor(task)} has no short layout.`);
+  }
   if (tankWatchPath) say(`Projection saved for the next tank watch → ${tankWatchPath}`);
 
   if (!args.generate) {
@@ -1083,6 +1099,19 @@ async function buildCliEdition(config, args, task, requestedWeek, { fromCatchUp 
 
   reportLengths(body, config, format, context);
   return { built: true, recorded, label };
+}
+
+/**
+ * Whether a short edition was asked for and built full because of the league
+ * folder's own prompt file: the shipped prompt has a short layout, that one not.
+ */
+function customPromptBuiltFull({ task, args, format, context }) {
+  return (
+    editionOptions(task, args).length !== 'full' &&
+    format !== 'imessage' &&
+    context.length !== 'short' &&
+    hasShortLayout(task, context.league.format.type, { assets: loadDiskAssets() })
+  );
 }
 
 function reportLengths(body, config, format, context = null) {

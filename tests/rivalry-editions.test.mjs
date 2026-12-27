@@ -226,7 +226,8 @@ test('sleeper: a recap built before its week is settled says the record does not
 
 test('the preview and recap prompts turn the intensity up for rivals only, on the note and the record alone', async () => {
   for (const [task, week] of [['preview', 2], ['recap', 1]]) {
-    const { prompt } = await build('sleeper', task, week);
+    const { context, prompt } = await build('sleeper', task, week);
+    assert.equal(context.length, 'short', `${task}: the default length keeps the rules`);
     assert.match(prompt, /one step\*\* above `editorial\.roastIntensity`/, task);
     assert.match(prompt, /`medium` becomes `scorched`/, task);
     assert.match(prompt, /Every other post keeps `editorial\.roastIntensity` exactly/, task);
