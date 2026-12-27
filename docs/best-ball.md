@@ -2,8 +2,9 @@
 
 Research for best ball support, 2026-12-26, and the design it leads to. Built so
 far: `league.bestBall`, `doctor`'s format line, slots filled by every position
-Sleeper lists for a player, and the league counted in the rooting report's data
-(not yet its wording). The rest is not built yet.
+Sleeper lists for a player, the league counted in the rooting report's data
+(not yet its wording), and a week's analysis
+([architecture.md](architecture.md#best-ball-weeks)). The rest is not built yet.
 
 In a best ball league nobody sets a lineup. After the games, each team's
 highest-scoring legal lineup is counted for it.

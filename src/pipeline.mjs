@@ -9,7 +9,7 @@ import { futurePickOwnership, isFuturePick } from './league/draftCapital.mjs';
 import { DEFAULT_PROVIDER, openProvider, providerDisplayName, providerInstance, providerOf } from './providers.mjs';
 import { projectDraftOrder, projectedDraftSeason } from './analysis/draftOrder.mjs';
 import { isProjectableDraftOrder, noPlayoffsDraftOrderReason } from './rookieDraft.mjs';
-import { analyzeWeek, withLegalBenchPain } from './analysis/week.mjs';
+import { analyzeWeek, wasBestBall, withLegalBenchPain, withoutLineupJudgements } from './analysis/week.mjs';
 import { buildEliminationLedger } from './analysis/elimination.mjs';
 import { buildDangerBoard } from './analysis/danger.mjs';
 import { buildFaabMarket, weekBids } from './analysis/faab.mjs';
@@ -286,6 +286,7 @@ export function readLeagueAsOf({ store, assets, league, teams, players, week, fo
     snapshots: store.loadSnapshotsThrough(league.season, recordsThroughWeek),
     throughWeek: recordsThroughWeek,
     playoffWeekStart: league.playoffWeekStart,
+    bestBall: league.bestBall,
     medianGame,
     weekScores: medianGame
       ? new Map(
@@ -384,15 +385,22 @@ export async function readTradedPicksAsOf({ provider = null, client = null, stor
   return undoPickTrades({ tradedPicks, laterTrades });
 }
 
+/**
+ * One week's scores as the ledger reads them. A best ball team whose lineup so
+ * far is not known has none, and the ledger names it as left out.
+ */
+function weekScoresOf(analysis) {
+  return (analysis?.teamWeeks ?? [])
+    .filter((entry) => entry.points !== null)
+    .map((entry) => ({ rosterId: entry.rosterId, points: entry.points }));
+}
+
 /** Every week already written down, reduced to the scores the ledger reads. */
 function storedWeekScores(store, season, throughWeek) {
   return store.loadSnapshotsThrough(season, throughWeek).map((snapshot) => ({
     week: snapshot.week,
     played: snapshot.played,
-    scores: (snapshot.analysis?.teamWeeks ?? []).map((entry) => ({
-      rosterId: entry.rosterId,
-      points: entry.points,
-    })),
+    scores: weekScoresOf(snapshot.analysis),
   }));
 }
 
@@ -1287,7 +1295,9 @@ export function isSettledSnapshot(snapshot, league) {
  * every edition did before this rule. The same goes for an order saved with a
  * playoff line for a league that has no playoffs. A bench pain award saved before it
  * checked positions is worked out again from the week's own records
- * (week.mjs#withLegalBenchPain). Nothing is written, and `kept` says so.
+ * (week.mjs#withLegalBenchPain), and a best ball week saved with fields that
+ * judge a lineup is read without them (week.mjs#withoutLineupJudgements).
+ * Nothing is written, and `kept` says so.
  */
 async function readSettledWeek({ provider, store, assets, league, teams, players, week, config, tradedPicks, snapshot }) {
   const raw = store.loadRaw(league.season, week);
@@ -1305,7 +1315,10 @@ async function readSettledWeek({ provider, store, assets, league, teams, players
   const draftOrder = savedOrder ?? readDraftOrder({ league, teams, config, tradedPicks });
   return {
     // A multi-week week's snapshot has no analysis, only the marker.
-    analysis: withLegalBenchPain(snapshot.analysis, league.startingSlots) ?? null,
+    analysis:
+      (wasBestBall(snapshot, league.bestBall)
+        ? withoutLineupJudgements(snapshot.analysis)
+        : withLegalBenchPain(snapshot.analysis, league.startingSlots)) ?? null,
     ...(snapshot.multiWeekMatchup ? { multiWeekMatchup: snapshot.multiWeekMatchup } : {}),
     transactions,
     ...(transactionsUnavailable ? { transactionsUnavailable } : {}),
@@ -1380,8 +1393,24 @@ export async function captureWeek({
   // every edition that reads the week's analysis refuses it
   // (docs/plans/espn-football.md, decision 12).
   const multiWeekMatchup = weekData.multiWeekMatchup ?? null;
-  const analysis = multiWeekMatchup ? null : analyzeWeek({ league, teams, rosters: weekData.rosters, players, week });
-  const played = analysis ? analysis.teamWeeks.some((entry) => entry.points > 0) : false;
+  // Settled once Sleeper has scored the week: from then on this capture is the
+  // week's record (isSettledSnapshot).
+  const settled = Number.isInteger(league.lastScoredWeek) && week <= league.lastScoredWeek;
+  const analysis = multiWeekMatchup
+    ? null
+    : analyzeWeek({ league, teams, rosters: weekData.rosters, players, week, settled });
+  // A best ball team whose lineup so far is not known has no points to go by,
+  // but its players' points still say the week has begun.
+  const unknownScores = new Set(
+    (analysis?.teamWeeks ?? []).filter((entry) => entry.points === null).map((entry) => entry.rosterId),
+  );
+  const played = analysis
+    ? analysis.teamWeeks.some((entry) => entry.points > 0) ||
+      weekData.rosters.some(
+        (roster) =>
+          unknownScores.has(roster.rosterId) && Object.values(roster.playerPoints ?? {}).some((points) => points > 0),
+      )
+    : false;
 
   // Who is still in the league, and how close each survivor is to joining
   // them, for the formats where that changes. Built from the weeks already
@@ -1398,10 +1427,7 @@ export async function captureWeek({
         {
           week,
           played,
-          scores: analysis.teamWeeks.map((entry) => ({
-            rosterId: entry.rosterId,
-            points: entry.points,
-          })),
+          scores: weekScoresOf(analysis),
         },
       ]
     : null;
@@ -1458,10 +1484,6 @@ export async function captureWeek({
   // was projected then, not recomputed from later standings.
   const draftOrder = readDraftOrder({ league, teams, config, tradedPicks });
 
-  // Settled once Sleeper has scored the week: from then on this capture is the
-  // week's record (isSettledSnapshot).
-  const settled = Number.isInteger(league.lastScoredWeek) && week <= league.lastScoredWeek;
-
   const snapshotPath = store.saveSnapshot(league.season, week, {
     week,
     season: league.season,
@@ -1473,7 +1495,12 @@ export async function captureWeek({
     ...(backfilled ? { backfilled: true } : {}),
     // What the status report (src/inspect.mjs) names the league by offline:
     // a snapshot is the only thing a league file carries that saw the league.
-    league: { name: league.name ?? null, detectedFormat: league.format?.detectedType ?? null },
+    // `bestBall` is the setting this week was read under (wasBestBall).
+    league: {
+      name: league.name ?? null,
+      detectedFormat: league.format?.detectedType ?? null,
+      bestBall: league.bestBall === true,
+    },
     teams: teams.map((team) => ({
       rosterId: team.rosterId,
       name: team.name,

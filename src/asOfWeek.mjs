@@ -32,6 +32,8 @@
  * src/pipeline.mjs#readLeagueAsOf hands it the saved weeks.
  */
 
+import { wasBestBall } from './analysis/week.mjs';
+
 /**
  * The editions built as of their week when that week is past. The others are
  * left as they are: a transaction edition is about moves judged on today's
@@ -106,6 +108,9 @@ function addResult(record, result) {
  * saved as not played had no games and counts nothing. `potentialPoints` is
  * null for a roster with a week whose best lineup could not be known.
  *
+ * A best ball week (its snapshot's `league.bestBall`, else `bestBall`, the
+ * league's setting now) adds the team's points: its best lineup is its lineup.
+ *
  * With `medianGame` (the league's flag) each counted week also gives every team
  * a result against the week's median score; points are still counted once.
  * `weekScores` is then each week's scores as the provider reported them,
@@ -121,6 +126,7 @@ export function recordsThrough({
   snapshots,
   throughWeek,
   playoffWeekStart = null,
+  bestBall = false,
   medianGame = false,
   weekScores = null,
 }) {
@@ -158,15 +164,17 @@ export function recordsThrough({
     }
     countedWeeks.push(week);
     for (const { rosterId, result } of againstMedian) addResult(entryFor(rosterId).record, result);
+    const bestBallWeek = wasBestBall(snapshot, bestBall);
     for (const side of snapshot.analysis.teamWeeks ?? []) {
       const entry = entryFor(side.rosterId);
+      const potential = bestBallWeek ? side.points : side.potentialPoints;
       addResult(entry.record, side.result);
       entry.pointsFor += side.points ?? 0;
       entry.pointsAgainst += side.opponentPoints ?? 0;
       entry.potentialPoints =
-        entry.potentialPoints === null || typeof side.potentialPoints !== 'number'
+        entry.potentialPoints === null || typeof potential !== 'number'
           ? null
-          : entry.potentialPoints + side.potentialPoints;
+          : entry.potentialPoints + potential;
     }
   }
   for (const entry of byRosterId.values()) {

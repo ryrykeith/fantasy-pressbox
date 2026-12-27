@@ -39,6 +39,8 @@ function gradeMatchupPrediction(prediction, results) {
   const a = results.find(prediction.team_a, prediction.roster_a);
   const b = results.find(prediction.team_b, prediction.roster_b);
   if (!a || !b) return { ...prediction, graded: false, reason: 'team not found in results' };
+  // A best ball team whose lineup so far cannot be worked out (src/analysis/week.mjs).
+  if (a.points === null || b.points === null) return { ...prediction, graded: false, reason: 'a score is not known' };
   const actualWinner =
     a.points === b.points ? null : a.points > b.points ? prediction.team_a : prediction.team_b;
   // Who won is settled by roster, not by spelling: a team renamed between the

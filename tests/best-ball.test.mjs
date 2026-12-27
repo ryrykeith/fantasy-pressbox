@@ -70,7 +70,14 @@ test('doctor names best ball on its Format line, and prints an ordinary league a
   assert.equal(doctorFormatLine({}), '  Format             Redraft (detected from Sleeper)');
 });
 
-test('best ball changes no prompt or context yet', async () => {
+/** A context without the fields and awards that judge a lineup, which a best ball week never has. */
+const JUDGEMENTS = new Set(['potentialPoints', 'lineupEfficiency', 'bestPossibleLineup', 'benchPain', 'managerOfTheWeek', 'lineupMalpractice']);
+function withoutWeekJudgements(context) {
+  const strip = (value) => JSON.parse(JSON.stringify(value, (key, inner) => (JUDGEMENTS.has(key) ? undefined : inner)));
+  return { ...context, ...(context.previousWeek ? { previousWeek: strip(context.previousWeek) } : {}), ...(context.thisWeek ? { thisWeek: strip(context.thisWeek) } : {}) };
+}
+
+test('best ball leaves the lineup judgements out of a context and changes nothing else yet', async () => {
   const realFetch = globalThis.fetch;
   const build = async (task, settings) => {
     installFakeSleeper({ settings });
@@ -86,12 +93,21 @@ test('best ball changes no prompt or context yet', async () => {
     });
     return {
       context: { ...context, generatedAt: 'NOW' },
-      prompt: prompt.replaceAll(context.generatedAt, 'NOW'),
+      // The words around the data, which is compared above.
+      prompt: prompt.replaceAll(context.generatedAt, 'NOW').replace(/\n```json\n\{[\s\S]*?\n```/, ''),
     };
   };
   try {
     for (const task of ['preview', 'rankings']) {
-      assert.deepEqual(await build(task, { best_ball: 1 }), await build(task, {}), task);
+      const bestBall = await build(task, { best_ball: 1 });
+      const ordinary = await build(task, {});
+      assert.equal(bestBall.prompt, ordinary.prompt, task);
+      // Through JSON, as the prompt carries it: an undefined field is no field.
+      assert.deepEqual(
+        JSON.parse(JSON.stringify(bestBall.context)),
+        JSON.parse(JSON.stringify(withoutWeekJudgements(ordinary.context))),
+        task,
+      );
     }
   } finally {
     globalThis.fetch = realFetch;

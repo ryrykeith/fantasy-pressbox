@@ -269,6 +269,8 @@ function teamWeekView(side, { includeRecord = true } = {}) {
     team: side.team,
     manager: side.manager,
     points: side.points,
+    // Why `points` is null: a best ball lineup that cannot be worked out.
+    ...(side.pointsUnavailable ? { pointsUnavailable: side.pointsUnavailable } : {}),
     ...(includeRecord
       ? { record: formatRecord(side.record) }
       : {}),
@@ -2033,6 +2035,7 @@ export function buildContext({
   // hiding them would have it deny a game its readers watched, so it gets them
   // as points so far: never a result, a margin, a leader or an award.
   const teamsWithoutLineup = [];
+  const lineupsUnknown = [];
   if (upcomingAnalysis && headToHead) {
     const underway = task === 'preview' && !asOf && weekUnderway !== null;
     if (underway) {
@@ -2056,13 +2059,14 @@ export function buildContext({
         ...(inBracket ? bracketGameView(inBracket, playoff) : {}),
         teams: game.teams.map((side) => {
           const starters = upcomingStarters(side, teamsOnBye, { underway });
-          if (!starters) teamsWithoutLineup.push(side.team);
+          if (side.pointsUnavailable) lineupsUnknown.push(`${side.team}: ${side.pointsUnavailable}`);
+          else if (!starters) teamsWithoutLineup.push(side.team);
           return {
             team: side.team,
             manager: side.manager,
             record: formatRecord(side.record),
             ...(seedOf(side.rosterId) !== null ? { seed: seedOf(side.rosterId) } : {}),
-            ...(underway ? { pointsSoFar: side.points } : {}),
+            ...(underway && side.points !== null ? { pointsSoFar: side.points } : {}),
             ...(starters ? { starters } : {}),
           };
         }),
@@ -2328,6 +2332,7 @@ export function buildContext({
     transactionsUnavailable,
     futureDraftCapitalUnavailable,
     teamsWithoutLineup,
+    lineupsUnknown,
     bracket: task === 'preview' || task === 'recap' ? bracket : null,
     league,
     players,
@@ -2393,6 +2398,7 @@ function describeMissingContext({
   transactionsUnavailable = false,
   futureDraftCapitalUnavailable = null,
   teamsWithoutLineup = [],
+  lineupsUnknown = [],
   bracket = null,
   league = null,
   players = {},
@@ -2538,11 +2544,15 @@ function describeMissingContext({
     });
   }
 
-  // A manager who has not set a lineup yet: there is nobody to name.
-  if (teamsWithoutLineup.length) {
+  // A manager who has not set a lineup yet, or a best ball lineup that cannot
+  // be worked out: there is nobody to name.
+  if (teamsWithoutLineup.length || lineupsUnknown.length) {
     missing.push({
       field: 'startingLineups',
-      why: `No starting lineup is set for: ${teamsWithoutLineup.join(', ')}.`,
+      why: [
+        ...(teamsWithoutLineup.length ? [`No starting lineup is set for: ${teamsWithoutLineup.join(', ')}.`] : []),
+        ...lineupsUnknown,
+      ].join(' '),
       instruction:
         'Name none of the players on these teams and do not guess who will start. ' +
         'Preview their side of the game from their record and what the context says about the team.',

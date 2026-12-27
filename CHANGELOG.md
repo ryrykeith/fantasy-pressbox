@@ -5,6 +5,18 @@ also tagged `v<version>` with a GitHub release.
 
 ## Unreleased
 
+- **Fixed**: a best ball week no longer judges lineups nobody set. Sleeper picks
+  each team's best lineup after the games, so "manager of the week", "lineup
+  malpractice" and "bench pain" went to whichever team sorted first.
+  - Those three awards, lineup efficiency and potential points are left out of a
+    best ball week.
+  - While a week is being played, each team's points are its best lineup so far.
+    Sleeper sends a placeholder until the week is scored, which can be far too
+    low.
+  - If a player has no position on file, his team's score so far is given as not
+    known, with the reason.
+  - Weeks already saved are corrected as they are read. Their files are not
+    changed.
 - **Fixed**: a Sleeper league with no playoffs is read as having none. Its
   playoffs were taken to start before week 1, so an edition built for a past
   week had no records.

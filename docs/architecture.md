@@ -1294,12 +1294,43 @@ reads out of these snapshots, so a rename between the two captures would have
 erased it. The same applied to any edition run with an old `--week`.
 
 Snapshots written before the flag count as settled when they have scores for a
-week Sleeper has since scored. The rule errs toward keeping history. Two
-values are still computed for a settled week as it is read, and neither is
-written back: a projected draft order the snapshot never recorded, which is
-what every edition did before, and a bench pain award saved before the award
-checked positions (`withLegalBenchPain` in `src/analysis/week.mjs`), worked out
-again from the starters and top 5 bench players the snapshot holds.
+week Sleeper has since scored. The rule errs toward keeping history. Three
+things are still changed in a settled week as it is read, and none is written
+back:
+
+- a projected draft order the snapshot never recorded is computed, which is
+  what every edition did before;
+- a bench pain award saved before the award checked positions
+  (`withLegalBenchPain` in `src/analysis/week.mjs`) is worked out again from
+  the starters and top 5 bench players the snapshot holds;
+- a best ball week saved with lineup efficiency, potential points or the awards
+  built on them is read without them (`withoutLineupJudgements`).
+
+### Best ball weeks
+
+In a best ball league (`league.bestBall`, [`best-ball.md`](best-ball.md))
+nobody sets a lineup, so `analyzeWeek` judges none: no side has
+`potentialPoints`, `lineupEfficiency` or `optimalLineup`, and `benchPain`,
+`managerOfTheWeek` and `lineupMalpractice` are absent, not null.
+`benchHighlights` stays, as points that did not count.
+
+- **A settled week** has Sleeper's starters and points, which are the best
+  lineup.
+- **Any other week** has each team's best lineup so far, worked out from every
+  player's points, less anyone in a reserve or taxi slot. Sleeper's own starters
+  and total are a placeholder until the week settles and are never read. The
+  analysis is marked `notFinal: true`.
+- **A lineup that cannot be worked out** (a player with no position on file)
+  gives that team `points: null`, no starters, and `pointsUnavailable` with the
+  reason. Its game has no result or margin, and the week has no awards and no
+  ranks in `scoringOrder`, since any of them could turn on the missing score.
+  The elimination ledger leaves the team out of the week and warns.
+
+Each snapshot saves the setting it was read under as `league.bestBall`, because
+a league can switch in mid-season and Sleeper reports only today's. A saved week
+is read by its own flag, and one without it by the league's current setting
+(`wasBestBall`). Season potential points counted from saved weeks
+(`recordsThrough`) add a best ball week's points.
 
 ### Raw bundles carry their provider
 

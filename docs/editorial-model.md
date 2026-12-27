@@ -304,6 +304,9 @@ bench player in, a starter (or an empty slot) out, with the starters who stay
 still able to fill the league's slots. A benched QB never replaces a running
 back in a one-QB league. No such swap in the league, no award.
 
+A best ball league has no Manager of the Week, Lineup Malpractice or Bench
+Pain. Lineups set themselves there, so nobody set a good one or a bad one.
+
 ## Platform behaviour
 
 ### Sleeper
