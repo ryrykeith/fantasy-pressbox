@@ -14,6 +14,29 @@
  */
 import { WEEK_STATUS } from './analysis/elimination.mjs';
 
+/**
+ * The line doctor prints under Format when the provider runs the league as
+ * Chopped, its own guillotine, or null for every other league.
+ *
+ * @param league   a normalized league: `providerChops` and `format`
+ * @param provider the platform's display name
+ */
+export function describeProviderChops(league, { provider = 'Sleeper' } = {}) {
+  const guillotine = league.format?.type === 'guillotine';
+  if (league.providerChops === 'reported') {
+    const runs = `${provider} runs this league as Chopped`;
+    return guillotine ? `${runs}.` : `${runs}: LEAGUE_FORMAT in .env should be guillotine.`;
+  }
+  if (league.providerChops === 'off') {
+    const byHand = guillotine ? '' : 'declare LEAGUE_FORMAT=guillotine and ';
+    return (
+      `${provider} calls this league Chopped but eliminates nobody. ` +
+      `If it chops by hand, ${byHand}write each week in config/guillotine.yml.`
+    );
+  }
+  return null;
+}
+
 /** One line per week, in the terms the ledger settled it. */
 function weekLine(record) {
   const prefix = `                     week ${record.week}`;

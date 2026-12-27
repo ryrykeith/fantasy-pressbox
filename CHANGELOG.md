@@ -76,6 +76,10 @@ also tagged `v<version>` with a GitHub release.
     results a week read as playoff games counted into the record.
   - The prompt says that a record counts two results a week. Other leagues'
     prompts are unchanged.
+- **`doctor` recognises Sleeper's own Chopped leagues.** A line under Format says
+  Sleeper runs the league as Chopped, and to set `LEAGUE_FORMAT` to guillotine
+  if it is anything else. If Sleeper calls the league Chopped but eliminates
+  nobody, it says what to do if you chop by hand. No edition changes.
 
 ## 0.4.0
 

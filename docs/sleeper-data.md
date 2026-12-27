@@ -73,10 +73,20 @@ opponent still gets a median result.
 
 ### Chopped leagues, Sleeper's own guillotine
 
-**Nothing in the code reads the fields below yet.** `detectFormatType` still
-calls such a league redraft, and the README and comments in `src` still say
-Sleeper cannot report a guillotine league. The plan is in
-`.rex/changes/sleeper-reports-its-own-chopped-leagues`.
+**What is read** (`src/sleeper/normalize.mjs`):
+
+- `normalizeLeague` returns `providerChops`: `'reported'` when `type` is 3,
+  `'off'` when it is 3 and `disable_elimination` is set, null for any other
+  league. `last_chopped_leg` is not read.
+- `normalizeTeams` returns `choppedWeek`: `eliminated` when it is a whole number
+  above 0, else null.
+
+Only `doctor` uses them so far, and only `providerChops`: a line under Format
+says Sleeper runs the league as Chopped, and that `LEAGUE_FORMAT` should be
+guillotine when it is anything else. No format, ledger or prompt changes.
+`detectFormatType` still calls such a league redraft, and the README and
+comments in `src` still say Sleeper cannot report a guillotine league. The plan
+is in `.rex/changes/sleeper-reports-its-own-chopped-leagues`.
 
 Sleeper runs guillotine leagues itself and calls them Chopped. Its
 [help page](https://support.sleeper.com/en/articles/12005468-introduction-to-chopped-leagues)

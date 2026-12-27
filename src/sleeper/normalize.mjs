@@ -225,6 +225,25 @@ export function detectFormatType(league) {
   return dynasty ? 'dynasty' : 'redraft';
 }
 
+/** `settings.type` for a league Sleeper runs as Chopped, its own guillotine. */
+const CHOPPED_LEAGUE_TYPE = 3;
+
+/**
+ * Whether Sleeper runs this league as Chopped (docs/sleeper-data.md, "Chopped
+ * leagues"): 'reported' when it does, 'off' when the league is Chopped but
+ * Sleeper eliminates nobody, null for every other league. A new league has no
+ * `last_chopped_leg` until its first chop, so that field is not asked for.
+ */
+function providerChopsOf(settings) {
+  if (settings.type !== CHOPPED_LEAGUE_TYPE) return null;
+  return settings.disable_elimination ? 'off' : 'reported';
+}
+
+/** The week Sleeper says a team was chopped, or null. */
+function choppedWeekOf(settings) {
+  return Number.isInteger(settings.eliminated) && settings.eliminated > 0 ? settings.eliminated : null;
+}
+
 /**
  * @param league raw Sleeper league payload
  * @param declaredFormatType what the operator declared, if anything; it wins
@@ -267,6 +286,9 @@ export function normalizeLeague(league, { declaredFormatType = null } = {}) {
     medianGame: settings.league_average_match === 1,
     tradeDeadline: settings.trade_deadline ?? null,
     waiverBudget: settings.waiver_budget ?? null,
+    // What Sleeper says, not the resolved format, so it stays out of `format`:
+    // that object is printed whole in every prompt.
+    providerChops: providerChopsOf(settings),
     // What kind of league this is, and how points are scored in it, are two
     // different questions: a guillotine league can be superflex and TE premium
     // at the same time. Keeping the modifiers in their own sub-object stops
@@ -308,6 +330,7 @@ export function normalizeTeams({ rosters, users }) {
       seasonPointsAgainst: points(settings.fpts_against, settings.fpts_against_decimal),
       seasonPotentialPoints: points(settings.ppts, settings.ppts_decimal),
       waiverBudgetUsed: settings.waiver_budget_used ?? 0,
+      choppedWeek: choppedWeekOf(settings),
       playerIds: roster.players || [],
       // Lined up with the starting slots; null is an empty slot.
       starterIds: starterIdsOf(roster.starters),

@@ -47,7 +47,7 @@ import {
 import { copyLeagueWorkspace, isLeagueWorkspace, requireLeagueWorkspace } from './workspace.mjs';
 import { describeFormat, hasFutureDraftCapital, UNDETECTABLE_FORMAT_TYPES } from './format.mjs';
 import { describeScoringSummary, describeUnmodelledScoring } from './scoringReport.mjs';
-import { describeEliminationLedger } from './eliminationReport.mjs';
+import { describeEliminationLedger, describeProviderChops } from './eliminationReport.mjs';
 import { describeDraftOrder } from './rookieDraft.mjs';
 import { describeProspectBoard } from './prospectBoard.mjs';
 import {
@@ -444,6 +444,8 @@ async function commandDoctor(config) {
     say(`                     Set LEAGUE_FORMAT in .env if that is wrong ` +
         `(${UNDETECTABLE_FORMAT_TYPES.join(', ')} can only be declared)`);
   }
+  const chops = describeProviderChops(league, { provider: providerDisplayName(league.provider) });
+  if (chops) say(`                     ${chops}`);
   try {
     const { preset, weights } = resolveRankingChoice(config.rankings, league.format.type);
     const chosenBy = preset ? `the ${preset} preset` : 'the league\'s own weights';
