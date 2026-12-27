@@ -9,13 +9,14 @@
  *
  * - The league ID is checked against Sleeper before it is accepted, and the
  *   league's name, season and size are shown back.
- * - The format is always declared. Sleeper's reading is offered first, but it
- *   can never report a guillotine league, so this question is the only way a
- *   chopped league is covered as one.
+ * - The format is always declared. Sleeper's reading is offered first. It
+ *   reports a guillotine league only when it runs the chops itself (Chopped),
+ *   so one run by hand has to be chosen here.
  * - The scoring Sleeper reports is shown back for confirmation, because a
  *   misread there degrades every edition afterwards with nothing to say so.
  * - A dynasty league is asked how its rookie draft is ordered; a guillotine
- *   league gets the elimination ledger to fill in.
+ *   league gets the elimination ledger, to fill in or, when Sleeper reports
+ *   the chops, to correct one.
  *
  * Every answer is read with the parser the config loader uses (src/init.mjs),
  * and the finished folder is loaded with loadConfig before setup says it is
@@ -681,7 +682,16 @@ async function main() {
       defaultFormatType({ detectedType, existing: existing.LEAGUE_FORMAT, formats: ESPN_FORMAT_TYPES }),
     );
   } else {
-    if (detectedType !== 'guillotine') {
+    const defaultType = defaultFormatType({ detectedType, existing: existing.LEAGUE_FORMAT });
+    if (league.providerChops === 'reported') {
+      if (defaultType !== detectedType) {
+        say(`LEAGUE_FORMAT in your .env says ${defaultType}, so the two differ. Your setting is kept`);
+        say(`unless you choose ${detectedType} here.`);
+      }
+    } else if (league.providerChops === 'off') {
+      say(`${leagueProvider.displayName} calls it Chopped, but eliminates nobody there. If your league chops`);
+      say('teams by hand, choose guillotine here.');
+    } else {
       say(`${leagueProvider.displayName} cannot tell a guillotine league from an ordinary one, because the`);
       say('commissioner runs it by hand. If yours is one, choose it here.');
     }
@@ -689,7 +699,7 @@ async function main() {
     formatType = await askChoice(
       'Which kind of league is it?',
       formatChoices({ detectedType, currentType, providerName: leagueProvider.displayName }),
-      defaultFormatType({ detectedType, existing: existing.LEAGUE_FORMAT }),
+      defaultType,
     );
   }
 
@@ -723,12 +733,21 @@ async function main() {
     rookieDraftText = await askRookieDraft({ draftPath, league, leagueName: displayName });
   } else if (formatType === 'guillotine') {
     heading('Your eliminations');
-    say('Sleeper keeps no record of who has been chopped. Fantasy Pressbox works it');
-    say('out from the scores, but the weeks you write down always win, so keep the');
-    say(`ledger up to date in ${guillotinePath}:`);
+    const reported = league.providerChops === 'reported';
+    if (reported) {
+      say('Sleeper reports who is chopped each week, and Fantasy Pressbox reads it from');
+      say('there. You only need the ledger to correct a week, because a week you write');
+      say(`down always wins. It is ${guillotinePath}:`);
+    } else {
+      say('Sleeper keeps no record of who has been chopped. Fantasy Pressbox works it');
+      say('out from the scores, but the weeks you write down always win, so keep the');
+      say(`ledger up to date in ${guillotinePath}:`);
+    }
     say(dim('  one line per week — the week number, then the team as Sleeper shows it.'));
     writeGuillotine = !existsSync(guillotinePath);
-    say(writeGuillotine ? 'Setup writes the empty ledger for you to fill in.' : 'The ledger already there is kept as it is.');
+    if (!writeGuillotine) say('The ledger already there is kept as it is.');
+    else if (reported) say('Setup writes it empty, and it can stay that way.');
+    else say('Setup writes the empty ledger for you to fill in.');
   }
 
   heading('Writing the posts');

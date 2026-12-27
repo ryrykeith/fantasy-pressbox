@@ -68,10 +68,13 @@ next. A real environment variable still overrides the file.
 
 `init` makes the folder and runs `setup.mjs` in it. Setup asks for the league
 (confirmed against the provider at entry, through `lookupLeague`), declares the format (Sleeper's reading is
-offered first, but guillotine can only be chosen), shows the scoring profile
-back, then asks what that format needs: a dynasty league's rookie draft order
-from common presets, its later-round order and tank watch start week; a
-guillotine league gets the empty `guillotine.yml` ledger. Every answer is read
+offered first; it is guillotine when Sleeper runs the league as Chopped, and a
+guillotine league run by hand has to be chosen; when `.env` already declares
+something else for a Chopped league, that stays the default and setup says the
+two differ), shows the scoring profile back, then asks what that format needs:
+a dynasty league's rookie draft order from common presets, its later-round
+order and tank watch start week; a guillotine league gets the empty `guillotine.yml` ledger, which setup says is
+only for corrections when Sleeper reports the chops. Every answer is read
 by the parser `loadConfig` uses (`src/init.mjs`), the rookie draft file is read
 back through them before it is written, and the finished folder is loaded with
 `loadConfig` before setup reports success. It never writes a prospect board:
@@ -264,7 +267,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/fantasycalc/client.mjs` | FantasyCalc trade values: query from the league's format and scoring, fetch, normalize. FantasyCalc field names stop here, as Sleeper's stop at `src/sleeper/` |
 | `src/eliminationReport.mjs` | The elimination ledger as `doctor` prints it |
 | `src/scoringReport.mjs` | The scoring-profile lines `doctor` prints |
-| `src/inspect.mjs` | `inspectLeague` and `inspectLeagueFile`: one status report for `doctor` and the website. No `node:` imports |
+| `src/inspect.mjs` | `inspectLeague` and `inspectLeagueFile`: one status report for `doctor` and the website. `format.detected` can be `guillotine` (a league Sleeper runs as Chopped); with nothing declared, the weekly editions are then the survival ones. No `node:` imports |
 | `src/storeCore.mjs` | The store's methods (raw, snapshots, rankings, predictions, market values, tank watch, imported league, and each recorded edition's whole reply) over a back end, and `createMemoryStore`. No `node:` imports |
 | `src/leagueFile.mjs` | The league file: one versioned JSON file holding a league's history and settings, which the website and the CLI share ([The league file](#the-league-file)). Schema, validator, migration, the folder mapping both ways, and the stripping of people from saved ESPN pages. No `node:` imports |
 | `src/leagueFolder.mjs` | The disk half of `export-league` and `import-league`: reads a league folder's files (only those the mapping reads) and writes a league file's folder without overwriting anything |

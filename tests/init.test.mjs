@@ -62,11 +62,15 @@ test('every format is offered, guillotine under the names a chopped league knows
   assert.match(choices.find((choice) => choice.value === 'redraft').label, /what Sleeper reports/);
 });
 
-test('Sleeper never marks guillotine as its reading; a declared one is marked current', () => {
+test('guillotine is marked as what Sleeper reports only when it is; a declared one is marked current', () => {
   const choices = formatChoices({ detectedType: 'redraft', currentType: 'guillotine' });
   const guillotine = choices.find((choice) => choice.value === 'guillotine').label;
   assert.match(guillotine, /\(current\)/);
   assert.doesNotMatch(guillotine, /what Sleeper reports/);
+
+  const chopped = formatChoices({ detectedType: 'guillotine', currentType: 'redraft' }).map((choice) => choice.label);
+  assert.deepEqual(chopped.map((label) => /what Sleeper reports/.test(label)), [false, false, true]);
+  assert.match(chopped[1], /\(current\)/);
 });
 
 test('the format offered first is the declared one, else Sleeper\'s reading', () => {
@@ -184,9 +188,22 @@ const MID_SEASON_ID = '333333333333';
 // Renewed every year since 2023: each season names the one before.
 const RENEWED_ID = '444444444444';
 const BROKEN_ID = '555555555555';
+// Leagues Sleeper runs as Chopped: chopping teams, and with eliminations off.
+const CHOPPED_ID = '666666666666';
+const CHOPPED_OFF_ID = '777777777777';
+const choppedLeague = (id, name, settings = {}) => ({
+  league_id: id,
+  name,
+  season: '2026',
+  settings: { type: 3, num_teams: 16, playoff_week_start: 0, ...settings },
+  scoring_settings: { rec: 1, pass_td: 4 },
+  roster_positions: ['QB', 'RB', 'WR', 'TE', 'FLEX', 'BN'],
+});
 const renewedSeason = (season, previous) => ({ league_id: `44444444${season}`, season: String(season), previous_league_id: previous });
 
 const LEAGUES = {
+  [CHOPPED_ID]: choppedLeague(CHOPPED_ID, 'Invented Chopping Block'),
+  [CHOPPED_OFF_ID]: choppedLeague(CHOPPED_OFF_ID, 'Invented Blunt Axe', { disable_elimination: 1 }),
   [DYNASTY_ID]: {
     league_id: DYNASTY_ID,
     name: 'Test Dynasty League',
@@ -374,6 +391,106 @@ test('a chopped league can be declared guillotine, and gets the empty ledger to 
   assert.deepEqual(config.guillotine.eliminations, []);
   assert.match(result.stdout, /survival-preview/);
   assert.equal(existsSync(join(workspace, 'config', 'rookie-draft.yml')), false);
+});
+
+/** The part of setup's output under the heading `title`, up to the next heading. */
+function section(stdout, title) {
+  const from = stdout.indexOf(`. ${title}\n`);
+  assert.notEqual(from, -1, stdout);
+  const next = stdout.slice(from).search(/\n\n\d+\. /);
+  return stdout.slice(from, next === -1 ? undefined : from + next);
+}
+
+// id, yes, name, format, scoring, first season, provider, tone, length
+const choppedAnswers = (id, format = '') => [id, '', '', format, '', '', '', '', ''];
+
+test('a league Sleeper runs as Chopped is offered guillotine as the default, with nothing new asked', () => {
+  const workspace = tempDir();
+  const result = runSetup(choppedAnswers(CHOPPED_ID), { workspace });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const kind = section(result.stdout, 'What kind of league it is');
+  assert.match(kind, /Sleeper's settings say this is a guillotine league\./);
+  assert.match(kind, /3\) Guillotine .*\(what Sleeper reports\)/);
+  assert.match(kind, /Choose 1-3 \[3\]/);
+  assert.doesNotMatch(kind, /differ/);
+  assert.doesNotMatch(result.stdout, /cannot tell|keeps no record/);
+
+  const chops = section(result.stdout, 'Your eliminations');
+  assert.match(chops, /Sleeper reports who is chopped each week/);
+  assert.match(chops, /only need the ledger to correct a week/);
+  assert.match(chops, /Setup writes it empty, and it can stay that way\./);
+  assert.equal(
+    readFileSync(join(workspace, 'config', 'guillotine.yml'), 'utf8'),
+    readFileSync(join(PACKAGE_ROOT, 'config', 'guillotine.yml'), 'utf8'),
+  );
+  assert.equal(loadConfig({ workspaceRoot: workspace }).leagueFormat, 'guillotine');
+  assert.match(result.stdout, /survival-preview/);
+});
+
+test('a Chopped league already declared redraft keeps redraft as the default, and is told the two differ', () => {
+  const workspace = tempDir();
+  writeFileSync(join(workspace, '.env'), `SLEEPER_LEAGUE_ID=${CHOPPED_ID}\nLEAGUE_FORMAT=redraft\n`);
+  const kept = runSetup([...choppedAnswers(''), 'y'], { workspace });
+  assert.equal(kept.status, 0, kept.stdout + kept.stderr);
+  const kind = section(kept.stdout, 'What kind of league it is');
+  assert.match(kind, /say this is a guillotine league\.\nLEAGUE_FORMAT in your \.env says redraft, so the two differ\./);
+  assert.match(kind, /2\) Redraft .*\(current\)/);
+  assert.match(kind, /3\) Guillotine .*\(what Sleeper reports\)/);
+  assert.match(kind, /Choose 1-3 \[2\]/);
+  assert.doesNotMatch(kind, /cannot tell/);
+  assert.equal(loadEnvFile(join(workspace, '.env')).LEAGUE_FORMAT, 'redraft');
+  assert.equal(existsSync(join(workspace, 'config')), false);
+
+  const changed = runSetup([...choppedAnswers('', '3'), 'y'], { workspace });
+  assert.equal(changed.status, 0, changed.stdout + changed.stderr);
+  assert.equal(loadEnvFile(join(workspace, '.env')).LEAGUE_FORMAT, 'guillotine');
+
+  // Now that they agree, nothing is said about a difference, and the ledger is kept.
+  const again = runSetup([...choppedAnswers(''), 'y'], { workspace });
+  assert.equal(again.status, 0, again.stdout + again.stderr);
+  assert.doesNotMatch(again.stdout, /differ\./);
+  assert.match(again.stdout, /The ledger already there is kept as it is\./);
+});
+
+test('a Chopped league with eliminations off is offered redraft, and is told Sleeper eliminates nobody', () => {
+  const workspace = tempDir();
+  const result = runSetup(choppedAnswers(CHOPPED_OFF_ID), { workspace });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const kind = section(result.stdout, 'What kind of league it is');
+  assert.match(kind, /say this is a redraft league\.\nSleeper calls it Chopped, but eliminates nobody there\./);
+  assert.match(kind, /Choose 1-3 \[2\]/);
+  assert.doesNotMatch(kind, /cannot tell/);
+  assert.equal(loadEnvFile(join(workspace, '.env')).LEAGUE_FORMAT, 'redraft');
+
+  // Chopped by hand: the ledger is the operator's to keep, as in any other league.
+  const byHand = runSetup(choppedAnswers(CHOPPED_OFF_ID, '3'), { workspace: tempDir() });
+  assert.equal(byHand.status, 0, byHand.stdout + byHand.stderr);
+  assert.match(section(byHand.stdout, 'Your eliminations'), /Sleeper keeps no record of who has been chopped/);
+});
+
+test("an ordinary league's format and eliminations questions read as they always have", () => {
+  const workspace = tempDir();
+  const result = runSetup(choppedAnswers(REDRAFT_ID, '3'), { workspace });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const body = (title) => section(result.stdout, title).split('\n').slice(2).map((line) => line.trimEnd());
+  assert.deepEqual(body('What kind of league it is'), [
+    "Sleeper's settings say this is a redraft league.",
+    'Sleeper cannot tell a guillotine league from an ordinary one, because the',
+    'commissioner runs it by hand. If yours is one, choose it here.',
+    '',
+    'Which kind of league is it?',
+    '  1) Dynasty — you keep your players from season to season, and trade future draft picks',
+    '  2) Redraft — everyone drafts a new team every season, and plays a head-to-head matchup each week (what Sleeper reports)',
+    '  3) Guillotine (also called chopped or elimination) — no head-to-head matchups: the lowest scorer each week is eliminated and their players go to waivers',
+    'Choose 1-3 [2]:',
+  ]);
+  assert.deepEqual(body('Your eliminations'), [
+    'Sleeper keeps no record of who has been chopped. Fantasy Pressbox works it',
+    'out from the scores, but the weeks you write down always win, so keep the',
+    `ledger up to date in ${join(workspace, 'config', 'guillotine.yml')}:`,
+    '  one line per week — the week number, then the team as Sleeper shows it.',
+    'Setup writes the empty ledger for you to fill in.',
+  ]);
 });
 
 test('a redraft league writes no league config files at all', () => {

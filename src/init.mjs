@@ -135,9 +135,10 @@ export function expandHome(path, home) {
  * What each format is called in the question.
  *
  * Written for the person whose league it is, in the words their league uses.
- * Guillotine matters most: Sleeper cannot report it, so this question is the
- * only way a chopped league is ever covered as one, and its manager has to
- * recognise their league here under whatever name they know it by.
+ * Guillotine matters most: Sleeper reports only the leagues it chops itself,
+ * so for one run by hand this question is the only way it is ever covered as
+ * guillotine, and its manager has to recognise their league here under whatever
+ * name they know it by.
  */
 const FORMAT_CHOICE_LABELS = {
   dynasty: 'Dynasty — you keep your players from season to season, and trade future draft picks',
@@ -149,8 +150,9 @@ const FORMAT_CHOICE_LABELS = {
 
 /**
  * The format choices, with Sleeper's reading and the current declaration
- * marked. Sleeper never reports guillotine (src/sleeper/normalize.mjs), so that
- * option is never marked as detected: choosing it is always a declaration.
+ * marked. Guillotine is marked as detected only for a league Sleeper runs as
+ * Chopped with eliminations on (detectFormatType in src/sleeper/normalize.mjs);
+ * for one run by hand, only the operator's choice makes it guillotine.
  */
 export function formatChoices({
   detectedType,

@@ -96,6 +96,12 @@ also tagged `v<version>` with a GitHub release.
     team, a warning names both. So does a chop that was not the lowest score.
   - A past week no longer warns about teams chopped after it.
   - Leagues chopped by hand work as before.
+- **Changed: `init` offers guillotine as the default for a league Sleeper runs as
+  Chopped**, and says `config/guillotine.yml` is only for correcting a week.
+  - If your `.env` already sets another `LEAGUE_FORMAT`, that stays the default
+    and setup says the two differ.
+  - If Sleeper calls the league Chopped but eliminates nobody, setup says so.
+    Setup for other leagues is unchanged.
 - **Changed**: with no `LEAGUE_FORMAT` set, asking for a guillotine edition in a
   league that is not guillotine now reads the league before refusing. A format
   you set is still refused without contacting Sleeper, and nothing is saved

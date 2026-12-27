@@ -32,6 +32,7 @@ import {
   validateLeagueFile,
   workspaceFromLeagueFile,
 } from '../src/leagueFile.mjs';
+import { inspectLeagueFile } from '../src/inspect.mjs';
 import { LEAGUE_JSON_LIMITS } from '../src/lib/safeInput.mjs';
 import { parseYaml, stringifyYaml } from '../src/lib/yaml.mjs';
 import { createMemoryStore } from '../src/storeCore.mjs';
@@ -547,6 +548,33 @@ test('a Sleeper league folder exported and imported again has identical data/ fi
   assert.match(over.said, /already holds data\/rankings\/2026\/week-1\.json/);
   assert.equal(readFileSync(join(partial, 'data', 'rankings', '2026', 'week-1.json'), 'utf8'), '{}\n');
   assert.ok(!existsSync(join(partial, '.env')));
+});
+
+test('a Chopped league with no declared format is exported and imported undeclared, and detected when opened', () => {
+  const chopped = {
+    preload: FAKE_SLEEPER_API,
+    env: { FAKE_SLEEPER_LEAGUE_SETTINGS: '{"type":3}', FAKE_SLEEPER_ELIMINATED: '{"4":1}' },
+  };
+  const root = tempDir('pressbox-league-file-chopped-');
+  writeFileSync(join(root, '.env'), `SLEEPER_LEAGUE_ID=${FAKE_LEAGUE_ID}\n`);
+  ok(runCli(root, ['fetch', '--week', '1'], chopped));
+
+  const exportPath = join(root, 'league.json');
+  ok(runCli(root, ['export-league', exportPath]));
+  const file = parseLeagueFile(readFileSync(exportPath, 'utf8'));
+  assert.equal(file.settings.format, null);
+  const report = inspectLeagueFile(file);
+  assert.deepEqual(report.format, { declared: null, detected: 'guillotine', effective: 'guillotine', winner: 'detected' });
+  assert.deepEqual(report.thisWeek.missing.map((m) => m.task), ['survival-preview', 'survival-rankings']);
+
+  const copy = join(tempDir('pressbox-league-file-import-'), 'rebuilt');
+  ok(runCli(copy, ['import-league', exportPath]));
+  assert.equal(loadConfig({ workspaceRoot: copy }).leagueFormat, null);
+  assert.deepEqual(filesIn(join(copy, 'data')), filesIn(join(root, 'data'), { skip: ['cache', 'league-history'] }));
+
+  const doctor = ok(runCli(copy, ['doctor'], chopped));
+  assert.match(doctor.said, /Format +Guillotine \(detected from Sleeper\)/);
+  ok(runCli(copy, ['chop-recap', '--week', '1'], chopped));
 });
 
 test('an ESPN league file holds no member ID, owner or real name, and the rebuilt folder builds the same recap', async () => {
