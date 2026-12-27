@@ -39,6 +39,7 @@ export {
   looksCollapsed,
 } from '../validate.mjs';
 export { gradePredictions } from '../rankingGrades.mjs';
+export { replyCards } from '../replyCards.mjs';
 
 // Status
 export { inspectLeague } from '../inspect.mjs';

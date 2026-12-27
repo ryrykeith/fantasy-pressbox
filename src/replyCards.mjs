@@ -1,0 +1,385 @@
+/**
+ * Reads a short edition's reply and returns the image cards it makes
+ * (docs/plans/image-cards.md is the contract).
+ *
+ * The words come from the reply and are never cut or corrected. Every number
+ * comes from `cardFacts` or the reply's JSON block, never from its prose. What
+ * could not be read is null, with a note saying so.
+ *
+ * The reply is a stranger's text. Nothing here takes more than linear time on
+ * it, names from it are looked up in Maps and never used as object keys, and a
+ * note's reason never quotes it.
+ *
+ * Pure: no `node:` imports. Backticks (\x60) and lone opening brackets (\x5b,
+ * \x7b) are escaped in patterns, because tests/espn-coverage-matrix.test.mjs
+ * matches the braces in source files.
+ */
+import { catchUpLabel } from './promptContext.mjs';
+import { withMovement } from './rankingGrades.mjs';
+import { findJsonBlock, looksCollapsed, splitPosts } from './validate.mjs';
+
+/** The editions this reads so far. */
+const READERS = { rankings: rankingsCards };
+
+/** The most characters each part may run to, counted as checkPosts counts. */
+const LIMITS = { rankings: { headline: 70, body: 200, verdict: 60 } };
+
+/**
+ * @param {string} reply  the whole reply, JSON block included
+ * @param {object} edition  `task`, and the `context` and `cardFacts` that
+ *        prepareEdition returned for it
+ * @returns `{ status, label, cards, notes }`: status is `ready`, `none` or
+ *          `unsupported`; label is the catch-up line, or null; each note is
+ *          `{ code, post, field, reason }`
+ */
+export function replyCards(reply, { task, context, cardFacts } = {}) {
+  const short = context?.length === 'short' && context.outputFormat !== 'imessage';
+  if (!Object.hasOwn(READERS, task) || !short || cardFacts?.task !== task) {
+    return { status: 'unsupported', label: null, cards: [], notes: [] };
+  }
+  const label = catchUpLabel(task, context);
+  const { posts, block } = readReply(reply, label);
+  const notes = [];
+  const note = (code, post, field, reason) => notes.push({ code, post, field, reason });
+  if (looksCollapsed(posts.map((post) => post.text))) {
+    note('collapsed', null, null, 'The reply has no blank lines, as when it is highlighted and copied. Use the copy button.');
+  }
+  const cards = READERS[task]({ posts, block, cardFacts, note });
+  return { status: cards.length ? 'ready' : 'none', label, cards, notes };
+}
+
+/* ------------------------------------------------------------ the reply */
+
+/** A line that is only a code fence, with or without a language. */
+const FENCE_LINE = /^\x60{3,}[a-z]*$/i;
+
+/**
+ * The posts, numbered as splitPosts numbers them without the JSON block, and
+ * the block: `{ status: 'found', value }`, or `none` or `unreadable`.
+ */
+function readReply(reply, label) {
+  const found = findJsonBlock(reply ?? '');
+  const block = isBlock(found) ? found : { status: 'none' };
+  const text = block.status === 'none' ? found.text : found.text.slice(0, found.start) + found.text.slice(found.end);
+  const posts = splitPosts(text).map((post, index) => ({
+    post: index + 1,
+    text: post,
+    lines: contentLines(post, index === 0 ? label : null),
+  }));
+  return { posts, block };
+}
+
+/** Is the fence findJsonBlock chose really the block? A post in a fence of its own is not. */
+function isBlock(found) {
+  if (found.status === 'none') return false;
+  if (found.status === 'found') return typeof found.value === 'object' && found.value !== null;
+  const [opener, ...rest] = found.text.slice(found.start, found.end).trimStart().split('\n');
+  return /json/i.test(opener) || /^[\x5b\x7b]/.test(rest.join('\n').trimStart());
+}
+
+/** A post's lines without blank or fence lines at either end, or the catch-up label at the top. */
+function contentLines(text, label) {
+  const lines = text.split('\n');
+  const isWrapping = (line) => line === '' || FENCE_LINE.test(line);
+  let start = 0;
+  let end = lines.length;
+  while (start < end && (isWrapping(lines[start].trim()) || lines[start].trim() === label)) start += 1;
+  while (end > start && isWrapping(lines[end - 1].trim())) end -= 1;
+  return lines.slice(start, end);
+}
+
+/**
+ * Takes each label's line out of `lines`: its value is the rest of that line,
+ * or null when the label is missing or empty. A label's second line stays in
+ * the body, so no text is lost.
+ */
+function readParts(lines, labels) {
+  const parts = Object.fromEntries(labels.map((name) => [name, null]));
+  const taken = new Set();
+  const body = lines.filter((line) => {
+    const colon = line.indexOf(':');
+    const name = colon === -1 || colon > 40 ? null : line.slice(0, colon).trim().toLowerCase();
+    if (!labels.includes(name) || taken.has(name)) return true;
+    taken.add(name);
+    parts[name] = line.slice(colon + 1).trim() || null;
+    return false;
+  });
+  return { ...parts, body: body.join('\n').trim() || null };
+}
+
+/** Notes a part that is missing or over its limit. */
+function checkPart(field, text, limit, post, note) {
+  const name = field === 'body' ? 'The body' : field.toUpperCase();
+  if (text === null) {
+    note('missing_label', post, field, `${name} is missing.`);
+    return;
+  }
+  const length = [...text].length;
+  if (length > limit) note('over_length', post, field, `${name} is ${length} characters; the limit is ${limit}.`);
+}
+
+/* -------------------------------------------------- which team a line names */
+
+/** A name or line as it is compared: case, quote style, spacing and emoji variation selectors do not count. */
+function fold(text) {
+  return String(text)
+    .normalize('NFC')
+    .replace(/[\ufe0e\ufe0f\u200b\u2060\ufeff]/g, '')
+    .replace(/[\u2018\u2019\u201a\u201b\u2032\u02bc]/g, "'")
+    .replace(/[\u201c\u201d\u201e\u201f\u2033]/g, '"')
+    // Up, then down: a name printed in capitals may not lower to itself (ß is SS).
+    .toUpperCase()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** The most a header line can hold around a team name: rank, emoji, record, seed, score, arrow. */
+const MAX_AROUND_NAME = 120;
+
+/** Finds teams by name: `inLine` in a post's header line, `named` for a name on its own. */
+function teamFinder(teams) {
+  const byFolded = new Map();
+  const byExact = new Map();
+  const add = (map, key, rosterId) => map.set(key, [...(map.get(key) ?? []), rosterId]);
+  for (const { rosterId, team } of teams) {
+    if (!team || !fold(team)) continue;
+    add(byFolded, fold(team), rosterId);
+    add(byExact, team, rosterId);
+  }
+  const longest = Math.max(0, ...[...byFolded.keys()].map((name) => name.length));
+  const answer = (rosterIds) => {
+    if (!rosterIds) return { status: 'unknown' };
+    return rosterIds.length === 1 ? { status: 'found', rosterId: rosterIds[0] } : { status: 'ambiguous' };
+  };
+
+  return {
+    /** Spelled exactly as the league has it first, so two names that differ only by case are still told apart. */
+    named: (name) => {
+      if (typeof name !== 'string' && typeof name !== 'number') return answer();
+      const exact = answer(byExact.get(name));
+      return exact.status === 'found' ? exact : answer(byFolded.get(fold(name)));
+    },
+    inLine: (line) => {
+      if (line.length > 2 * (longest + MAX_AROUND_NAME)) return { status: 'unknown' };
+      const folded = fold(line);
+      if (folded.length > longest + MAX_AROUND_NAME) return { status: 'unknown' };
+      const hits = [...byFolded.keys()].flatMap((name) => placesNamed(folded, name));
+      const names = new Set(withoutOverruled(hits).map((hit) => hit.name));
+      if (names.size > 1) return { status: 'ambiguous' };
+      return answer(byFolded.get([...names][0]));
+    },
+  };
+}
+
+/** Everywhere `name` stands in the line whole, with only a header's other parts around it. */
+function placesNamed(line, name) {
+  const hits = [];
+  for (let start = line.indexOf(name); start !== -1; start = line.indexOf(name, start + 1)) {
+    const end = start + name.length;
+    const before = line.slice(0, start);
+    const after = line.slice(end);
+    if (isWhole(name, before, after) && isBeforeName(before) && isAfterName(after, name)) {
+      hits.push({ name, start, end, rankEmoji: !hasWords(name) && !hasWords(before) });
+    }
+  }
+  return hits;
+}
+
+/**
+ * The hits left once a longer name overrules one inside it ("Bench Mob" in
+ * "Bench Mob (and co)"), and an emoji that opens the line gives way to a name
+ * after it, being that team's rank emoji.
+ */
+function withoutOverruled(hits) {
+  return hits.filter(
+    (hit) =>
+      !hits.some(
+        (other) =>
+          (other.name.length > hit.name.length && other.start < hit.end && hit.start < other.end) ||
+          (hit.rankEmoji && other.start >= hit.end),
+      ),
+  );
+}
+
+const hasWords = (text) => /[\p{L}\p{N}]/u.test(text);
+
+/** False when the match is only part of a longer word, number or emoji. */
+function isWhole(name, before, after) {
+  if (/^[\p{L}\p{N}]/u.test(name) && /[\p{L}\p{N}]$/u.test(before)) return false;
+  if (/[\p{L}\p{N}]$/u.test(name) && /^[\p{L}\p{N}\p{M}]/u.test(after)) return false;
+  if (/^\p{N}/u.test(name) && /\p{N}[.,/-]$/u.test(before)) return false;
+  if (/\p{N}$/u.test(name) && /^[.,/-]\p{N}/u.test(after)) return false;
+  return !/\u200d$/.test(before) && !/^[\u200d\u20e3\u{1f3fb}-\u{1f3ff}]/u.test(after);
+}
+
+/** Header parts that may stand on either side of a name: a seed, a record, a keycap emoji. */
+const withoutSeedAndRecord = (text) =>
+  text
+    .replace(/[\d#*]\u20e3/g, ' ')
+    .replace(/#?\b\d{1,2}(?:st|nd|rd|th)? seed\b|\bseed #?\d{1,2}\b/g, ' ')
+    .replace(/\b\d{1,2}[-\u2013]\d{1,2}(?:[-\u2013]\d{1,2})?\b/g, ' ');
+
+/** Before a name: at most one number, its rank, and no words. */
+const isBeforeName = (text) => /^[^\p{L}\p{N}]*(?:\d{1,3}[^\p{L}\p{N}]*)?$/u.test(withoutSeedAndRecord(text));
+
+/** After a name: its arrow and at most one number, its score, and no words. */
+function isAfterName(text, name) {
+  // "10. 7": the 10 is a rank, and the name is still to come.
+  if (/\p{N}$/u.test(name) && /^[.):] *\S/u.test(text)) return false;
+  const rest = withoutSeedAndRecord(text)
+    .replace(/[\u2191\u2193\u25b2\u25bc\u2b06\u2b07\u{1f53c}\u{1f53d}+-] ?\d{1,2}\b/gu, ' ')
+    .replace(/\bnew\b/g, ' ');
+  // An emoji with a bare number after it is a rank emoji and its rank.
+  const score = hasWords(name) ? /^[^\p{L}\p{N}]*(?:\d{1,3}(?:\.\d{1,2})?[^\p{L}\p{N}]*)?$/u : /^[^\p{L}\p{N}]*$/u;
+  return score.test(rest);
+}
+
+/** "POWER RANKINGS • 2/13": the edition's own header, by its words or its counter. */
+const isEditionHeader = (line) => {
+  const text = line.trim();
+  return text.length <= 100 && (/\brankings\b/i.test(text) || /(?:^|\D)\d{1,3} ?\/ ?\d{1,3}$/.test(text));
+};
+
+/**
+ * The team a post is about, from its first line that is not the edition header
+ * or a rule of dashes. No later line is tried: a team named in the body is not
+ * whose post it is. `rest` is every line after the header.
+ */
+function postTeam(lines, finder) {
+  for (const [index, line] of lines.entries()) {
+    const team = finder.inLine(line);
+    if (team.status !== 'unknown') return { ...team, rest: lines.slice(index + 1) };
+    if (hasWords(line) && !isEditionHeader(line)) break;
+  }
+  return { status: 'unknown' };
+}
+
+/* -------------------------------------------------------------- rankings */
+
+function rankingsCards({ posts, block, cardFacts, note }) {
+  if (!Array.isArray(block.value) || !block.value.length) {
+    const reason =
+      block.status === 'none' ? 'The reply has no JSON block.' : 'The JSON block could not be read as a list of ranks.';
+    note('missing_block', null, null, reason);
+    return [];
+  }
+  const finder = teamFinder(cardFacts.teams);
+  const order = rankingOrder(block.value, cardFacts, finder, note);
+  const rowOf = new Map(order.map((row) => [row.rosterId, row]));
+
+  const read = posts
+    .filter((post) => post.lines.length)
+    .map((post) => ({ ...post, team: postTeam(post.lines, finder) }));
+  const unmatched = read.filter((post) => post.team.status === 'unknown');
+  const opening =
+    unmatched.find((post) => readParts(post.lines, ['headline']).headline !== null) ??
+    unmatched.find((post) => post === read[0]);
+
+  const cards = [];
+  if (opening) cards.push(coverCard(opening, order, cardFacts, note));
+  else note('missing_label', null, 'headline', 'The opening post is missing, so there is no cover.');
+
+  const covered = new Set();
+  for (const { post, team } of read) {
+    if (post === opening?.post) continue;
+    if (team.status === 'ambiguous') {
+      note('ambiguous_team', post, 'team', 'More than one team could be the one this post names.');
+    } else if (team.status === 'unknown') {
+      note('unknown_team', post, 'team', "The post's header line does not name a team in the league.");
+    } else if (covered.has(team.rosterId)) {
+      note('unknown_team', post, 'team', 'An earlier post is already about this team.');
+    } else {
+      covered.add(team.rosterId);
+      cards.push(teamCard(post, team.rest, rowOf.get(team.rosterId), note));
+    }
+  }
+  for (const { rosterId, team } of cardFacts.teams) {
+    if (!covered.has(rosterId) && finder.named(team).status === 'found') {
+      note('unknown_team', null, 'team', `No post was matched to ${team}.`);
+    }
+  }
+  return cards;
+}
+
+/**
+ * Every team's row for the cover, best rank first. A team the block leaves
+ * out, or gives a rank that cannot be used, comes last with a null rank.
+ */
+function rankingOrder(block, { teams, movementBasis }, finder, note) {
+  const ranksOf = new Map(teams.map(({ rosterId }) => [rosterId, []]));
+  const timesUsed = new Map();
+  block.forEach((entry, index) => {
+    const team = finder.named(entry?.team);
+    if (team.status !== 'found') {
+      const [code, why] =
+        team.status === 'ambiguous'
+          ? ['ambiguous_team', 'names a team that shares its name with another']
+          : ['unknown_team', 'does not name a team in the league'];
+      note(code, null, 'team', `Entry ${index + 1} of the JSON block ${why}.`);
+      return;
+    }
+    const rank = usableRank(entry.rank, teams.length);
+    ranksOf.get(team.rosterId).push(rank);
+    if (rank !== null) timesUsed.set(rank, (timesUsed.get(rank) ?? 0) + 1);
+  });
+
+  const rows = teams.map(({ rosterId, team, record }) => {
+    const ranks = ranksOf.get(rosterId);
+    const rank = ranks.length === 1 && timesUsed.get(ranks[0]) === 1 ? ranks[0] : null;
+    if (rank === null) {
+      const why = !ranks.length
+        ? 'leaves out'
+        : ranks.length > 1
+          ? 'lists more than once'
+          : ranks[0] === null
+            ? `gives no rank from 1 to ${teams.length} to`
+            : 'repeats the rank of';
+      note('invalid_value', null, 'rank', `The JSON block ${why} ${team}.`);
+    }
+    return { rank, rosterId, team, record };
+  });
+  const ranked = rows.filter((row) => row.rank !== null).sort((a, b) => a.rank - b.rank);
+  const moved = withMovement(ranked, { rankings: movementBasis?.ranks ?? [] });
+  return [
+    ...moved.map(({ rank, rosterId, team, record, movement }) => ({ rank, rosterId, team, record, movement })),
+    ...rows.filter((row) => row.rank === null).map((row) => ({ ...row, movement: null })),
+  ];
+}
+
+/** A rank as a whole number from 1 to `count`, also when the block has it as text; otherwise null. */
+function usableRank(value, count) {
+  const rank = typeof value === 'string' && /^\d{1,3}$/.test(value) ? Number(value) : value;
+  return Number.isInteger(rank) && rank >= 1 && rank <= count ? rank : null;
+}
+
+function coverCard({ post, lines }, order, cardFacts, note) {
+  const { headline } = readParts(lines, ['headline']);
+  checkPart('headline', headline, LIMITS.rankings.headline, post, note);
+  const movements = order.map((row) => row.movement ?? 0);
+  const movedBy = (movement) =>
+    movement === 0
+      ? []
+      : order
+          .filter((row) => row.movement === movement)
+          .map(({ rosterId, team }) => ({ rosterId, team, movement }));
+  return {
+    kind: 'rankings-cover',
+    post,
+    week: cardFacts.week,
+    leagueName: cardFacts.leagueName,
+    headline,
+    firstEdition: cardFacts.movementBasis === null,
+    weeksSpanned: cardFacts.movementBasis?.weeksSpanned ?? null,
+    climbs: movedBy(Math.max(0, ...movements)),
+    falls: movedBy(Math.min(0, ...movements)),
+    order,
+  };
+}
+
+function teamCard(post, lines, { rank, rosterId, team, record, movement }, note) {
+  const { body, verdict } = readParts(lines, ['verdict']);
+  checkPart('body', body, LIMITS.rankings.body, post, note);
+  checkPart('verdict', verdict, LIMITS.rankings.verdict, post, note);
+  return { kind: 'rankings-team', post, rank, rosterId, team, record, movement, body, verdict };
+}

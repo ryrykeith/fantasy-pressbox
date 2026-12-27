@@ -35,6 +35,14 @@ also tagged `v<version>` with a GitHub release.
   recaps and trade reports: the league data image cards will be drawn from, by
   roster id. It is plain JSON, null for every other edition, and never part of
   the prompt. No prompt changes.
+- **Core**: new `replyCards(reply, { task, context, cardFacts })` reads a short
+  rankings reply into image cards: a cover with the whole order, and one card
+  per team. The words are the reply's own, never cut. Ranks come from its JSON
+  block, and records and arrows from `cardFacts`.
+  - Anything missing, too long or not matched to a team comes back as a note.
+  - Previews, recaps and trade reports return `unsupported` for now.
+- **Fixed**: checking or recording a reply no longer slows to a crawl on one with
+  thousands of blank lines, spaces or unclosed code fences.
 - **Fixed**: a team with a tie now shows it in every record. Standings, recap
   games and preview matchups printed wins and losses only, so a 5-1-1 team read
   5-1. Standings also count a tie as half a win when ordering teams, as playoff
