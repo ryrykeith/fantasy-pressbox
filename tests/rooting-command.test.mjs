@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 
 import { PACKAGE_ROOT } from '../src/config.mjs';
 import { userCacheDir } from '../src/diskPlayerCache.mjs';
-import { parseOrderAnswer, parseRootingLeagues } from '../src/rootingCommand.mjs';
+import { describeRootingReport, parseOrderAnswer, parseRootingLeagues } from '../src/rootingCommand.mjs';
 import {
   LEAGUE_BEST_BALL,
   LEAGUE_BOWL,
@@ -141,7 +141,7 @@ test('the report lists root for, against and neutral, the leagues counted and le
   assert.match(stdout, /^ {2}Best Ball Bash: It is a best ball league/m);
   assert.match(stdout, /^ {2}Draft Day Soon: The league has not finished its draft/m);
   // The reader's own time zone (TZ in run()), as a person writes a time.
-  assert.match(stdout, /^Built [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d\d [AP]M C[SD]T\. Lineups can change until kickoff/m);
+  assert.match(stdout, /^Built [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d\d [AP]M C[SD]T\.\nLineups can change until kickoff, so run it again before the games\.$/m);
   assert.match(stdout, new RegExp(`rooting --username quillfan --week 12 --leagues ${LEAGUE_CUP}:2,${LEAGUE_BOWL}:1$`, 'm'));
 });
 
@@ -201,6 +201,16 @@ test('every player line is one line of aligned columns, with leagues only as let
     const starts = new Set(lines.filter((line) => /^ {4}/.test(line) && line.includes('theirs')).map((line) => line.indexOf('theirs')));
     assert.equal(starts.size, 1, sections);
   }
+});
+
+test('the built time and the lineup note fit 100 columns at the longest date and time', () => {
+  // A two-digit day and hour and a four-letter zone, fixed so the clock does not decide.
+  const report = { season: '2026', week: 12, builtAt: '2026-09-26T20:44:00Z', leagues: [], players: [], leftOut: [] };
+  const lines = describeRootingReport(report, { timeZone: 'America/Anchorage' }).split('\n');
+  const built = lines.indexOf('Built Sep 26, 2026, 12:44 PM AKDT.');
+  assert.ok(built >= 0, lines.join('\n'));
+  assert.equal(lines[built + 1], 'Lineups can change until kickoff, so run it again before the games.');
+  for (const line of lines) assert.ok(line.length <= 100, `${line.length}: ${line}`);
 });
 
 test('--html saves one page, prints its path and the repeat command, and not the report', () => {
