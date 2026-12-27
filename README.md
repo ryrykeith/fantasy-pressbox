@@ -807,7 +807,7 @@ Neutral (1)
   Cato Wren    WR MIA  yours A     theirs B, C
 
 Leagues left out (1)
-  Best Ball Bash: It is a best ball league: lineups are not set in advance.
+  Draft Day Soon: The league has not finished its draft, so nobody has a lineup yet.
 
 Built Nov 22, 2026, 11:05 AM CST.
 Lineups can change until kickoff, so run it again before the games.
@@ -905,10 +905,10 @@ reason; none disappears silently.
 | Left out | Why |
 |---|---|
 | Not started | The league has not finished its draft, so nobody has a lineup yet. |
-| Best ball | Lineups are not set in advance, so there is no "starts him" to count. |
 | No opponent this week | A bye week, or a format with no head-to-head games, such as guillotine. There is nobody to root against. |
 | No team | You have no team in that league. |
 | Empty lineup | Your lineup for the week is empty. |
+| No usable players | In a best ball league, you have no active player who can fill a starting slot. |
 | Weight 0 | You chose to ignore it. Nothing more is fetched for it. |
 | Not in `--leagues` | You named some of your leagues and not this one. |
 | Could not be read | Sleeper failed on that league. The others still count. |

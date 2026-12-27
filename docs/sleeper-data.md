@@ -277,18 +277,21 @@ All from `/league/{league_id}/matchups/{week}`, read for the person's roster
 and its opponent (rosters sharing a `matchup_id`, as in
 [Matchup pairing](#matchup-pairing)). The empty-slot marker `"0"` in
 `starters` is dropped, so only real starters are counted. The report counts
-starters only, never `players`.
+starters only, never `players`, except in a best ball league, where it is the
+other way round: `starters` is a placeholder until the week settles
+([best-ball.md](best-ball.md)), so it is never read there.
 
 | Case | What Sleeper sends | What the report does |
 |---|---|---|
 | Head-to-head | two entries share a `matchup_id`, each with `starters` | counted: mine against theirs |
 | Bye | the roster's `matchup_id` is `null` | left out: `no-opponent` |
 | Guillotine | every roster has a `matchup_id` and no other roster shares it | left out: `no-opponent` (it also finds no other roster to pair) |
-| Best ball | `league.settings.best_ball` is truthy; lineups are chosen for you after the games | left out: `best-ball`, before any matchup is read |
+| Best ball | `league.settings.best_ball` is truthy; lineups are chosen for you after the games | counted, and marked `bestBall`: every player in each entry's `players` who can fill one of the league's starting slots, less those in the roster's `reserve` and `taxi` (today's lists: Sleeper keeps no weekly ones). No opponent is `no-opponent`, as in any league |
+| Best ball, nobody usable | none of the person's `players` is left after that | left out: `no-players` |
 | Not started | `league.status` is `pre_draft` or `drafting`; there are no lineups | left out: `not-started` |
 | No lineup | the person's `starters` hold only `"0"` or are empty | left out: `no-lineup` |
 | No team | no roster has the person as `owner_id` or in `co_owners` | left out: `no-team` |
-| Unreadable | a request throws, or the league or rosters answer null | left out: `unreadable`; other leagues still count |
+| Unreadable | a request throws, the league or rosters answer null, or a best ball league lists no starting slots | left out: `unreadable`; other leagues still count |
 | Wrong season | `league.season` is set and is not `/state/nfl`'s `season` (a dynasty league gets a new `league_id` every year, so last year's link still answers, often `complete`) | left out: `wrong-season`, before every other case but weight 0, and nothing more is read for it |
 
 A weight of 0 is left out as `ignored` without fetching the league's rosters

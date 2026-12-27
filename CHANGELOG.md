@@ -66,9 +66,21 @@ also tagged `v<version>` with a GitHub release.
     slots to fit one more in.
   - Weeks already saved as final keep their numbers.
 - **Added**: `doctor` says when a Sleeper league is best ball, beside its
-  format: "Redraft, best ball (detected from Sleeper)". Nothing else changes for
-  these leagues yet: editions still treat them as if managers set lineups, and
-  the rooting report still leaves them out.
+  format: "Redraft, best ball (detected from Sleeper)". Editions still treat
+  these leagues as if managers set lineups.
+- **Added**: the rooting report counts best ball leagues, which it used to leave
+  out. Nobody sets a lineup there, so every player on your roster who can fill a
+  starting slot counts for you, and every one on your opponent's counts against
+  you. Players on injured reserve or a taxi squad do not count.
+  - Each counts at the league's full weight. At equal scores, players who start
+    in an ordinary league are listed first.
+  - Without a best ball league, your report is the same as before.
+  - **For people building on `fantasy-pressbox/core`**: the left-out code
+    `best-ball` is gone, and `findManagerLeagues` says such a league can be
+    counted. A counted best ball league has `bestBall: true`, and so does each of
+    its entries in a player's `leagues`. Other leagues do not have the field. A
+    best ball league where you have nobody to count is left out with the new code
+    `no-players`.
 
 ## 0.4.0
 

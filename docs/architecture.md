@@ -1219,6 +1219,12 @@ no store, no snapshot, and nothing is recorded.
   score is a sum of league weights (weight where the person starts the player,
   minus weight where the opponent does), so the same facts always give the same
   report; `builtAt` is passed in, never read from a clock.
+- **Best ball counts whole rosters.** Nobody sets a lineup there, so each side is
+  every active player who can fill a starting slot (`canFill`), at the league's
+  full weight. The league and its entries carry `bestBall: true`, because
+  whether a player's points count is not known in advance; other leagues have
+  no such key. At equal scores, players who start in an ordinary league come
+  first. Why: [`docs/best-ball.md`](best-ball.md#the-rooting-report).
 - **Nothing is dropped silently.** A league is counted or listed as left out
   with a reason from `LEFT_OUT_REASONS`; an unreadable league leaves out only
   itself.

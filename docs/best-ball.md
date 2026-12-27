@@ -1,8 +1,9 @@
 # Best ball
 
 Research for best ball support, 2026-12-26, and the design it leads to. Built so
-far: `league.bestBall`, `doctor`'s format line, and slots filled by every
-position Sleeper lists for a player. The rest is not built yet.
+far: `league.bestBall`, `doctor`'s format line, slots filled by every position
+Sleeper lists for a player, and the league counted in the rooting report's data
+(not yet its wording). The rest is not built yet.
 
 In a best ball league nobody sets a lineup. After the games, each team's
 highest-scoring legal lineup is counted for it.
@@ -126,7 +127,7 @@ Run on the checked league with the code at `e7aa5db`:
   `docs/sleeper-data.md`, "Playoff brackets".)
 - **The rooting report leaves the league out**, on purpose and says so. Whether
   a reader's complaint is about this, or about a league the flag missed, is
-  **not known**.
+  **not known**. (Closed: the league is counted.)
 
 ## ESPN
 
@@ -189,6 +190,8 @@ count, and the report says that.
   and the website can then say "on your roster" instead of "starts for you",
   with one note: *best ball: his points count only if he makes the best lineup.*
 - No opponent is still `no-opponent`. The `best-ball` left-out reason goes.
+- A roster with nobody usable is `no-players`, not `no-lineup`: nobody sets a
+  lineup there, so none can be empty.
 
 **How much one player weighs.** Decided by the operator, 2026-12-26: the first
 choice below. The checked

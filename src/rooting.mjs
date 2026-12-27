@@ -10,6 +10,11 @@
  * their opponent starts him. Above 0 is root for, below 0 root against, and
  * exactly 0 (a start on each side) is neutral.
  *
+ * In a best ball league nobody starts anyone, so everyone who could count for a
+ * side is on it, at the league's full weight (operator decision 2026-12-26).
+ * Whether his points count is not known in advance: the league and its entries
+ * carry `bestBall: true` so a surface can say that. Other leagues have no such key.
+ *
  * This module is pure and knows no platform. Fetching a Sleeper account's
  * leagues and turning them into buildRootingReport's input is
  * src/sleeper/rooting.mjs, reached through src/providers.mjs. No `node:`
@@ -24,10 +29,10 @@ import { unknownPlayer } from './league/players.mjs';
 export const LEFT_OUT_REASONS = Object.freeze({
   'wrong-season': 'This league ID is for another season: use this season\'s league ID.',
   'not-started': 'The league has not finished its draft, so nobody has a lineup yet.',
-  'best-ball': 'It is a best ball league: lineups are not set in advance.',
   'no-opponent': 'There is no opponent this week: a bye, or a format with no head-to-head games.',
   'no-team': 'You have no team in this league.',
   'no-lineup': 'Your lineup for this week is empty.',
+  'no-players': 'You have no active player who can fill a starting slot in this league.',
   ignored: 'You gave it a weight of 0, so it is ignored.',
   unreadable: 'The league could not be read from Sleeper; the other leagues still count.',
 });
@@ -88,6 +93,12 @@ function starterSet(ids) {
     .sort(compareText);
 }
 
+/** `{ bestBall: true }` for a best ball league, and no key at all for any other. */
+const bestBallMark = ({ bestBall }) => (bestBall === true ? { bestBall: true } : {});
+
+/** Whether a row's player starts, for either side, in a league where lineups are set. */
+const startsSomewhere = (row) => row.leagues.some((entry) => !entry.bestBall);
+
 /**
  * The report from leagues already read. Pure: the same input gives the same
  * output, whatever order the leagues or their starters arrive in.
@@ -99,7 +110,8 @@ function starterSet(ids) {
  * @param {object[]} input.leagues each `{ leagueId, name, weight, leftOut }` for a league not
  *   counted (leftOut a LEFT_OUT_REASONS code), else `{ leagueId, name, weight, team, opponent,
  *   titleRace, starters: { mine: [playerId], opponent: [playerId] } }`. A weight of 0 is
- *   'ignored' whatever else is said.
+ *   'ignored' whatever else is said. `bestBall: true` marks a best ball league, whose
+ *   `starters` are every player who could count for each side.
  * @param {object} [input.players]  `{ [playerId]: { name, position, team } }`; a missing one is
  *   named as an unknown player, never guessed
  *
@@ -107,8 +119,10 @@ function starterSet(ids) {
  *   leagues  counted: `{ leagueId, name, weight, team, opponent, titleRace }`
  *   leftOut  `{ leagueId, name, reason, code }`
  *   rows     `{ playerId, name, position, team, score, leagues: [{ leagueId, name, side, weight }] }`,
- *            side 'mine' or 'opponent', largest absolute score first, then most leagues, then
+ *            side 'mine' or 'opponent', largest absolute score first, then anyone who starts in
+ *            an ordinary league before those only on best ball rosters, then most leagues, then
  *            name, then playerId
+ *   A best ball league, and each entry for one, also has `bestBall: true`.
  */
 export function buildRootingReport(input) {
   const { season = null, week, builtAt, leagues = [], players = {} } = input ?? {};
@@ -140,6 +154,7 @@ export function buildRootingReport(input) {
       team: league.team ?? null,
       opponent: league.opponent ?? null,
       titleRace: typeof league.titleRace === 'boolean' ? league.titleRace : null,
+      ...bestBallMark(league),
       mine: starterSet(league.starters?.mine),
       theirs: starterSet(league.starters?.opponent),
     });
@@ -151,7 +166,7 @@ export function buildRootingReport(input) {
   const byPlayer = new Map();
   const add = (playerId, league, side) => {
     if (!byPlayer.has(playerId)) byPlayer.set(playerId, []);
-    byPlayer.get(playerId).push({ leagueId: league.leagueId, name: league.name, side, weight: league.weight });
+    byPlayer.get(playerId).push({ leagueId: league.leagueId, name: league.name, side, weight: league.weight, ...bestBallMark(league) });
   };
   for (const league of counted) {
     league.mine.forEach((playerId) => add(playerId, league, 'mine'));
@@ -173,6 +188,7 @@ export function buildRootingReport(input) {
   rows.sort(
     (a, b) =>
       Math.abs(b.score) - Math.abs(a.score) ||
+      Number(startsSomewhere(b)) - Number(startsSomewhere(a)) ||
       b.leagues.length - a.leagues.length ||
       compareText(a.name, b.name) ||
       compareText(a.playerId, b.playerId),
@@ -182,13 +198,14 @@ export function buildRootingReport(input) {
     season,
     week,
     builtAt,
-    leagues: counted.map(({ leagueId, name, weight, team, opponent, titleRace }) => ({
+    leagues: counted.map(({ leagueId, name, weight, team, opponent, titleRace, bestBall }) => ({
       leagueId,
       name,
       weight,
       team,
       opponent,
       titleRace,
+      ...bestBallMark({ bestBall }),
     })),
     leftOut: leftOut.map(({ leagueId, name, reason, code }) => ({ leagueId, name, reason, code })),
     players: {

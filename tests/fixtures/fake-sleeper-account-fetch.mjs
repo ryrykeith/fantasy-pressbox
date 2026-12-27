@@ -4,7 +4,7 @@
  * process with `node --import ./tests/fixtures/fake-sleeper-account-fetch.mjs`.
  *
  * One invented manager, "quillfan", in four leagues for week 12 of 2026: two
- * head-to-head leagues that count, a best ball league and a league still
+ * ordinary leagues and a best ball league that count, and a league still
  * drafting. Any other address is refused with an error, so a test cannot reach
  * the network. Every URL asked for is appended to FAKE_SLEEPER_API_LOG, when set.
  *
@@ -45,9 +45,11 @@ const LEAGUES = {
   [LEAGUE_CUP]: headToHead(LEAGUE_CUP, 'Quill Cup', ['1001', '1002'], ['1003', '1004']),
   [LEAGUE_BOWL]: headToHead(LEAGUE_BOWL, 'Ink\u0000 Bowl', ['1003'], ['1001', '0']),
   [LEAGUE_BEST_BALL]: {
-    league: { league_id: LEAGUE_BEST_BALL, name: 'Best Ball Bash', status: 'in_season', settings: { best_ball: 1 } },
+    league: { league_id: LEAGUE_BEST_BALL, name: 'Best Ball Bash', status: 'in_season', settings: { best_ball: 1 }, roster_positions: ['RB', 'TE', 'BN'] },
     rosters: [roster(1, ME), roster(2, RIVAL)],
-    users: [],
+    users: [user(ME, 'QuillFan', 'Quill Drivers'), user(RIVAL, 'rivalry_ron', 'Ron Rockets')],
+    // Nobody sets a lineup, so `starters` is a placeholder; the quarterback can fill no slot.
+    matchups: { 12: [{ ...entry(1, 1, ['0', '0']), players: ['1001', '1002'] }, { ...entry(2, 1, ['0', '0']), players: ['1004'] }] },
   },
   [LEAGUE_DRAFTING]: {
     league: { league_id: LEAGUE_DRAFTING, name: 'Draft Day Soon', status: 'drafting', settings: {} },

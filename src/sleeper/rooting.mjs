@@ -18,6 +18,7 @@
  * returned or put into a message. No `node:` imports.
  */
 import { bracketWeek } from '../analysis/bracket.mjs';
+import { canFill } from '../analysis/lineup.mjs';
 import { cachedPlayers } from '../playerCache.mjs';
 import { buildRootingReport, isValidWeight, leftOutReason } from '../rooting.mjs';
 import { createAccountClient } from './client.mjs';
@@ -46,7 +47,6 @@ async function inBatches(items, size, fn) {
 /** Why a league cannot be counted from its own settings alone, or null. */
 function settingsLeftOut(league) {
   if (league?.status === 'pre_draft' || league?.status === 'drafting') return 'not-started';
-  if (league?.settings?.best_ball) return 'best-ball';
   return null;
 }
 
@@ -76,7 +76,7 @@ function requireUsername(username) {
  *   rosterId, canCount, reason, code }] }`, leagues in the order Sleeper returned them. season
  *   and week are Sleeper's current ones (/state/nfl). `reason` and `code` are null for a league
  *   that can be counted; else they say why not (src/rooting.mjs LEFT_OUT_REASONS). Whether a
- *   league has an opponent or a lineup this week is only known once the week is read, in
+ *   league has an opponent or players to count this week is only known once the week is read, in
  *   loadRootingReport. An unknown username throws an Error with code 'unknown-username'.
  */
 export async function findManagerLeagues({ username, client = createAccountClient() } = {}) {
@@ -202,8 +202,42 @@ function seasonOf(league) {
   return season === null || season === undefined || season === '' ? null : String(season);
 }
 
+/** The league's starting slots, empty when Sleeper does not say. */
+function startingSlotsOf(rawLeague) {
+  try {
+    return normalizeLeague(rawLeague).startingSlots;
+  } catch {
+    return [];
+  }
+}
+
 /**
- * One league as buildRootingReport's input. A failed request is 'unreadable'; it never throws.
+ * Everyone a best ball roster holds this week, less its reserve and taxi
+ * players (whether Sleeper counts those is not known). Its `starters` are not
+ * read, in any week: until the week settles they are a placeholder
+ * (docs/best-ball.md). The reserve and taxi lists are today's, because Sleeper
+ * keeps no weekly ones.
+ */
+function bestBallPlayers(weekRoster, team) {
+  const setAside = new Set([...(team?.reserveIds ?? []), ...(team?.taxiIds ?? [])]);
+  return weekRoster.playerIds.filter((id) => !setAside.has(id));
+}
+
+/**
+ * A best ball league as readLeague left it, with each side cut to the players
+ * who can fill one of its starting slots. That needs the player list, so it is
+ * done once the list is loaded.
+ */
+function withUsablePlayers({ startingSlots, ...league }, players) {
+  const usable = (ids) => ids.filter((id) => startingSlots.some((slot) => canFill(slot, { player: players[id] })));
+  const starters = { mine: usable(league.starters.mine), opponent: usable(league.starters.opponent) };
+  if (starters.mine.length) return { ...league, starters };
+  return { leagueId: league.leagueId, name: league.name, weight: league.weight, leftOut: 'no-players' };
+}
+
+/**
+ * One league as buildRootingReport's input. A best ball league also carries
+ * `startingSlots`, for withUsablePlayers to finish. A failed request is 'unreadable'; it never throws.
  * A league whose own season is known and is not `season` (the current one) is 'wrong-season',
  * before every reason but weight 0, and nothing more is fetched for it.
  */
@@ -247,18 +281,29 @@ async function readLeague({ client, leagueId, rosterId, weight, week, season }) 
   if (others.length !== 1) return { ...base, leftOut: 'no-opponent' };
   const opponent = others[0];
 
-  const starters = (roster) => roster.starterIds.filter((id) => id !== null && id !== '0');
-  if (!starters(mine).length) return { ...base, leftOut: 'no-lineup' };
-
   const teams = normalizeTeams({ rosters, users: Array.isArray(users) ? users : [] });
-  const nameOf = (id) => teams.find((team) => team.rosterId === id)?.name ?? `Roster ${id}`;
+  const teamOf = (id) => teams.find((team) => team.rosterId === id);
+  const nameOf = (id) => teamOf(id)?.name ?? `Roster ${id}`;
+
+  let sides;
+  if (rawLeague.settings?.best_ball) {
+    const startingSlots = startingSlotsOf(rawLeague);
+    if (!startingSlots.length) return { ...base, leftOut: 'unreadable' };
+    const held = (roster) => bestBallPlayers(roster, teamOf(roster.rosterId));
+    sides = { bestBall: true, startingSlots, starters: { mine: held(mine), opponent: held(opponent) } };
+  } else {
+    const starters = (roster) => roster.starterIds.filter((id) => id !== null && id !== '0');
+    if (!starters(mine).length) return { ...base, leftOut: 'no-lineup' };
+    sides = { starters: { mine: starters(mine), opponent: starters(opponent) } };
+  }
+
   const titleRace = await titleRaceOf({ client, rawLeague, leagueId, week, teams, rosters: weekRosters, rosterId });
   return {
     ...base,
     team: nameOf(rosterId),
     opponent: nameOf(opponent.rosterId),
     titleRace,
-    starters: { mine: starters(mine), opponent: starters(opponent) },
+    ...sides,
   };
 }
 
@@ -312,8 +357,7 @@ export async function loadRootingReport({
     const raw = await cachedPlayers({ cache: playerCache, key: PLAYERS_KEY, fetchFresh: () => client.players() });
     if (!raw || typeof raw !== 'object') throw new Error('Sleeper did not send its player list, so players cannot be named.');
     for (const id of [...needed].sort()) {
-      const { name, position, team } = normalizePlayer(id, raw[id]);
-      players[id] = { name, position, team };
+      players[id] = normalizePlayer(id, raw[id]);
     }
   }
 
@@ -321,7 +365,7 @@ export async function loadRootingReport({
     season,
     week: theWeek,
     builtAt: builtAt ?? new Date().toISOString(),
-    leagues: read,
+    leagues: read.map((league) => (league.bestBall ? withUsablePlayers(league, players) : league)),
     players,
   });
 }
