@@ -79,7 +79,12 @@ each team's movement after its name:
 🥉 3. USER4817 —
 ```
 
+<!-- length: full -->
 The emoji in this layout, and in the tier example below, are the default
+<!-- end length -->
+<!-- length: short -->
+The emoji in this layout are the default
+<!-- end length -->
 table's. Use `editorial.rankEmoji.table`; when `editorial.rankEmoji.mode` is
 `none`, print every line without one.
 
@@ -147,12 +152,23 @@ Never mention a pick for a draft that has already been held.
 
 One post per item, separated by `%%%`:
 
+<!-- length: full -->
 ```
 POWER RANKINGS • 1/14
 ```
+<!-- end length -->
+
+<!-- length: short -->
+```
+POWER RANKINGS • 1/13
+```
+
+The total is the opening plus one post per team: 13 in a 12-team league.
+<!-- end length -->
 
 1. **Opening.** What changed and what you got wrong in the ranking the arrows
    measure from (when it spans several weeks, say which edition that was).
+<!-- length: full -->
 2-13. **One post per team**, ranked 1 to N. Each post carries the rank emoji,
    rank, team name and movement, then:
    - the core of the roster, by name
@@ -179,6 +195,54 @@ POWER RANKINGS • 1/14
 
 For an `imessage` output format, collapse this into one long message: a short
 intro, then a compact block per team, then risers and fallers.
+<!-- end length -->
+
+<!-- length: short -->
+   A line beginning `HEADLINE:` comes first, then a body of two to four
+   sentences. In a first edition, the body opens by saying there is nothing to
+   move from yet.
+2-13. **One post per team**, ranked 1 to N. The last team's post is the last
+   post. Each has a line with the rank emoji, rank, team name and movement, then
+   a body, then a line beginning `VERDICT:`.
+
+These are short posts with a fixed layout. The opening, then a team's post:
+
+```
+POWER RANKINGS • 1/13
+
+HEADLINE: <one line>
+
+<body>
+```
+
+```
+POWER RANKINGS • 2/13
+
+🥇 1. KICKOFF KINGS ↑2
+
+<body>
+
+VERDICT: <one sentence, quotable>
+```
+
+| Part | Aim for | Never more than |
+|---|---|---|
+| `HEADLINE:` in the opening | 60 characters | 70 characters |
+| Body of a team's post | 160 characters | 200 characters |
+| `VERDICT:` in a team's post | 50 characters | 60 characters |
+
+- Count spaces, punctuation and emoji, but not the label itself. Write to the
+  first number; the second is a hard limit.
+- A label starts its own line, spelled exactly as above, and its text ends with
+  that line. Leave a blank line between parts.
+- A team's body makes one argument: the best single piece of evidence for why
+  this team sits here or moved. Add what counts against them only if it fits.
+  Do not list the roster or retell the result.
+- The sections above say what to weigh, not what each post must mention. Where
+  they ask you to tell the reader something about the evidence (a missing
+  strength component, the weeks a rating covers, skipped weeks, why you broke
+  your own movement rule), say it once, briefly, in the opening's body.
+<!-- end length -->
 
 ## Machine-readable rankings
 

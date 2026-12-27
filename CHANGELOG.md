@@ -5,6 +5,15 @@ also tagged `v<version>` with a GitHub release.
 
 ## Unreleased
 
+- **Changed: weekly power rankings are short by default.** The opening gets a
+  `HEADLINE:` line, each team gets one short paragraph and a `VERDICT:`, and
+  there is no tiers post. `--length full` builds the longer edition, unchanged.
+  - `--length` is for that run only, and `catch-up` reads it too. An
+    `imessage` edition is always full.
+  - Previews, recaps and trade reports accept `--length`, but have no short
+    layout yet and build as before.
+  - If your league folder has its own `prompts/weekly-power-rankings.md`, it
+    still builds full, and the command says so.
 - **Core**: `prepareEdition` also returns `cardFacts` for rankings, previews,
   recaps and trade reports: the league data image cards will be drawn from, by
   roster id. It is plain JSON, null for every other edition, and never part of

@@ -89,6 +89,82 @@ export function renderFormatBlocks(text, formatType, file = 'prompt') {
 }
 
 /**
+ * How long an edition's posts are (`--length`), and what a length block may name:
+ *
+ *   <!-- length: short -->
+ *   ...instructions only a short edition should see...
+ *   <!-- end length -->
+ *
+ * One prompt file holds both layouts, so the rules they share cannot drift
+ * apart. A length block may sit beside format and `if` blocks, inside one, or
+ * around one.
+ */
+export const LENGTHS = Object.freeze(['short', 'full']);
+
+const LENGTH_OPEN = /^<!--\s*length:\s*(.*?)\s*-->$/;
+const LENGTH_CLOSE = /^<!--\s*end length\s*-->$/;
+
+/**
+ * Keeps the blocks for `length`, drops the other's, and strips every marker.
+ * Malformed markup is an error, as it is for format blocks.
+ */
+export function renderLengthBlocks(text, length = 'full', file = 'prompt') {
+  if (!LENGTHS.includes(length)) {
+    throw new Error(`Unknown length "${length}". Valid lengths: ${LENGTHS.join(', ')}.`);
+  }
+  const lines = text.split('\n');
+  if (!lines.some((line) => LENGTH_OPEN.test(line.trim()) || LENGTH_CLOSE.test(line.trim()))) return text;
+
+  const kept = [];
+  let open = null; // { length, line } while inside a block
+
+  lines.forEach((line, index) => {
+    const lineNumber = index + 1;
+    const opening = line.trim().match(LENGTH_OPEN);
+    if (opening) {
+      if (open) {
+        throw new Error(
+          `prompts/${file} line ${lineNumber}: length blocks cannot be nested ` +
+            `(the block opened on line ${open.line} is still open).`,
+        );
+      }
+      if (!LENGTHS.includes(opening[1])) {
+        throw new Error(
+          `prompts/${file} line ${lineNumber}: unknown length "${opening[1]}" in a length block. ` +
+            `Valid lengths: ${LENGTHS.join(', ')}.`,
+        );
+      }
+      open = { length: opening[1], line: lineNumber };
+      return;
+    }
+    if (LENGTH_CLOSE.test(line.trim())) {
+      if (!open) {
+        throw new Error(
+          `prompts/${file} line ${lineNumber}: "<!-- end length -->" without a matching "<!-- length: ... -->".`,
+        );
+      }
+      open = null;
+      return;
+    }
+    if (!open || open.length === length) kept.push(line);
+  });
+
+  if (open) {
+    throw new Error(
+      `prompts/${file}: the length block opened on line ${open.line} is never closed. ` +
+        'End it with "<!-- end length -->".',
+    );
+  }
+
+  return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** Whether a prompt's text has a short layout: at least one `<!-- length: short -->` block. */
+export function hasShortBlock(text) {
+  return text.split('\n').some((line) => line.trim().match(LENGTH_OPEN)?.[1] === 'short');
+}
+
+/**
  * The context fields a prompt section may be conditioned on. Such a section
  * is kept only when the edition's context has the field; otherwise the model
  * never reads it:

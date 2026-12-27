@@ -20,7 +20,7 @@ import {
   refuseEditionWithoutCapability,
 } from './format.mjs';
 import { providerOf } from './providers.mjs';
-import { renderContextBlocks, renderFormatBlocks } from './promptTemplate.mjs';
+import { hasShortBlock, renderContextBlocks, renderFormatBlocks, renderLengthBlocks } from './promptTemplate.mjs';
 import { describePlayer, emptySlotPlayer } from './league/players.mjs';
 import { currentSeeds, formatRecord, seededTeams, seedsByWinsThenPointsFor } from './analysis/standings.mjs';
 import { prospectBoardView } from './prospectBoard.mjs';
@@ -152,15 +152,31 @@ export const RIVALRY_TASKS = ['preview', 'recap', 'trade-report'];
  * renderFormatBlocks exactly as the shipped prompt's does.
  *
  * Its `<!-- if: field -->` sections are kept only when `context` has the
- * field (renderContextBlocks); with no context, none is.
+ * field (renderContextBlocks); with no context, none is. Its
+ * `<!-- length: -->` sections follow `context.length`: "short" on a short
+ * edition, and absent, meaning full, on every other.
  */
 function readPrompt(file, formatType, assets, context = null) {
   if (!assets || typeof assets.prompt !== 'function') {
     throw new Error('Building a prompt needs the loaded assets: pass loadAssets(readText) (src/assets.mjs).');
   }
-  const text = renderContextBlocks(renderFormatBlocks(assets.prompt(file).trim(), formatType, file), context, file);
+  const forFormat = renderFormatBlocks(assets.prompt(file).trim(), formatType, file);
+  const text = renderLengthBlocks(renderContextBlocks(forFormat, context, file), context?.length, file);
   if (!text) throw new Error(`Prompt file prompts/${file} is empty.`);
   return text;
+}
+
+/** The prompt file an edition is written from, e.g. `weekly-recap.md`. */
+export const promptFileFor = (task) => TASK_PROMPTS[task] ?? null;
+
+/**
+ * Whether `assets`' prompt for an edition has a short layout for this format.
+ * A league folder's own prompt file written before there was one has not, and
+ * neither has an edition whose prompt was never given one: both build full.
+ */
+export function hasShortLayout(task, formatType, { assets }) {
+  const file = promptFileFor(task);
+  return hasShortBlock(renderFormatBlocks(assets.prompt(file).trim(), formatType, file));
 }
 
 // One compact line per player. It lives beside the player dictionary
@@ -431,14 +447,14 @@ function awardsView(awards, headToHead) {
  * when emoji are off, the rule in words. Without the rule an empty table is
  * easy to read as "pick your own".
  */
-function rankEmojiView(config) {
+function rankEmojiView(config, length) {
   const { mode, table } = rankEmojiOf(config);
   if (mode !== 'none') return { mode, table };
   return {
     mode,
     table: {},
     rule:
-      'Print no rank emoji anywhere: not beside a team in a ranking, not in a tier list, ' +
+      `Print no rank emoji anywhere: not beside a team in a ranking, ${length === 'short' ? '' : 'not in a tier list, '}` +
       'and not beside a team in a standings line, a matchup header or a recap.',
   };
 }
@@ -449,12 +465,12 @@ function rankingChoiceView(rankings, formatType) {
   return { rankingPreset: preset, rankingWeights: weights };
 }
 
-function editorialView(config, format, task) {
+function editorialView(config, format, task, length) {
   const formatType = format?.type;
   return {
     tone: config.editorial.tone,
     roastIntensity: config.editorial.roast_intensity,
-    rankEmoji: rankEmojiView(config),
+    rankEmoji: rankEmojiView(config, length),
     sleeperMaxChars: config.editorial.output.sleeper_max_chars,
     // Weights are per-format: a redraft league is never judged on the dynasty
     // set's dynasty_value/future_draft_capital factors, and a guillotine
@@ -1799,6 +1815,8 @@ function writtenAfterTheFactView({ week, builtAfterWeek = null, forwardLooking =
  *        them as points so far. Null before kickoff; never read for a past week.
  * @param {Set<string>} input.teamsOnBye the NFL teams with no game in `week`
  *        (src/pipeline.mjs#nflTeamsOnBye); only read with `upcomingAnalysis`.
+ * @param {'short'|'full'} input.length `short` only when the edition's prompt
+ *        has a short layout (hasShortLayout); sets `context.length`.
  * @param {object|null} input.asOf a past week's edition (src/asOfWeek.mjs):
  *        `{ week, otherNames, builtAfterWeek, forwardLooking }`; null for the
  *        current week. Sets `otherTeamNames` and `writtenAfterTheFact`.
@@ -1841,6 +1859,7 @@ export function buildContext({
   rivalryRecords = null,
   fiveYearPlan = null,
   format = 'sleeper',
+  length = 'full',
   asOf = null,
 }) {
   // What the league's provider can supply. Third line of defence for an
@@ -1871,6 +1890,8 @@ export function buildContext({
     task,
     generatedAt: new Date().toISOString(),
     outputFormat: format,
+    // Present only on a short edition: it chooses the prompt's length blocks.
+    ...(length === 'short' ? { length } : {}),
     league: {
       name: config.leagueDisplayName || league.name,
       season: league.season,
@@ -1892,7 +1913,7 @@ export function buildContext({
       // An unknown one also gets a `leagueHistory` entry in `unavailable`.
       ...(leagueHistory ? { history: leagueHistoryView(leagueHistory) } : {}),
     },
-    editorial: editorialView(config, league.format, task),
+    editorial: editorialView(config, league.format, task, length),
     week,
     // A past week's edition (src/asOfWeek.mjs) is written as of its week, and
     // the "Written after the fact" section of system.md, kept only when this

@@ -60,6 +60,7 @@ import {
   buildContext,
   buildPrompt,
   describePlayer,
+  hasShortLayout,
 } from './promptContext.mjs';
 import { tradedPicksOf, tradedPicksProjectionNote } from './tradePicks.mjs';
 import { findJsonBlock } from './validate.mjs';
@@ -71,7 +72,7 @@ import { resolveRivalries } from './rivalries.mjs';
 import { headToHead, readSavedSeasons } from './analysis/rivalry.mjs';
 import { missingWeeksIn } from './analysis/weekCoverage.mjs';
 import { TANK_WATCH_TASK, refuseTankWatch, resolveTankWatchStartWeek } from './tankWatch.mjs';
-import { OPTIONS, editionNamed, optionNamed, quotedValues } from './options.mjs';
+import { OPTIONS, chosenValue, editionNamed, optionNamed, quotedValues } from './options.mjs';
 import {
   ESPN_ROUTE_KEY,
   resolveAgeCurves,
@@ -413,16 +414,6 @@ export async function openLeagueOnSurface(config, { surface = 'core', ...options
   return openLeague(config, options);
 }
 
-/** The `--format` value an edition is written for, or a refusal naming the allowed ones. */
-function outputFormat(options) {
-  const option = optionNamed('format');
-  const format = options.format || option.default;
-  if (!option.values.includes(format)) {
-    throw new Error(`${option.flag} must be ${quotedValues(option.values)}, got "${format}".`);
-  }
-  return format;
-}
-
 /** Resolves published team names to rosters for this league and season. */
 export function teamIdentityFor({ teams, store, league }) {
   return createTeamIdentity({
@@ -566,8 +557,8 @@ export function editionFileStem({ task, season, week, rosterId = null }) {
  *
  * - `task`         the edition (EDITIONS in src/options.mjs).
  * - `week`         the week asked for, or undefined to work it out.
- * - `options`      the edition's options, by OPTIONS name (format, early,
- *                  refreshPlayers, refreshMarket, team).
+ * - `options`      the edition's options, by OPTIONS name (format, length,
+ *                  early, refreshPlayers, refreshMarket, team).
  * - `settings`     the league's resolved settings (the CLI's loadConfig
  *                  output); its provider is opened from them. Its `rivalries`
  *                  (src/rivalries.mjs, as declared) are resolved to roster ids
@@ -638,7 +629,8 @@ export async function prepareEdition({
     refuseFiveYearPlan({ formatType: config.leagueFormat });
     refuseWithoutTeam(options.team, { commandFor });
   }
-  const format = outputFormat(options);
+  const format = chosenValue('format', { format: options.format || undefined });
+  const lengthAsked = chosenValue('length', options);
 
   // Without allowStaleLeague: a provider with an import route refuses a saved
   // league page older than its saved week pages (EspnStaleLeagueError).
@@ -1197,6 +1189,14 @@ export async function prepareEdition({
     }
   }
 
+  // Short only where the prompt has the layout: a league folder's own prompt
+  // file may not, and an iMessage edition is one long message.
+  const isShort =
+    lengthAsked === 'short' &&
+    format !== 'imessage' &&
+    optionNamed('length').editions.includes(task) &&
+    hasShortLayout(task, league.format.type, { assets });
+
   const context = buildContext({
     task,
     config,
@@ -1238,6 +1238,7 @@ export async function prepareEdition({
     rivalryRecords,
     fiveYearPlan,
     format,
+    length: isShort ? 'short' : 'full',
   });
 
   const prompt = buildPrompt({ task, context, assets });

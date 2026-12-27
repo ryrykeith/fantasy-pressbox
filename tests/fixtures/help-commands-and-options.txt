@@ -40,6 +40,8 @@ Options
   --weeks <n|a-b>               How many missed weeks catch-up builds, oldest first,
                                 or a range of weeks (default: all of them)
   --format <sleeper|imessage>   Who the output is for (default: sleeper)
+  --length <short|full>         How long the posts are: short, or full for the longer ones
+                                (default: short; imessage is always full)
   --emoji <default|none>        Rank emoji for this run: the shipped table or none
                                 (default: the league's setting)
   --task <name>                 Which edition a recorded file is (used with record)

@@ -62,7 +62,14 @@ import { FUTURE_STOCK_TASK } from './futureStock.mjs';
 import { FIVE_YEAR_PLAN_TASK } from './fiveYearPlan.mjs';
 import { describeInspection, inspectLeague } from './inspect.mjs';
 import { PACKAGE_NAME, PACKAGE_VERSION } from './version.mjs';
-import { catchUpLabel, systemPromptOnly, taskPromptOnly, withCatchUpLabel } from './promptContext.mjs';
+import {
+  catchUpLabel,
+  hasShortLayout,
+  promptFileFor,
+  systemPromptOnly,
+  taskPromptOnly,
+  withCatchUpLabel,
+} from './promptContext.mjs';
 import {
   CATCH_UP_EDITIONS,
   DEFAULT_CATCH_UP_EDITIONS,
@@ -89,6 +96,7 @@ import {
   EDITIONS,
   OPTIONS,
   RECORDABLE_TASKS,
+  chosenValue,
   editionForCommand,
   editionNamed,
   editionOptions,
@@ -676,6 +684,7 @@ async function commandCatchUp(config, args) {
     throw new Error('--through must be a week number (1, 2, 3, ...).');
   }
   // Read before anything is fetched, so a typo costs nothing.
+  chosenValue('length', args);
   const choice = {
     editions: args.editions === undefined ? null : parseCatchUpEditions(args.editions),
     weeks: args.weeks === undefined ? null : parseCatchUpWeeks(args.weeks),
@@ -1030,6 +1039,9 @@ async function buildCliEdition(config, args, task, requestedWeek, { fromCatchUp 
 
   const promptPath = writeOutput(config, `${fileStem}-prompt.md`, prompt);
   say(`\nPrompt written to ${promptPath}`);
+  if (customPromptBuiltFull({ task, args, format, context })) {
+    say(`Built full length: your league folder's own prompts/${promptFileFor(task)} has no short layout.`);
+  }
   if (tankWatchPath) say(`Projection saved for the next tank watch → ${tankWatchPath}`);
 
   if (!args.generate) {
@@ -1082,6 +1094,19 @@ async function buildCliEdition(config, args, task, requestedWeek, { fromCatchUp 
 
   reportLengths(body, config, format, context);
   return { built: true, recorded, label };
+}
+
+/**
+ * Whether a short edition was asked for and built full because of the league
+ * folder's own prompt file: the shipped prompt has a short layout, that one not.
+ */
+function customPromptBuiltFull({ task, args, format, context }) {
+  return (
+    editionOptions(task, args).length !== 'full' &&
+    format !== 'imessage' &&
+    context.length !== 'short' &&
+    hasShortLayout(task, context.league.format.type, { assets: loadDiskAssets() })
+  );
 }
 
 function reportLengths(body, config, format, context = null) {
