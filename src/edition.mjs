@@ -692,6 +692,8 @@ export async function prepareEdition({
 
   let weekAnalysis = null;
   let upcomingAnalysis = null;
+  // Set for a current-week preview built once its week has points: `{ scoresReadAt }`.
+  let weekUnderway = null;
   let bracket = null;
   let priorWeekAnalysis = null;
   let transactions = null;
@@ -974,8 +976,9 @@ export async function prepareEdition({
       });
       say(`Planning ${planTeam.name}'s seasons ${fiveYearPlan.seasons[0]} to ${fiveYearPlan.seasons.at(-1)}.`);
     } else if (task === 'preview') {
-      // The week has not been played, so the preview gets the pairings plus
-      // last week's results — never this week's partial scores.
+      // The week is not over, so the preview gets the pairings plus last
+      // week's results. Once the week has points it gets those too, as points
+      // so far (weekUnderway below), never as a result.
       refuseMultiWeekMatchup(captured, { week, edition: task });
       // Its lineups come with it. A past week's injury tags are from after the
       // games, whenever its snapshot was saved, so none is shown.
@@ -988,7 +991,15 @@ export async function prepareEdition({
       if (pastWeek) {
         say(`Week ${week} has been played: this preview is built as of before its games.`);
       } else if (captured.played) {
-        warn(`Note: week ${week} already has scores. A preview may read strangely.`);
+        // The bundle captureWeek just saved says when it was fetched, or on
+        // ESPN's import route when its page was imported.
+        const raw = store.loadRaw(league.season, week);
+        weekUnderway = { scoresReadAt: raw?.fetchedAt ?? raw?.importedAt ?? null };
+        warn(
+          `Week ${week} has begun, so this preview gives the points so far. ` +
+            'For a clean preview, run it before the first kickoff. ' +
+            'If every game is over, build a recap instead once the week is scored.',
+        );
       }
       if (week > 1) {
         const prior = await captureWeek({ ...ctx, week: week - 1 });
@@ -1170,6 +1181,7 @@ export async function prepareEdition({
     leagueHistory,
     weekAnalysis,
     upcomingAnalysis,
+    weekUnderway,
     ...(upcomingAnalysis ? { teamsOnBye: nflTeamsOnBye({ assets, season: league.season, week }) } : {}),
     bracket,
     priorWeekAnalysis,

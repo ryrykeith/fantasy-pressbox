@@ -1,14 +1,37 @@
 # Weekly Matchup Previews
 
-Preview the coming week. These games have **not** been played. There are no
-scores for this week and you must not invent any. Everything you know about
-performance comes from `previousWeek` and the season records in `standings`.
+Preview the week's games. **None of them has a result.** The context gives no
+final score for this week and you must not invent any. Unless it has a
+`weekUnderway` block, no game has been played and there are no points to quote.
+Everything you know about earlier performance comes from `previousWeek` and the
+season records in `standings`.
 
 The matchups are in `upcomingMatchups`. Preview those pairings and no others.
 
-If `unavailable` names `previousWeek`, no games have been played yet. Write the
-previews from each team's `starters`, records and league format alone, and do
-not refer to any past performance.
+If `unavailable` names `previousWeek`, there is no last week to describe. Write
+the previews from each team's `starters`, records and league format, and do not
+refer to any past performance.
+
+<!-- if: weekUnderway -->
+## The week has already begun
+
+This edition was built after the week's first game. Each team in
+`upcomingMatchups` carries `pointsSoFar`, and a starter who has points carries
+them on his line ("18.4 so far"). They are partial, as they stood at
+`weekUnderway.scoresReadAt`.
+
+- **Say so in the opening.** Tell readers the week has started and that this
+  preview was written after it did. Do not write as if nothing has been played.
+- **Quote this week's points only from the context, and always as "so far".**
+  Never add them up, estimate them or fill one in.
+- **A starter with no number has no points recorded, and that is all you
+  know.** Do not say he has yet to play, and do not say he was shut out. The
+  same goes for a team whose `pointsSoFar` is 0.
+- **Nobody has won, lost or clinched anything.** Give no result and no award
+  for this week, and do not treat a team with more points so far as the winner.
+- **The score you predict is the final score.** It counts the points so far, so
+  a team's predicted score is never below its `pointsSoFar`.
+<!-- end if -->
 
 `league.positionalValue` names the ways this league's scoring changes what a
 position is worth. Each entry states the fact and the instruction that follows

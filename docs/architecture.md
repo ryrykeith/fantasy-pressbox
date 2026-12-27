@@ -1264,6 +1264,13 @@ played, and only a capture after the provider has scored it (for Sleeper,
 instead of fetching it (`isSettledSnapshot` in `src/pipeline.mjs`). Earlier
 captures are `settled: false` and are replaced.
 
+A `preview` built from a half-played capture says so. When the current week has
+points (`captured.played`), `prepareEdition` passes `weekUnderway` with the time
+the scores were read (from the saved raw bundle), and `buildContext` gives each
+team's points so far and no result. A past week's preview is written as of
+before its games and gets no points of its week. `survival-preview` is
+unchanged: its week never sets the chop line.
+
 Without this, a preview for week 5, which reads week 4's results, captured
 week 4 again and stamped that day's injury statuses, projected draft order and
 team names onto it. A renamed team's old name is what `src/teamIdentity.mjs`

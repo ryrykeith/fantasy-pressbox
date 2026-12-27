@@ -23,6 +23,17 @@ also tagged `v<version>` with a GitHub release.
   - If your league folder has its own `prompts/weekly-preview.md`, take the new
     text from the shipped one. Your copy still asks for names "from the
     rosters", which the preview does not have.
+- **Fixed**: a preview built after the week's first game no longer says that no
+  game has been played. It tells readers the week has started and gives each
+  team's points so far.
+  - A starter with points has them on his line. One at 0 has no number, because
+    the data does not say whether he has played.
+  - It names no winner, and its predicted scores are final scores that count
+    the points so far.
+  - The command says the week has begun. For a clean preview, run it before the
+    first kickoff.
+  - If your league folder has its own `prompts/weekly-preview.md`, copy the new
+    "The week has already begun" section and the opening paragraph into it.
 
 ## 0.4.0
 

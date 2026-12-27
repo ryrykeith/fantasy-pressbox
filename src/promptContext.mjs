@@ -189,21 +189,27 @@ function describeStarter(entry) {
 const isEmptySlot = (entry) => entry.name === emptySlotPlayer().name;
 
 /**
- * A side's lineup for a game not played yet, one line per slot and never a
- * point: "QB Sam Example (BUF) [Questionable]", "RB Al Example (NYJ) on bye",
- * "FLEX empty". Null when no lineup is set (no starters, or only empty slots).
+ * A side's lineup for a game not over yet, one line per slot: "QB Sam Example
+ * (BUF) [Questionable]", "RB Al Example (NYJ) on bye", "FLEX empty". Null when
+ * no lineup is set (no starters, or only empty slots).
+ *
+ * Without `underway` no line has a point. With it (a week that has begun) a
+ * starter with points gets them: "RB Sam Example (BUF) 18.4 so far". One at 0
+ * gets no number: Sleeper reports 0 both for a player yet to play and for one
+ * who played and scored nothing, and ESPN's null is not known either.
  *
  * A starter is on bye when the provider said so (ESPN) or his NFL team is in
- * `teamsOnBye`. One with points in a past week played, so his team on file is
- * not the one he had that week, and he is not marked.
+ * `teamsOnBye`. One with points played, so his team on file is not the one he
+ * had that week, and he is not marked.
  */
-function upcomingStarters(side, teamsOnBye) {
+function upcomingStarters(side, teamsOnBye, { underway = false } = {}) {
   const starters = side.starters ?? [];
   if (starters.every(isEmptySlot)) return null;
   return starters.map((entry) => {
     if (isEmptySlot(entry)) return `${entry.slot} empty`;
     const onBye = entry.onBye || (teamsOnBye.has(entry.nflTeam) && !entry.points);
-    return `${starterLabel(entry)}${onBye ? ' on bye' : ''}`;
+    const soFar = underway && entry.points ? ` ${entry.points} so far` : '';
+    return `${starterLabel(entry)}${onBye ? ' on bye' : ''}${soFar}`;
   });
 }
 
@@ -1782,6 +1788,9 @@ function writtenAfterTheFactView({ week, builtAfterWeek = null, forwardLooking =
  *        output, `{ unavailable }` when it could not be worked out, or null
  *        outside the playoffs; read by `preview`. A `recap` reads
  *        src/edition.mjs#recapBracket's bracketResults output instead.
+ * @param {object|null} input.weekUnderway `{ scoresReadAt }` for a current-week
+ *        preview whose week already has points: `upcomingAnalysis` then gives
+ *        them as points so far. Null before kickoff; never read for a past week.
  * @param {Set<string>} input.teamsOnBye the NFL teams with no game in `week`
  *        (src/pipeline.mjs#nflTeamsOnBye); only read with `upcomingAnalysis`.
  * @param {object|null} input.asOf a past week's edition (src/asOfWeek.mjs):
@@ -1798,6 +1807,7 @@ export function buildContext({
   leagueHistory = null,
   weekAnalysis = null,
   upcomingAnalysis = null,
+  weekUnderway = null,
   teamsOnBye = new Set(),
   bracket = null,
   priorWeekAnalysis = null,
@@ -2014,12 +2024,23 @@ export function buildContext({
     };
   }
 
-  // A preview is about games that have not happened. It still needs to know
-  // who is playing whom — Sleeper publishes the pairings before kickoff — but
-  // it must not be shown scores, which at this point are zeros or partials.
-  // The lineups it names players from are shown without a single point.
+  // A preview is about games that are not over. It needs to know who is
+  // playing whom — Sleeper publishes the pairings before kickoff — but before
+  // the week begins it must not be shown scores, which are zeros, and a past
+  // week's preview is written as of then. Once the current week has points,
+  // hiding them would have it deny a game its readers watched, so it gets them
+  // as points so far: never a result, a margin, a leader or an award.
   const teamsWithoutLineup = [];
   if (upcomingAnalysis && headToHead) {
+    const underway = task === 'preview' && !asOf && weekUnderway !== null;
+    if (underway) {
+      context.weekUnderway = {
+        scoresReadAt: weekUnderway.scoresReadAt ?? null,
+        note:
+          `Week ${week} has begun. \`pointsSoFar\` and the points on a starter's line are partial, ` +
+          'as they stood when the scores were read. No game has a result.',
+      };
+    }
     // In a playoff week each game says which bracket it is in and what it
     // decides, and the teams with no game say whether they wait or are done.
     const playoff = task === 'preview' && bracket && !bracket.unavailable ? bracket : null;
@@ -2032,13 +2053,14 @@ export function buildContext({
         matchupId: game.matchupId,
         ...(inBracket ? bracketGameView(inBracket, playoff) : {}),
         teams: game.teams.map((side) => {
-          const starters = upcomingStarters(side, teamsOnBye);
+          const starters = upcomingStarters(side, teamsOnBye, { underway });
           if (!starters) teamsWithoutLineup.push(side.team);
           return {
             team: side.team,
             manager: side.manager,
             record: side.record ? `${side.record.wins}-${side.record.losses}` : null,
             ...(seedOf(side.rosterId) !== null ? { seed: seedOf(side.rosterId) } : {}),
+            ...(underway ? { pointsSoFar: side.points } : {}),
             ...(starters ? { starters } : {}),
           };
         }),
@@ -2503,10 +2525,13 @@ function describeMissingContext({
       field: 'previousWeek',
       why:
         week <= 1
-          ? 'This is the first week of the season, so no games have been played.'
+          ? context.weekUnderway
+            ? 'This is the first week of the season, so there is no earlier week to report.'
+            : 'This is the first week of the season, so no games have been played.'
           : 'No results for the previous week were available.',
       instruction:
-        'Do not describe how any team performed last week and do not cite any score. ' +
+        'Do not describe how any team performed last week and do not cite any score' +
+        `${context.weekUnderway ? " except this week's points so far" : ''}. ` +
         "Base the previews on each team's `starters`, records and league format only.",
     });
   }

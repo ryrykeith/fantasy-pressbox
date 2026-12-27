@@ -129,12 +129,6 @@ test('a team with no lineup set has no starters and is named in unavailable', as
   assert.match(entry.instruction, /Name none of the players on these teams/);
 });
 
-test('no points of the previewed week reach the lineups, even once it has some', async () => {
-  const { context, side } = await preview({ points: (player) => (player === 'w1' ? 23.45 : 0) });
-  assert.equal(side('Sunday Scaries').starters[2], 'WR Yarrow Ingle (BUF)');
-  assert.doesNotMatch(JSON.stringify(context.upcomingMatchups), /23\.45|points/);
-});
-
 test('with no bye-week table for the season nobody is marked, and the preview is built', async () => {
   const assetsFrom = (assets) => ({
     ...assets,

@@ -380,6 +380,8 @@ before(async () => {
     espnContext('preview', base, {
       upcomingAnalysis: { ...base.captured.analysis, unpairedRosterIds: [base.teams[0].rosterId] },
     }),
+    // The week has begun: its points are given as points so far.
+    espnContext('preview', base, { weekUnderway: { scoresReadAt: '2026-10-02T03:00:00.000Z' } }),
     // One side of the first game has set no lineup.
     espnContext('preview', base, {
       upcomingAnalysis: {

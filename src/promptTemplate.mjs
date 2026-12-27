@@ -99,7 +99,7 @@ export function renderFormatBlocks(text, formatType, file = 'prompt') {
  *
  * Listed so a misspelt field is refused rather than silently never matching.
  */
-export const CONTEXT_BLOCK_FIELDS = ['writtenAfterTheFact'];
+export const CONTEXT_BLOCK_FIELDS = ['writtenAfterTheFact', 'weekUnderway'];
 
 const IF_OPEN = /^<!--\s*if:\s*(.*?)\s*-->$/;
 const IF_CLOSE = /^<!--\s*end if\s*-->$/;

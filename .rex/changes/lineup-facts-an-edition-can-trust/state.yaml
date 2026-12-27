@@ -1,11 +1,23 @@
 schema: "rex/v2"
 items:
   "507d360c-1a16-4188-97dc-8bcaff7cb4ec":
-    lastModified: "2026-12-25T04:37:24.341Z"
+    status: "completed"
+    startedAt: "2026-12-27T02:14:49.745Z"
+    completedAt: "2026-12-27T02:23:49.223Z"
+    endedAt: "2026-12-27T02:23:49.223Z"
+    activeIntervals: [{"end":"2026-12-27T02:23:49.223Z","start":"2026-12-27T02:14:49.745Z"}]
+    lastModified: "2026-12-27T02:23:49.223Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "84df9da7-3dff-4f4d-99c8-880e57ba8af8":
+    status: "completed"
+    startedAt: "2026-12-27T02:23:49.223Z"
+    completedAt: "2026-12-27T02:23:49.223Z"
+    endedAt: "2026-12-27T02:23:49.223Z"
+    activeIntervals: [{"end":"2026-12-27T02:23:49.223Z","start":"2026-12-27T02:23:49.223Z"}]
+    appliedAt: "2026-12-27T02:23:49.223Z"
+    appliedAmendsHash: "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     createdAt: "2026-12-25T04:36:33.747Z"
-    lastModified: "2026-12-25T04:37:24.775Z"
+    lastModified: "2026-12-27T02:23:49.223Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "abe17804-2419-47d0-928d-f9b83d801ef9":
     status: "completed"
