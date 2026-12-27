@@ -71,6 +71,89 @@ Two cases are **not known**, and `recordsThrough` (`src/asOfWeek.mjs`) assumes
 an answer for each: a score equal to the median is a tie, and a team with no
 opponent still gets a median result.
 
+### Chopped leagues, Sleeper's own guillotine
+
+**Nothing in the code reads the fields below yet.** `detectFormatType` still
+calls such a league redraft, and the README and comments in `src` still say
+Sleeper cannot report a guillotine league. The plan is in
+`.rex/changes/sleeper-reports-its-own-chopped-leagues`.
+
+Sleeper runs guillotine leagues itself and calls them Chopped. Its
+[help page](https://support.sleeper.com/en/articles/12005468-introduction-to-chopped-leagues)
+(dated 2026-11-11) says: a redraft league with no matchups; the lowest score
+each week is chopped and that roster goes to waivers; no playoffs. A tie goes
+to total season points. In week 1 the team with the earlier draft position is
+chopped.
+
+The [API documentation](https://docs.sleeper.com/) names none of this. The
+fields were **checked 2026-12-26** on two leagues whose IDs public projects
+print in their own documentation: a finished 16-team one and an 8-team one
+still playing. The projects are not named here, because each belongs to a
+manager in its league.
+
+| Field | What it held |
+|---|---|
+| `league.settings.type` | 3 in both. 0, 1 and 2 are redraft, keeper and dynasty |
+| `league.settings.last_chopped_leg` | the last week a team was chopped (15 in the finished league). Missing in the other, where nobody has been |
+| `league.settings.disable_elimination` | 1 in the 8-team league, missing in the other. See below |
+| `roster.settings.eliminated` | the week that team was chopped. Missing on a team still alive |
+| `matchup_id` | every team had its own, every week |
+| `playoff_week_start`, `playoff_teams` | 0, and missing. Both brackets answer `null` |
+
+**The finished league.**
+
+- `eliminated` ran from 1 to 15, one team a week, and one team had none: the
+  winner. In all 15 weeks it was the lowest scorer among the teams still in.
+- A chopped team's `players` is `null`. **It keeps its owner**, unlike the
+  hand-run leagues `src/analysis/elimination.mjs` describes.
+- After its chop a team keeps a matchup row, with 0 points and no players.
+  After the last chop (weeks 16 to 18) those rows held players and points
+  again, so points alone do not say who is alive.
+- Each chop is one completed transaction of type `chopped`, dropping the whole
+  roster. In the four weeks checked (1, 2, 3 and 15) it held exactly the
+  players of that week's matchup row, and was dated between 04:22 and 05:23 UTC
+  on the Tuesday, soon after the Monday night game.
+- Our own ledger, run unchanged on its scores and rosters, named all 15 chops.
+  Asked about week 5 it named the first 5, then warned about the 10 teams
+  chopped later, because it sees only that their rosters are empty today.
+
+**Type 3 does not mean Sleeper is chopping anyone.** In the 8-team league
+`disable_elimination` is 1. Its project says one team goes out every two weeks,
+on two-week totals. Sleeper showed no `eliminated` week and a full roster for
+all 8 teams after 15 weeks. So its chops, if any, are kept somewhere else.
+[Another project](https://github.com/edgecdec/declan-fantasy-football/blob/HEAD/src/lib/betting/guillotineData.ts)
+reads the field the same way.
+
+**Said by others, not checked by us:**
+
+- A new Chopped league has type 3 but no `last_chopped_leg` until its first
+  chop (the finished league's project).
+- Right after a chop, a roster can carry its `eliminated` week while the league
+  still shows the old `last_chopped_leg` (declan-fantasy-football, same file).
+- Two more projects read type 3 as Chopped:
+  [sleeper-nytman](https://github.com/JoshSumner/sleeper-nytman) and
+  [triplecrown](https://github.com/sengi12/triplecrown). A third,
+  [browser-harness](https://github.com/browser-use/browser-harness/blob/HEAD/agent-workspace/domain-skills/sleeper/scraping.md),
+  saw two live type 3 leagues where every team had its own `matchup_id`.
+
+**Not known:**
+
+- What `eliminated` says after a tie, after a stat correction changes the
+  lowest score, or after a commissioner puts a chopped team back.
+- Whether a commissioner can chop by hand in a league with eliminations off,
+  and whether that sets `eliminated`.
+- Whether a regular-season league can chop several teams in one week. Sleeper's
+  [Playoff Chopped](https://support.sleeper.com/en/articles/19072912-introduction-to-playoff-leagues)
+  leagues do, up to four a round. They first draft in January 2027. Their
+  `type`, their week numbers and whether they set `eliminated` are not known,
+  nor what `type` the Playoff Points mode has.
+- What `tiebreaker_rank`, `draft_position` and `locked` on `roster.settings`
+  hold. All three were seen. The names suggest an answer, and we read none.
+- Whether type 3 has ever meant anything else.
+
+A league run by hand on an ordinary Sleeper league has none of these fields. It
+still has to be declared.
+
 ### Lineups
 
 - `starters` — an array of player IDs, **positionally aligned with the
