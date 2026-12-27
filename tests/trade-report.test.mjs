@@ -177,6 +177,7 @@ function context({
   transactions = enriched(l),
   availability = null,
   projectedRoles = null,
+  roster = teams,
 } = {}) {
   return buildContext({
     availability,
@@ -184,7 +185,7 @@ function context({
     task: 'trade-report',
     config: CONFIG,
     league: l,
-    teams,
+    teams: roster,
     players,
     week: 3,
     transactions: normalizeTransactions([rawTrade], { teamsByRosterId, players, describePlayer, league: l }),
@@ -293,6 +294,12 @@ test('only trades are graded, and the incidental transaction colour is not repea
   assert.equal(ctx.trades.length, 1);
   assert.equal(ctx.transactions, undefined);
   assert.equal(field(ctx, 'transactions'), undefined);
+});
+
+test('a side with a tie shows it in its standing', () => {
+  const roster = teams.map((t) => (t.name === 'Taco Tuesday' ? { ...t, record: { wins: 2, losses: 1, ties: 1 } } : t));
+  assert.equal(side(context({ roster }), 'Taco Tuesday').standing.record, '2-1-1');
+  assert.equal(side(context({ roster }), 'Rebuild Szn').standing.record, '1-3');
 });
 
 test('each side carries its standing, its players with market values and its roster shape', () => {

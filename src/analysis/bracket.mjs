@@ -73,18 +73,20 @@ function whyNoBracketWeek({ brackets, league, week }) {
  * Sleeper's default wins-then-points-for order) for the winners bracket, and
  * the teams outside it continuing from playoffTeams + 1. Null, with the reason
  * in `unknowns`, when the standings cannot be trusted to give the seeds: a
- * record that counts more games than the regular season had (playoff games
- * folded in), or a seed that puts a team in the other bracket than Sleeper
- * did.
+ * record that counts more results than the regular season gave (playoff games
+ * folded in; a league that plays the weekly median gives two a week), or a
+ * seed that puts a team in the other bracket than Sleeper did.
  */
 function seedsFor({ league, teams, brackets, unknowns }) {
   const regularSeasonWeeks = league.playoffWeekStart - 1;
+  const mostResults = league.medianGame ? regularSeasonWeeks * 2 : regularSeasonWeeks;
   const overCounted = teams.some(
-    (team) => (team.record?.wins ?? 0) + (team.record?.losses ?? 0) + (team.record?.ties ?? 0) > regularSeasonWeeks,
+    (team) => (team.record?.wins ?? 0) + (team.record?.losses ?? 0) + (team.record?.ties ?? 0) > mostResults,
   );
   if (overCounted) {
     unknowns.push(
-      `A team's record counts more than the ${regularSeasonWeeks} regular-season games, so the standings no ` +
+      `A team's record counts more than the ${mostResults} regular-season ` +
+        `${league.medianGame ? 'results (two a week, one against the median)' : 'games'}, so the standings no ` +
         'longer give the playoff seeds and no seed is reported.',
     );
     return null;
@@ -118,7 +120,7 @@ function rosterIdsIn(games) {
 /**
  * @param {object} input
  * @param {{ winners: object[], losers: object[]|null }|null} input.brackets  WeekData's brackets
- * @param {object} input.league     needs playoffWeekStart, playoffRoundType, playoffTeams
+ * @param {object} input.league     needs playoffWeekStart, playoffRoundType, playoffTeams, medianGame
  * @param {number} input.week
  * @param {object[]} input.teams    Teams with rosterId, name, record, seasonPointsFor
  * @param {object[]} input.rosters  this week's WeekData rosters (rosterId, pairingKey)

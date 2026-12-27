@@ -22,7 +22,7 @@ import {
 import { providerOf } from './providers.mjs';
 import { renderContextBlocks, renderFormatBlocks } from './promptTemplate.mjs';
 import { describePlayer, emptySlotPlayer } from './league/players.mjs';
-import { currentSeeds, seedsByWinsThenPointsFor } from './analysis/standings.mjs';
+import { currentSeeds, formatRecord, seededTeams, seedsByWinsThenPointsFor } from './analysis/standings.mjs';
 import { prospectBoardView } from './prospectBoard.mjs';
 import { TANK_WATCH_TASK, tankWatchPrize, tankWatchUnavailable, tankWatchView } from './tankWatch.mjs';
 import { draftProjectionView, pickProjection, tradedPicksOf, tradePicksUnavailable, tradeProspectBoard } from './tradePicks.mjs';
@@ -238,7 +238,7 @@ function rosterView(team, players, { headToHead = true, taxiSlots = 0 } = {}) {
     manager: team.manager,
     ...(headToHead
       ? {
-          record: `${team.record.wins}-${team.record.losses}${team.record.ties ? `-${team.record.ties}` : ''}`,
+          record: formatRecord(team.record),
           pointsAgainst: team.seasonPointsAgainst,
         }
       : {}),
@@ -270,7 +270,7 @@ function teamWeekView(side, { includeRecord = true } = {}) {
     manager: side.manager,
     points: side.points,
     ...(includeRecord
-      ? { record: side.record ? `${side.record.wins}-${side.record.losses}` : null }
+      ? { record: formatRecord(side.record) }
       : {}),
     potentialPoints: side.potentialPoints,
     lineupEfficiency: side.lineupEfficiency,
@@ -695,7 +695,7 @@ function teamStandingView(team, seeds, headToHead) {
     team: team.name,
     ...(headToHead
       ? {
-          record: `${team.record.wins}-${team.record.losses}${team.record.ties ? `-${team.record.ties}` : ''}`,
+          record: formatRecord(team.record),
           ...(seeds ? { currentSeed: seeds.get(team.rosterId) ?? null } : {}),
         }
       : {}),
@@ -1722,6 +1722,12 @@ function unpairedStatus(rosterId, playoff) {
   return { status: 'unknown' };
 }
 
+/** `league.medianGame`, for a league whose records also count a weekly result against the median. */
+const MEDIAN_GAME_IN_WORDS =
+  "Besides its matchup, each team gets a result against the league's median score every regular-season week: a win " +
+  'above it, a loss below it. A record counts two results a week, so its total is not the number of weeks or ' +
+  'matchups played, and a gap of two wins can be one week.';
+
 /**
  * `context.writtenAfterTheFact` for a past week's edition: its week, the last
  * week scored when it was built, and the moment it is written as of — the end
@@ -1880,6 +1886,8 @@ export function buildContext({
       positionalValue: describePositionalValue(league.format?.scoring),
       playoffTeams: league.playoffTeams,
       playoffWeekStart: league.playoffWeekStart,
+      // Only where records are printed and count it: absent in any other league.
+      ...(league.medianGame && headToHead ? { medianGame: MEDIAN_GAME_IN_WORDS } : {}),
       // How long the league itself has run, apart from this publication.
       // An unknown one also gets a `leagueHistory` entry in `unavailable`.
       ...(leagueHistory ? { history: leagueHistoryView(leagueHistory) } : {}),
@@ -1947,20 +1955,13 @@ export function buildContext({
     // A future stock edition's `teams` carries every record too, and a
     // standings table would invite ranking on this season alone. A five-year
     // plan carries its team's place (`standing`) and nothing about the rest.
-    context.standings = teams
-      .slice()
-      .sort(
-        (a, b) =>
-          b.record.wins - a.record.wins ||
-          b.seasonPointsFor - a.seasonPointsFor,
-      )
-      .map((team) => ({
-        team: team.name,
-        manager: team.manager,
-        record: `${team.record.wins}-${team.record.losses}`,
-        pointsFor: team.seasonPointsFor,
-        pointsAgainst: team.seasonPointsAgainst,
-      }));
+    context.standings = seededTeams(teams).map((team) => ({
+      team: team.name,
+      manager: team.manager,
+      record: formatRecord(team.record),
+      pointsFor: team.seasonPointsFor,
+      pointsAgainst: team.seasonPointsAgainst,
+    }));
   }
 
   if (previousRankings) {
@@ -2058,7 +2059,7 @@ export function buildContext({
           return {
             team: side.team,
             manager: side.manager,
-            record: side.record ? `${side.record.wins}-${side.record.losses}` : null,
+            record: formatRecord(side.record),
             ...(seedOf(side.rosterId) !== null ? { seed: seedOf(side.rosterId) } : {}),
             ...(underway ? { pointsSoFar: side.points } : {}),
             ...(starters ? { starters } : {}),

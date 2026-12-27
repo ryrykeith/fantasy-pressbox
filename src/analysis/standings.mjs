@@ -6,6 +6,14 @@
  * this order to project the final playoff field.
  */
 
+/**
+ * A record as every edition prints it: wins-losses, with -ties only when there
+ * are any. Null where there is no record.
+ */
+export function formatRecord(record) {
+  return record ? `${record.wins}-${record.losses}${record.ties ? `-${record.ties}` : ''}` : null;
+}
+
 /** A team's wins, counting a tie as half a win. */
 export function winScore(team) {
   return (team.record?.wins ?? 0) + (team.record?.ties ?? 0) / 2;

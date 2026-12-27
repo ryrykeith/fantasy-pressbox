@@ -59,6 +59,7 @@ test('the fixture league normalizes to the shared League shape', () => {
     reserveSlots: 1,
     playoffTeams: 6,
     playoffWeekStart: 14,
+    medianGame: false,
     playoffSeeding: 'head_to_head_record',
     tradeDeadline: null,
     tradeDeadlineDate: '2026-11-18T17:00:00.000Z',

@@ -251,7 +251,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/analysis/strength.mjs` | The team strength rating, 0 to 100 and relative to the league: `lineup`, `depth`, `market_value`, `age_window` and `draft_capital`, each ranked across the teams that have it and scored by rank, then weighted by `strength.<format>` in `config/rankings.yml` (set by the preset). A component the league cannot supply is in `unavailable` with its reason and the other weights are rescaled; nothing missing counts as 0. `src/pipeline.mjs#readStrength` feeds it saved weeks, the market and pick capital, and the editions in `STRENGTH_TASKS` carry it. Formula in `docs/editorial-model.md`. No `node:` imports |
 | `src/analysis/fiveYearPlan.mjs` | One dynasty team's facts for seasons S to S+4: each player's age (today's age plus one a season) and stage on the editorial `age_curves` in `config/rankings.yml`, today's starters past their decline age and the share of their points from players before the cliff, picks held per draft (`unavailable` for a draft held, or one beyond every traded or priced draft: whether Sleeper issues it is not known, so it is never called "not issued"), and today's strength, standing and market value. No projected points, records or titles. No `node:` imports |
 | `src/analysis/byeExposure.mjs` | The bye-week table (`parseByeWeekTable`), `byeWeekFor` and `upcomingByeExposure` |
-| `src/analysis/standings.mjs` | Current seeds: wins, then points-for |
+| `src/analysis/standings.mjs` | Current seeds and standings order: wins (a tie is half a win), then points-for. `formatRecord` is how every record is printed: wins-losses, with -ties only when there are any. No `node:` imports |
 | `src/analysis/playoffField.mjs` | The projected playoff field and the bubble that decides it |
 | `src/analysis/bracket.mjs` | One playoff week off the saved brackets (`bracketWeek`): each game's seeds, matchup id and stakes, byes and whom they wait for, where each game sends its teams next, who is out, and what is not known. One week per round only (`playoffRoundType` 0); a losers-bracket game's stakes are `unknown`. Pure, no `node:` imports |
 | `src/rivalries.mjs` | The declared rivalries (`config/rivalries.yml`): parsing, limits through the safe-input rules, and each team resolved to a roster id through `src/teamIdentity.mjs`. No `node:` imports |
@@ -271,7 +271,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/store.mjs` | The file back end: `createStore({ dataDir })`, data/<kind>/<season>/<file>.json. The CLI makes it and passes it to `openLeague`; the pipeline never makes a store |
 | `src/rankingGrades.mjs` | Ranking movement and prediction grading. Pure, no `node:` imports |
 | `src/teamIdentity.mjs` | Which roster a published team name means, across renames |
-| `src/asOfWeek.mjs` | A past week's league, for a rankings, preview or recap edition built after a later week is scored: records counted from the saved weeks through it (a preview's through the week before), each roster as that week's matchup data lists it, no injury tag unless the week's own live snapshot saved one, and each roster under the name a live snapshot of the week recorded (else today's), with its other names and the weeks they were seen. `src/pipeline.mjs#readLeagueAsOf` reads it from disk. Market values, pick ownership and the strength rating are still today's. No `node:` imports |
+| `src/asOfWeek.mjs` | A past week's league, for a rankings, preview or recap edition built after a later week is scored: records counted from the saved weeks through it (a preview's through the week before; where the league's `medianGame` is set, two results a week, the second against the median of the scores in the raw bundle, and a week with a score missing is left out), each roster as that week's matchup data lists it, no injury tag unless the week's own live snapshot saved one, and each roster under the name a live snapshot of the week recorded (else today's), with its other names and the weeks they were seen. `src/pipeline.mjs#readLeagueAsOf` reads it from disk. Market values, pick ownership and the strength rating are still today's. No `node:` imports |
 | `src/catchUp.mjs` | Which missed editions `catch-up` builds: the weeks each of rankings, previews and recaps is missing (no recorded ranking, no recorded predictions, no recap prompt or recorded recap), `--editions` and `--weeks` read, and the build order, oldest week first. Rankings chain, so without `--generate` only the oldest missing one is planned. No `node:` imports |
 | `src/promptContext.mjs` | Assembles the model's facts and instructions. `catchUpLabel` is the line posted above an edition built for a past week (`Week 9 power rankings (catch-up edition)`): the prompt file tells the operator to post it first, and `--generate` prepends it to the finished posts |
 | `src/generate.mjs` | Optional Anthropic / OpenAI call |
@@ -303,7 +303,10 @@ The shapes a provider hands back:
   status, `lastScoredWeek`, and so on), tagged with `provider`, the name of
   the provider it came from. ESPN's (`src/espn/normalize.mjs`) also carries
   `waiverType`, `playoffSeeding`, `tradeDeadlineDate` and `format.keeper`, and
-  holds null wherever ESPN reports nothing (`docs/espn-data.md`).
+  holds null wherever ESPN reports nothing (`docs/espn-data.md`). `medianGame`
+  is true when each team also gets a weekly result against the league's median
+  score, so a record counts two results a week and is never a number of games.
+  The context's league block says so, in such a league only. ESPN's is false.
 - **Team**: a roster joined with its manager, from `normalizeTeams`. On ESPN
   `manager` is absent unless the member's `displayName` is sent.
 - **Player**: the normalized player dictionary, built once per run from the

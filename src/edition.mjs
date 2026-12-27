@@ -770,8 +770,15 @@ export async function prepareEdition({
         `Week ${week} is before the current week: records through week ${asOf.recordsThrough}, ` +
           `week ${week}'s rosters and the names teams went by then.`,
       );
-      if (asOf.missingWeeks.length) {
-        warn(`Records through week ${asOf.recordsThrough} leave out ${describeWeeks(asOf.missingWeeks)}: no results are on disk.`);
+      const notOnDisk = asOf.missingWeeks.filter((missing) => !asOf.unscoredWeeks.includes(missing));
+      if (notOnDisk.length) {
+        warn(`Records through week ${asOf.recordsThrough} leave out ${describeWeeks(notOnDisk)}: no results are on disk.`);
+      }
+      if (asOf.unscoredWeeks.length) {
+        warn(
+          `Records through week ${asOf.recordsThrough} leave out ${describeWeeks(asOf.unscoredWeeks)}: a team's score ` +
+            "is missing, so the results against the league's median score are not known.",
+        );
       }
       if (!asOf.transactions && captured.transactions?.length) {
         warn(`Week ${week}'s raw data is not on disk, so its moves name teams as they are called today.`);

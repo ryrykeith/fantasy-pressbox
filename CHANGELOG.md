@@ -5,6 +5,10 @@ also tagged `v<version>` with a GitHub release.
 
 ## Unreleased
 
+- **Fixed**: a team with a tie now shows it in every record. Standings, recap
+  games and preview matchups printed wins and losses only, so a 5-1-1 team read
+  5-1. Standings also count a tie as half a win when ordering teams, as playoff
+  seeds already did.
 - **Fixed**: the bench pain award names only a swap the league's starting slots
   allow. A one-QB league could be told a benched QB should have replaced a
   running back.
@@ -34,6 +38,14 @@ also tagged `v<version>` with a GitHub release.
     first kickoff.
   - If your league folder has its own `prompts/weekly-preview.md`, copy the new
     "The week has already begun" section and the opening paragraph into it.
+- **Fixed: leagues that also play the weekly median** (Sleeper's extra result
+  each week against the league's median score).
+  - A past week's edition counts both results, so its records match the ones
+    Sleeper showed after that week.
+  - Playoff previews and recaps carry seeds. They were left out because two
+    results a week read as playoff games counted into the record.
+  - The prompt says that a record counts two results a week. Other leagues'
+    prompts are unchanged.
 
 ## 0.4.0
 
