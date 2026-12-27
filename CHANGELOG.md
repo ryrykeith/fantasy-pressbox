@@ -10,8 +10,6 @@ also tagged `v<version>` with a GitHub release.
   there is no tiers post. `--length full` builds the longer edition, unchanged.
   - `--length` is for that run only, and `catch-up` reads it too. An
     `imessage` edition is always full.
-  - Trade reports accept `--length`, but have no short layout yet and build as
-    before.
   - If your league folder has its own copy of an edition's prompt file, it still
     builds full, and the command says so.
 - **Changed: previews and recaps are short by default too.** `--length full`
@@ -24,6 +22,13 @@ also tagged `v<version>` with a GitHub release.
     stay.
   - The playoff, rivalry and week-already-begun rules are the same in both
     lengths.
+- **Changed: trade reports are short by default too.** `--length full` builds
+  the longer one, unchanged.
+  - A two-team trade is three posts, not four. The deal and the verdict come
+    first, in one post, then one post per side with its `GRADE:`.
+  - Every post says which trade it is about (`TRADE 1`), and the deal post lists
+    what each side got.
+  - The grading rules are the same in both lengths.
 - **Core**: `prepareEdition` also returns `cardFacts` for rankings, previews,
   recaps and trade reports: the league data image cards will be drawn from, by
   roster id. It is plain JSON, null for every other edition, and never part of

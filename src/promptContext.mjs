@@ -2205,7 +2205,11 @@ export function buildContext({
       projectedRoles,
       ageCurves: league.format?.type === 'dynasty' && !eliminates ? resolveAgeCurves(config.rankings) : null,
     });
-    if (trades.length) context.trades = trades;
+    // A short edition's posts each name their trade by number: its place in
+    // this list, the same number cardFacts gives it.
+    if (trades.length) {
+      context.trades = length === 'short' ? trades.map((trade, index) => ({ trade: index + 1, ...trade })) : trades;
+    }
     // A league whose picks are an asset but whose order is not projected has
     // no draft position to read a side from, and says why. Where picks are no
     // asset (or none are read), the `draftPicks` entry already rules them out,

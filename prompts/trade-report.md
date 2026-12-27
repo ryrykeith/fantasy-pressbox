@@ -231,6 +231,7 @@ other until they agree.
 
 ## Structure
 
+<!-- length: full -->
 Four posts per trade, separated by a line containing only `%%%`, numbered in
 the header across the whole edition:
 
@@ -246,6 +247,99 @@ TRADE REPORT • 1/4
    would change the verdict if it moved.
 
 A trade with more than two teams gets one grade post per team.
+<!-- end length -->
+<!-- length: short -->
+A deal post first, with the verdict in it, then one post per side: three posts
+for a two-team trade. Separate them with a line containing only `%%%`, and
+number them in the header across the whole edition.
+
+**Settle the grades before you write anything.** The deal post says who won, and
+it is printed before the grades. So decide every side's letter first, count the
+gap as **Grades** says, and only then write the deal post. The winner and the
+margin it states must be the ones the grades below it show.
+
+These are short posts with a fixed layout. The deal post looks like this:
+
+```
+TRADE REPORT • 1/3
+TRADE 1
+
+KICKOFF KINGS GET: <what they received>
+BENCH MOB GET: <what they received>
+
+HEADLINE: <a few words>
+
+DECIDED BY: <the fact from the context that decided it>
+
+<body>
+
+WOULD CHANGE: <the one fact that would change the verdict if it moved>
+```
+
+Then each side, in the order of the trade's `sides`:
+
+```
+TRADE REPORT • 2/3
+TRADE 1
+
+KICKOFF KINGS
+
+GRADE: <the letter grade>
+
+REASON: <the fact that set this grade>
+
+<body>
+
+VERDICT: <one sentence, quotable, a little unfair>
+```
+
+| Part | Aim for | Never more than |
+|---|---|---|
+| `HEADLINE:` | 25 characters | 30 characters |
+| `DECIDED BY:` | 80 characters | 100 characters |
+| Body of the deal post | 100 characters | 130 characters |
+| `WOULD CHANGE:` | 70 characters | 90 characters |
+| `REASON:` | 120 characters | 150 characters |
+| Body of a side's post | 160 characters | 200 characters |
+| `VERDICT:` | 50 characters | 60 characters |
+
+- Count spaces, punctuation and emoji, but not the label itself. Write to the
+  first number; the second is a hard limit.
+- A label starts its own line, spelled exactly as above, and its text ends with
+  that line. Leave a blank line between parts.
+- **Every post names its trade.** The line under the header is `TRADE` and the
+  trade's own `trade` number, alone, even when the edition has one trade. A
+  team can be in two trades: each trade gets its own posts for it, and a post
+  is only about the trade it names.
+- **The `GET:` lines list everything that side `received`**, one line per side:
+  its whole team name, then `GET:` (never `GETS:`). Give a player's name,
+  position and NFL team, as in `Sam Example (QB, BUF)`; a pick's season, round
+  and original team; and any FAAB. Separate items with commas and add no
+  values, stats or opinion. A side whose `received` lists nothing gets
+  `no players`. These lines have no limit of their own. If the post would pass
+  `editorial.sleeperMaxChars`, drop positions and NFL teams, never an item.
+- The deal post's body says who won and by how much (as the grade gap says), or
+  that nobody did. It does not print the grades or repeat the `GET:` lines.
+- A side's post has its team's whole name on a line of its own. `GRADE:` is the
+  letter alone: A+ down to D-, or F. The body is what the grade weighed against
+  `REASON:`, for that team.
+- The sections above say what is true, how to weigh it and what you may not
+  say. All of it holds here, in every part, the headline and verdict included.
+  They are not a list of what each post must mention: use the one or two facts
+  that decided the grade.
+- Never drop the words that keep a fact true, such as "projected", a figure's
+  season or that a read is yours. If they do not fit, leave the fact out.
+- A `marketCredit` line goes last in its post, after a blank line. It is not
+  part of any limit in the table.
+
+A trade with more than two teams gets one deal post, with a `GET:` line for
+every team, and one post per team. A trade marked `contentsUnknown` gets one
+post: the header, its `TRADE` line and one sentence saying that the teams named
+made a trade and its contents are unknown. It has no labels and no grade.
+
+The `x/total` count is every post of every trade: one more than its teams, or
+one for a trade whose contents are unknown.
+<!-- end length -->
 
 ## Rules for this edition
 

@@ -6,7 +6,8 @@
  * A full prompt must equal them byte for byte. A deliberate change to the
  * shared or full text of prompts/system.md or the edition's own prompt changes
  * them too. A preview and a recap read the same in dynasty and redraft, so each
- * has one. All three are refused in a guillotine league, so it has none.
+ * has one. All three are refused in a guillotine league, so it has none. A
+ * trade report reads differently in each format, so it has three.
  *
  * Run through the command line against an invented league; a stand-in Sleeper
  * API answers every request, so nothing touches the network.
@@ -21,11 +22,12 @@ import { join } from 'node:path';
 import { PACKAGE_ROOT, WORKSPACE_ENV_VAR } from '../src/config.mjs';
 import { prepareEdition } from '../src/edition.mjs';
 import { chosenValue, editionOptions, optionNamed, parseArgs } from '../src/options.mjs';
-import { hasShortLayout, taskPromptOnly } from '../src/promptContext.mjs';
+import { buildContext, buildPrompt, hasShortLayout, taskPromptOnly } from '../src/promptContext.mjs';
 import { LENGTHS, hasShortBlock, renderContextBlocks, renderFormatBlocks, renderLengthBlocks } from '../src/promptTemplate.mjs';
 import { createMemoryStore } from '../src/storeCore.mjs';
 import { assets } from './fixtures/assets.mjs';
 import { FAKE_SEASON, FAKE_SEASON_LEAGUE_ID } from './fixtures/fake-season-api-fetch.mjs';
+import * as reviewed from './fixtures/reviewed-trade.mjs';
 
 /* ------------------------------------------------------- length blocks */
 
@@ -279,11 +281,144 @@ test("a league folder's own prompt with a short layout builds short", () => {
   assert.doesNotMatch(built.said, /Built full length/);
 });
 
-test('rankings, previews and recaps have a short layout; a trade report has none yet', () => {
+test('all four editions have a short layout, a trade report in every format', () => {
   for (const format of ['dynasty', 'redraft']) {
     for (const task of ['rankings', 'preview', 'recap']) assert.equal(hasShortLayout(task, format, { assets }), true, task);
-    assert.equal(hasShortLayout('trade-report', format, { assets }), false);
   }
+  for (const format of ['dynasty', 'redraft', 'guillotine']) {
+    assert.equal(hasShortLayout('trade-report', format, { assets }), true, format);
+  }
+});
+
+/* ------------------------------------------------------- trade reports */
+
+// The reviewed trade (tests/fixtures/reviewed-trade.mjs, an invented cast), and a third team.
+const { TRADE, TEAMS, HAMMERS, REBUILD } = reviewed;
+const THIRD = TEAMS[3];
+const sideFor = (rosterId) => TRADE.sides.find((side) => side.rosterId === rosterId);
+const asThird = (side) => ({ ...side, rosterId: THIRD.rosterId, team: THIRD.name });
+const THREE_TEAM_TRADE = { ...TRADE, sides: [...TRADE.sides, asThird(sideFor(REBUILD))] };
+const SECOND_TRADE = { ...TRADE, sides: [sideFor(HAMMERS), asThird(sideFor(REBUILD))] };
+const UNKNOWN_TRADE = {
+  type: 'trade',
+  week: reviewed.WEEK,
+  completedAt: TRADE.completedAt,
+  contentsUnknown: true,
+  rosterIds: [REBUILD, THIRD.rosterId],
+  sides: [],
+  teams: [reviewed.REBUILD_NAME, THIRD.name],
+};
+
+function tradeReport({ format = 'dynasty', trades = [TRADE], length }) {
+  const context = buildContext({
+    task: 'trade-report',
+    config: reviewed.CONFIG,
+    league: {
+      ...reviewed.LEAGUE,
+      format: { ...reviewed.LEAGUE.format, type: format, declaredType: format, detectedType: format },
+    },
+    teams: TEAMS,
+    players: reviewed.PLAYERS,
+    week: reviewed.WEEK,
+    enrichedTransactions: trades,
+    marketValues: reviewed.MARKET,
+    length,
+  });
+  const text = buildPrompt({ task: 'trade-report', context, assets });
+  delete context.generatedAt;
+  // The emoji-off rule names the tier list only on a full edition; tested above.
+  delete context.editorial.rankEmoji;
+  return { context, instructions: text.slice(0, text.indexOf('# LEAGUE CONTEXT\n')) };
+}
+
+const DEAL_LAYOUT = `TRADE REPORT • 1/3
+TRADE 1
+
+KICKOFF KINGS GET: <>
+BENCH MOB GET: <>
+
+HEADLINE: <>
+
+DECIDED BY: <>
+
+<>
+
+WOULD CHANGE: <>
+`;
+const SIDE_LAYOUT = `TRADE REPORT • 2/3
+TRADE 1
+
+KICKOFF KINGS
+
+GRADE: <>
+
+REASON: <>
+
+<>
+
+VERDICT: <>
+`;
+const TRADE_LIMITS = [
+  '| `HEADLINE:` | 25 characters | 30 characters |',
+  '| `DECIDED BY:` | 80 characters | 100 characters |',
+  '| Body of the deal post | 100 characters | 130 characters |',
+  '| `WOULD CHANGE:` | 70 characters | 90 characters |',
+  '| `REASON:` | 120 characters | 150 characters |',
+  "| Body of a side's post | 160 characters | 200 characters |",
+  '| `VERDICT:` | 50 characters | 60 characters |',
+];
+
+for (const format of ['dynasty', 'redraft', 'guillotine']) {
+  test(`${format} trade report: full is byte for byte the old prompt, and short is a deal post then one per side`, () => {
+    const full = tradeReport({ format, length: 'full' });
+    assert.equal(full.instructions, savedPrompt(`trade-report-${format}`));
+    assert.equal('length' in full.context, false);
+
+    const short = tradeReport({ format, length: 'short' });
+    assert.deepEqual(
+      short.context,
+      { ...full.context, length: 'short', trades: full.context.trades.map((trade) => ({ trade: 1, ...trade })) },
+      'the same facts, and the trade number',
+    );
+    assert.equal('trade' in full.context.trades[0], false);
+
+    const text = short.instructions;
+    const layouts = text.replace(/<[^>\n]*>/g, '<>');
+    const deal = layouts.indexOf(DEAL_LAYOUT);
+    assert.notEqual(deal, -1, 'the deal post');
+    assert.ok(layouts.indexOf(SIDE_LAYOUT) > deal, 'then a post per side');
+    for (const limit of TRADE_LIMITS) assert.ok(text.includes(limit), limit);
+    assert.match(text, /three posts\s+for a two-team trade/);
+    assert.match(text, /decide every side's letter first/);
+    assert.match(text, /`marketCredit` line goes last in its post/);
+    assert.doesNotMatch(text, /Four posts|1\/4|<!--/);
+    // Everything but the structure is shared, the tank signal rules included.
+    for (const heading of ['# Trade Report', '## How the facts rank', '## What to weigh', '## Trades between rivals', '## Grades', '## Rules for this edition']) {
+      assert.equal(sectionOf(text, heading), sectionOf(full.instructions, heading), heading);
+    }
+    assert.equal(sectionOf(text, '## What to weigh').includes('**Tank signals.**'), format === 'dynasty');
+  });
+}
+
+test('a short trade report numbers each trade by its place: one team in two trades, and one of unknown contents', () => {
+  const waiver = { type: 'waiver', week: reviewed.WEEK };
+  const { context, instructions } = tradeReport({ trades: [TRADE, waiver, SECOND_TRADE, UNKNOWN_TRADE], length: 'short' });
+  assert.deepEqual(context.trades.map((trade) => trade.trade), [1, 2, 3]);
+  for (const trade of context.trades.slice(0, 2)) {
+    assert.ok(trade.sides.some((side) => side.team === reviewed.HAMMERS_NAME));
+  }
+  assert.equal(context.trades[2].contentsUnknown, true);
+  assert.equal('sides' in context.trades[2], false);
+  assert.match(instructions, /team can be in two trades: each trade gets its own posts/);
+  assert.match(instructions, /`contentsUnknown` gets one\s+post/);
+});
+
+test('a short trade of three teams has a deal post and one post per team', () => {
+  const { context, instructions } = tradeReport({ trades: [THREE_TEAM_TRADE], length: 'short' });
+  assert.equal(context.trades[0].trade, 1);
+  assert.equal(context.trades[0].sides.length, 3);
+  assert.match(instructions, /more than two teams gets one deal post, with a `GET:` line for\s+every team, and one post per team/);
+  assert.match(instructions, /one more than its teams/);
 });
 
 test('catch-up builds each length, keeps its label, and refuses any other before saving a week', () => {
