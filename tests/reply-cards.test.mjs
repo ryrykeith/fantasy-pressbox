@@ -1,6 +1,7 @@
 /**
  * replyCards: a short rankings reply read into image cards
- * (docs/plans/image-cards.md). Every league, team, player and score here is
+ * (docs/plans/image-cards.md). Previews and recaps are in
+ * reply-cards-games.test.mjs. Every league, team, player and score here is
  * invented, and nothing reaches the network.
  */
 import test from 'node:test';
@@ -313,7 +314,7 @@ test('other editions, full-length ones and iMessage ones are unsupported', () =>
   const rankings = edition();
   assert.deepEqual(replyCards(goodReply(), { ...rankings, context: { ...rankings.context, length: undefined } }), unsupported);
   assert.deepEqual(replyCards(goodReply(), edition({ context: { outputFormat: 'imessage' } })), unsupported);
-  for (const task of ['preview', 'recap', 'trade-report', 'tank-watch', 'constructor', '__proto__', undefined]) {
+  for (const task of ['trade-report', 'tank-watch', 'constructor', '__proto__', undefined]) {
     const cardFacts = { ...rankings.cardFacts, task };
     assert.deepEqual(replyCards(goodReply(), { ...rankings, task, cardFacts }), unsupported, String(task));
   }

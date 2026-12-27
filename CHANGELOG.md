@@ -40,7 +40,11 @@ also tagged `v<version>` with a GitHub release.
   per team. The words are the reply's own, never cut. Ranks come from its JSON
   block, and records and arrows from `cardFacts`.
   - Anything missing, too long or not matched to a team comes back as a note.
-  - Previews, recaps and trade reports return `unsupported` for now.
+  - Previews and recaps give one card per game. A preview's `WATCH:` names are
+    shown only when they are that team's starters, and its prediction comes from
+    the JSON block. A recap's scores, winner, top scorers and our pick come from
+    `cardFacts`.
+  - Trade reports return `unsupported` for now.
 - **Fixed**: checking or recording a reply no longer slows to a crawl on one with
   thousands of blank lines, spaces or unclosed code fences.
 - **Fixed**: a team with a tie now shows it in every record. Standings, recap

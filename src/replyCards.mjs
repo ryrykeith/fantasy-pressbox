@@ -19,10 +19,17 @@ import { withMovement } from './rankingGrades.mjs';
 import { findJsonBlock, looksCollapsed, splitPosts } from './validate.mjs';
 
 /** The editions this reads so far. */
-const READERS = { rankings: rankingsCards };
+const READERS = { rankings: rankingsCards, preview: previewCards, recap: recapCards };
 
 /** The most characters each part may run to, counted as checkPosts counts. */
-const LIMITS = { rankings: { headline: 70, body: 200, verdict: 60 } };
+const LIMITS = {
+  rankings: { headline: 70, body: 200, verdict: 60 },
+  preview: { body: 170 },
+  recap: { headline: 30, body: 280, verdict: 60 },
+};
+
+/** The labels a game's post carries, which a picks, awards or byes post does not. */
+const GAME_LABELS = { preview: ['watch', 'prediction'], recap: ['headline', 'verdict'] };
 
 /**
  * @param {string} reply  the whole reply, JSON block included
@@ -137,7 +144,13 @@ function fold(text) {
 /** The most a header line can hold around a team name: rank, emoji, record, seed, score, arrow. */
 const MAX_AROUND_NAME = 120;
 
-/** Finds teams by name: `inLine` in a post's header line, `named` for a name on its own. */
+/** "vs." between two teams, on a line of its own or beside a name. */
+const VERSUS = /(?:^|\s)(?:vs?\.?|versus)(?=\s|$)/gi;
+
+/**
+ * Finds teams by name: `inLine` in a post's header line, `inMatchup` in a line
+ * that may hold both teams of a game, `named` for a name on its own.
+ */
 function teamFinder(teams) {
   const byFolded = new Map();
   const byExact = new Map();
@@ -153,6 +166,16 @@ function teamFinder(teams) {
     return rosterIds.length === 1 ? { status: 'found', rosterId: rosterIds[0] } : { status: 'ambiguous' };
   };
 
+  const inLine = (line) => {
+    if (line.length > 2 * (longest + MAX_AROUND_NAME)) return { status: 'unknown' };
+    const folded = fold(line);
+    if (folded.length > longest + MAX_AROUND_NAME) return { status: 'unknown' };
+    const hits = [...byFolded.keys()].flatMap((name) => placesNamed(folded, name));
+    const names = new Set(withoutOverruled(hits).map((hit) => hit.name));
+    if (names.size > 1) return { status: 'ambiguous' };
+    return answer(byFolded.get([...names][0]));
+  };
+
   return {
     /** Spelled exactly as the league has it first, so two names that differ only by case are still told apart. */
     named: (name) => {
@@ -160,14 +183,20 @@ function teamFinder(teams) {
       const exact = answer(byExact.get(name));
       return exact.status === 'found' ? exact : answer(byFolded.get(fold(name)));
     },
-    inLine: (line) => {
-      if (line.length > 2 * (longest + MAX_AROUND_NAME)) return { status: 'unknown' };
-      const folded = fold(line);
-      if (folded.length > longest + MAX_AROUND_NAME) return { status: 'unknown' };
-      const hits = [...byFolded.keys()].flatMap((name) => placesNamed(folded, name));
-      const names = new Set(withoutOverruled(hits).map((hit) => hit.name));
-      if (names.size > 1) return { status: 'ambiguous' };
-      return answer(byFolded.get([...names][0]));
+    inLine,
+    /** The teams a line names, at most two. The whole line is tried first: a name may hold a "vs." itself. */
+    inMatchup: (line) => {
+      const whole = inLine(line);
+      if (whole.status !== 'unknown') return [whole];
+      if (line.length > 4 * (longest + MAX_AROUND_NAME)) return [];
+      let most = [];
+      for (const { index, 0: versus } of line.matchAll(VERSUS)) {
+        const teams = [line.slice(0, index), line.slice(index + versus.length)]
+          .map(inLine)
+          .filter((team) => team.status !== 'unknown');
+        if (teams.length > most.length) most = teams;
+      }
+      return most;
     },
   };
 }
@@ -229,16 +258,17 @@ function isAfterName(text, name) {
   if (/\p{N}$/u.test(name) && /^[.):] *\S/u.test(text)) return false;
   const rest = withoutSeedAndRecord(text)
     .replace(/[\u2191\u2193\u25b2\u25bc\u2b06\u2b07\u{1f53c}\u{1f53d}+-] ?\d{1,2}\b/gu, ' ')
-    .replace(/\bnew\b/g, ' ');
+    .replace(/\bnew\b/g, ' ')
+    .replace(/(\d) ?(?:so far|points|pts)\b/g, '$1 ');
   // An emoji with a bare number after it is a rank emoji and its rank.
   const score = hasWords(name) ? /^[^\p{L}\p{N}]*(?:\d{1,3}(?:\.\d{1,2})?[^\p{L}\p{N}]*)?$/u : /^[^\p{L}\p{N}]*$/u;
   return score.test(rest);
 }
 
-/** "POWER RANKINGS • 2/13": the edition's own header, by its words or its counter. */
+/** "POWER RANKINGS • 2/13", "WEEK 7 RECAP": the edition's own header, by its words or its counter. */
 const isEditionHeader = (line) => {
   const text = line.trim();
-  return text.length <= 100 && (/\brankings\b/i.test(text) || /(?:^|\D)\d{1,3} ?\/ ?\d{1,3}$/.test(text));
+  return text.length <= 100 && (/\b(?:rankings|preview|recap)\b/i.test(text) || /(?:^|\D)\d{1,3} ?\/ ?\d{1,3}$/.test(text));
 };
 
 /**
@@ -382,4 +412,246 @@ function teamCard(post, lines, { rank, rosterId, team, record, movement }, note)
   checkPart('body', body, LIMITS.rankings.body, post, note);
   checkPart('verdict', verdict, LIMITS.rankings.verdict, post, note);
   return { kind: 'rankings-team', post, rank, rosterId, team, record, movement, body, verdict };
+}
+
+/* ------------------------------------------------------- previews and recaps */
+
+/** Lines of words that may stand above a game's teams: a bracket's header, a rivalry's name. */
+const MAX_LINES_ABOVE_TEAMS = 2;
+
+/**
+ * The teams a game's post is about: the first two its lines name, together,
+ * above any label. `rest` is every line after them. A line of words above them
+ * is passed over only in a post that carries one of the edition's labels; a
+ * picks or awards post lists teams under its title too.
+ */
+function gameHeader(lines, finder, labels, hasLabel) {
+  const teams = [];
+  let rest = lines;
+  let above = 0;
+  for (const [index, line] of lines.entries()) {
+    if (labels.includes(line.slice(0, 40).split(':')[0].trim().toLowerCase())) break;
+    const named = finder.inMatchup(line);
+    if (named.length) {
+      teams.push(...named);
+      rest = lines.slice(index + 1);
+      if (teams.length >= 2) break;
+    } else if (hasWords(line.replace(VERSUS, ' ')) && !(isEditionHeader(line) && !teams.length)) {
+      above += 1;
+      if (teams.length || !hasLabel || above > MAX_LINES_ABOVE_TEAMS) break;
+    }
+  }
+  return { teams: teams.slice(0, 2), rest };
+}
+
+/** The game between two teams, whichever is given first, or undefined. */
+const gameBetween = (games, a, b) =>
+  a === b ? undefined : games.find(({ teams }) => [a, b].every((id) => teams.some((side) => side.rosterId === id)));
+
+/**
+ * One card for each post about a game, from `makeCard(game, post, rest)`. The
+ * game's `teams` are in the order the post names them.
+ *
+ * The opening, picks, awards and byes posts are not about one game, and get no
+ * note. So a post gets one only when its labels say it is a game's; a game that
+ * is left without a card always gets one.
+ */
+function gameCards({ task, posts, cardFacts, finder, note }, makeCard) {
+  const { games } = cardFacts;
+  const labels = GAME_LABELS[task];
+  const idle = new Set((cardFacts.withoutGame ?? []).map((team) => team.rosterId));
+  const covered = new Set();
+  const cards = [];
+  for (const { post, lines } of posts) {
+    const parts = readParts(lines, labels);
+    const found = labels.filter((label) => parts[label] !== null).length;
+    const { teams, rest } = gameHeader(lines, finder, labels, found > 0);
+    const [a, b] = teams.map((team) => team.rosterId);
+    const ambiguous = teams.some((team) => team.status === 'ambiguous');
+    const game = ambiguous || teams.length < 2 ? undefined : gameBetween(games, a, b);
+
+    if (game && !covered.has(game)) {
+      covered.add(game);
+      const inOrder = [a, b].map((id) => game.teams.find((side) => side.rosterId === id));
+      cards.push(makeCard({ ...game, teams: inOrder }, post, rest));
+      continue;
+    }
+    // Without a team in its header, a post is a game's only when it has every label.
+    if (teams.length ? !found : found < labels.length) continue;
+    if (ambiguous) {
+      note('ambiguous_team', post, 'team', 'More than one team could be the one this post names.');
+    } else if (game) {
+      note('unknown_team', post, 'team', 'An earlier post is already about this game.');
+    } else if (!teams.length) {
+      note('unknown_team', post, 'team', "The post's header does not name two teams in the league.");
+    } else if (teams.length === 1) {
+      if (!idle.has(a)) note('unknown_team', post, 'team', "The post's header names only one team in the league.");
+    } else {
+      note('unknown_team', post, 'team', 'The two teams this post names do not play each other this week.');
+    }
+  }
+  for (const game of games) {
+    if (covered.has(game) || !game.teams.every((side) => finder.named(side.team).status === 'found')) continue;
+    note('unknown_team', null, 'team', `No post was matched to ${game.teams.map((side) => side.team).join(' and ')}.`);
+  }
+  return cards;
+}
+
+function previewCards({ posts, block, cardFacts, note }) {
+  const finder = teamFinder(cardFacts.teams);
+  const predictions = predictionsByGame(block, cardFacts.games, finder, note);
+  // A ranking written after the fact was never read by the league, so it gives no rank and no week.
+  const ranking = cardFacts.lastRanking?.quotable ? cardFacts.lastRanking : null;
+  const ranks = new Map((ranking?.order ?? []).map(({ rosterId, rank }) => [rosterId, rank]));
+
+  return gameCards({ task: 'preview', posts, cardFacts, finder, note }, (game, post, rest) => {
+    const { body, watch } = readParts(rest, GAME_LABELS.preview);
+    checkPart('body', body, LIMITS.preview.body, post, note);
+    const watched = watchedStarters(watch, game.teams, post, note);
+    return {
+      kind: 'preview',
+      post,
+      week: cardFacts.week,
+      bracket: game.bracket,
+      rivalry: game.rivalry,
+      underway: cardFacts.underway,
+      rankedWeek: ranking?.week ?? null,
+      teams: game.teams.map((side, index) => ({
+        rosterId: side.rosterId,
+        team: side.team,
+        record: side.record,
+        rank: ranks.get(side.rosterId) ?? null,
+        seed: side.seed,
+        pointsPerGame: side.pointsPerGame,
+        lastWeek: side.lastWeek,
+        pointsSoFar: side.pointsSoFar,
+        watch: watched[index],
+      })),
+      body,
+      prediction: predictions && gamePrediction(predictions.get(game.teams[0].rosterId), game.teams, finder, post, note),
+    };
+  });
+}
+
+/**
+ * The starter WATCH names on each side, as the league data spells him, or null.
+ *
+ * Two names go to the two teams in order. A name that is not a starter there is
+ * tried on the other team, since the writer may leave a team out or swap them;
+ * it is used only where one team alone could be meant.
+ */
+function watchedStarters(text, sides, post, note) {
+  const names = (text ?? '').split('/').map(fold).filter(Boolean);
+  const rosters = sides.map(
+    ({ starters }) => new Map((starters ?? []).filter(({ name }) => name).map(({ name }) => [fold(name), name])),
+  );
+  const watched = [null, null];
+  const unused = new Set(names.keys());
+  const use = (side, index) => {
+    watched[side] = rosters[side].get(names[index]);
+    unused.delete(index);
+  };
+  if (names.length === 2) {
+    names.forEach((name, index) => {
+      if (rosters[index].has(name)) use(index, index);
+    });
+  }
+  for (const index of [...unused]) {
+    const fits = [0, 1].filter((side) => watched[side] === null && rosters[side].has(names[index]));
+    if (fits.length === 1) use(fits[0], index);
+  }
+
+  const without = [0, 1].filter((side) => watched[side] === null && rosters[side].size);
+  if (unused.size) {
+    const whose = without.length === 1 ? `one of ${sides[without[0]].team}'s starters` : "one of either team's starters";
+    note('unknown_player', post, 'watch', `WATCH has a name that could not be matched to ${whose}.`);
+  } else if (without.length) {
+    note('missing_label', post, 'watch', `WATCH names no starter for ${without.map((side) => sides[side].team).join(' or ')}.`);
+  }
+  return watched;
+}
+
+/** The block's entries for each game, by the roster id of either team in it; null when there is no usable block. */
+function predictionsByGame(block, games, finder, note) {
+  if (!Array.isArray(block.value) || !block.value.length) {
+    const reason =
+      block.status === 'none' ? 'The reply has no JSON block.' : 'The JSON block could not be read as a list of predictions.';
+    note('missing_block', null, null, reason);
+    return null;
+  }
+  const entriesOf = new Map();
+  for (const { teams } of games) {
+    const entries = [];
+    for (const side of teams) entriesOf.set(side.rosterId, entries);
+  }
+  block.value.forEach((entry, index) => {
+    const teams = [finder.named(entry?.team_a), finder.named(entry?.team_b)];
+    const [a, b] = teams.map((team) => team.rosterId);
+    if (teams.every((team) => team.status === 'found') && gameBetween(games, a, b)) {
+      entriesOf.get(a).push({ entry, firstRosterId: a });
+    } else if (teams.some((team) => team.status === 'ambiguous')) {
+      note('ambiguous_team', null, 'team', `Entry ${index + 1} of the JSON block names a team that shares its name with another.`);
+    } else {
+      note('unknown_team', null, 'team', `Entry ${index + 1} of the JSON block does not name a game this week.`);
+    }
+  });
+  return entriesOf;
+}
+
+/** A game's predicted winner and scores, the scores in the order of `sides`. */
+function gamePrediction(entries, sides, finder, post, note) {
+  const invalid = (reason) => note('invalid_value', post, 'prediction', reason);
+  if (entries.length !== 1) {
+    invalid(`The JSON block ${entries.length ? 'predicts this game more than once' : 'leaves out this game'}.`);
+    return null;
+  }
+  const [{ entry, firstRosterId }] = entries;
+  const called = finder.named(entry.predicted_winner);
+  const winner = called.status === 'found' ? sides.findIndex((side) => side.rosterId === called.rosterId) : -1;
+  if (winner === -1) invalid('The predicted winner is not one of the two teams.');
+
+  const given = [usableScore(entry.predicted_score_a), usableScore(entry.predicted_score_b)];
+  const inOrder = sides[0].rosterId === firstRosterId ? given : [given[1], given[0]];
+  const scores = given.includes(null) ? null : inOrder;
+  if (!scores) invalid('A predicted score is missing or is not a usable number.');
+
+  let margin = null;
+  if (scores && winner !== -1) {
+    const lead = Number((scores[winner] - scores[1 - winner]).toFixed(2));
+    if (lead > 0) margin = lead;
+    else invalid('The predicted winner does not have the higher predicted score.');
+  }
+  return { winnerRosterId: sides[winner]?.rosterId ?? null, winner: sides[winner]?.team ?? null, scores, margin };
+}
+
+/** A score from 0 to 999, also when the block has it as text; otherwise null. */
+function usableScore(value) {
+  const score = typeof value === 'string' && /^\d{1,3}(?:\.\d{1,2})?$/.test(value) ? Number(value) : value;
+  return typeof score === 'number' && score >= 0 && score <= 999 ? score : null;
+}
+
+function recapCards({ posts, cardFacts, note }) {
+  const finder = teamFinder(cardFacts.teams);
+  return gameCards({ task: 'recap', posts, cardFacts, finder, note }, (game, post, rest) => {
+    const { headline, body, verdict } = readParts(rest, GAME_LABELS.recap);
+    checkPart('headline', headline, LIMITS.recap.headline, post, note);
+    checkPart('body', body, LIMITS.recap.body, post, note);
+    checkPart('verdict', verdict, LIMITS.recap.verdict, post, note);
+    return {
+      kind: 'recap',
+      post,
+      week: cardFacts.week,
+      bracket: game.bracket,
+      rivalry: game.rivalry,
+      tie: game.tie,
+      winnerRosterId: game.winnerRosterId,
+      margin: game.margin,
+      teams: game.teams,
+      headline,
+      body,
+      verdict,
+      topScorers: game.topScorers,
+      pick: game.pick,
+    };
+  });
 }

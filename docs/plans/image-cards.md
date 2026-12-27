@@ -68,10 +68,13 @@ replyCards(reply, { task, context, cardFacts })
 
 ### Clarified while building
 
-No field name or shape has changed. These say when a field is null:
+No field name or shape has changed. These say when a field is null, and what order teams come in:
 
 - `lastWeek` is null for a team that had no game the week before, such as one coming off a playoff bye.
 - `recordIncludesGame` can be null when the data does not say either way. Treat it like false.
+- `rankedWeek` is null when the ranks are, and also for a preseason ranking, which has no week.
+- `prediction` is null when the block leaves the game out or has it twice. Inside it, `scores` is null when either score cannot be used, and the winner is null when the one named is not in the game.
+- `teams` in a preview or recap is in the order the post names them. The prompt asks a recap for the winner first, but read `winnerRosterId`, never the position.
 
 ### Notes
 
