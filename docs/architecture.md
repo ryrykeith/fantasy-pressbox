@@ -427,11 +427,20 @@ to how it scores. The two are orthogonal and are modelled separately:
 ```
 
 Format has to be **declared as well as detected**. Sleeper reports enough to
-recognise dynasty (`settings.type == 2`, or a taxi squad) and redraft, but a
-guillotine league is run by manual commissioner action — the API still
-describes an ordinary head-to-head league. So a declaration always wins,
-detection is the fallback, and `source` records which happened so `doctor` can
-tell the user whether the tool was told or guessed.
+recognise dynasty (`settings.type == 2`, or a taxi squad), redraft, and the
+guillotine leagues it runs itself (Chopped: `settings.type == 3` with
+eliminations on). A guillotine league run by manual commissioner action, or a
+Chopped league with eliminations off, still looks like an ordinary head-to-head
+league (`UNDETECTABLE_LEAGUE`). So a declaration always wins, detection is the
+fallback, and `source` records which happened so `doctor` can tell the user
+whether the tool was told or guessed. When the declaration overrides a detected
+guillotine, `prepareEdition` logs one warning naming both
+(`describeOverriddenGuillotine`) and builds what was declared.
+
+A Chopped league covered before it was detected has weeks saved as `redraft`:
+no ledger, and no scores for a team that was not paired. Those snapshots are
+never rewritten. `snapshotInFormat` in `src/pipeline.mjs` reads such a week
+again from its raw bundle each time a guillotine league needs it.
 
 A misspelled declaration is refused at config load, listing the valid values.
 Silently defaulting would mean the wrong coverage with nothing to show for it.

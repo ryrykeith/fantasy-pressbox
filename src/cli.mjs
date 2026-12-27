@@ -45,7 +45,7 @@ import {
   workspaceIsPackage,
 } from './config.mjs';
 import { copyLeagueWorkspace, isLeagueWorkspace, requireLeagueWorkspace } from './workspace.mjs';
-import { describeFormat, hasFutureDraftCapital, UNDETECTABLE_FORMAT_TYPES } from './format.mjs';
+import { describeFormat, hasFutureDraftCapital, UNDETECTABLE_LEAGUE } from './format.mjs';
 import { describeScoringSummary, describeUnmodelledScoring } from './scoringReport.mjs';
 import { describeEliminationLedger, describeProviderChops } from './eliminationReport.mjs';
 import { describeDraftOrder } from './rookieDraft.mjs';
@@ -442,8 +442,8 @@ async function commandDoctor(config) {
   say(`  Teams              ${teams.length}`);
   say(`  Format             ${describeFormat(league.format, { provider: providerDisplayName(league.provider) })}`);
   if (league.format.source === 'detected') {
-    say(`                     Set LEAGUE_FORMAT in .env if that is wrong ` +
-        `(${UNDETECTABLE_FORMAT_TYPES.join(', ')} can only be declared)`);
+    const handRun = league.format.type === 'guillotine' ? '' : ` (${UNDETECTABLE_LEAGUE} can only be declared)`;
+    say(`                     Set LEAGUE_FORMAT in .env if that is wrong${handRun}`);
   }
   const chops = describeProviderChops(league, { provider: providerDisplayName(league.provider) });
   if (chops) say(`                     ${chops}`);

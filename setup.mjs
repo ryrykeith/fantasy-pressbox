@@ -681,8 +681,10 @@ async function main() {
       defaultFormatType({ detectedType, existing: existing.LEAGUE_FORMAT, formats: ESPN_FORMAT_TYPES }),
     );
   } else {
-    say(`${leagueProvider.displayName} cannot tell a guillotine league from an ordinary one, because the`);
-    say('commissioner runs it by hand. If yours is one, choose it here.');
+    if (detectedType !== 'guillotine') {
+      say(`${leagueProvider.displayName} cannot tell a guillotine league from an ordinary one, because the`);
+      say('commissioner runs it by hand. If yours is one, choose it here.');
+    }
     say('');
     formatType = await askChoice(
       'Which kind of league is it?',

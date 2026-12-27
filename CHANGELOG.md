@@ -76,6 +76,14 @@ also tagged `v<version>` with a GitHub release.
     results a week read as playoff games counted into the record.
   - The prompt says that a record counts two results a week. Other leagues'
     prompts are unchanged.
+- **Changed: a league Sleeper runs as Chopped is covered as guillotine** with
+  no `LEAGUE_FORMAT` set. It was read as redraft.
+  - `LEAGUE_FORMAT` still wins. If it says redraft or dynasty, each edition
+    prints a warning that names both and is written as you set it.
+  - A Chopped league with eliminations turned off, or a guillotine league your
+    commissioner runs by hand, still needs `LEAGUE_FORMAT=guillotine`.
+  - Weeks already saved as redraft are read as guillotine weeks from their raw
+    data. The saved files are not changed.
 - **`doctor` recognises Sleeper's own Chopped leagues.** A line under Format says
   Sleeper runs the league as Chopped, and to set `LEAGUE_FORMAT` to guillotine
   if it is anything else. If Sleeper calls the league Chopped but eliminates

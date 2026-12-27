@@ -1,6 +1,6 @@
 /**
  * Lets a test choose the format Sleeper detection answers with, so a league can
- * resolve to guillotine with nothing declared before detection can say so.
+ * resolve to any format with nothing declared, whatever its settings say.
  *
  * Import it (or preload it with `node --import`) before anything in src/ is
  * loaded. `globalThis.FAKE_DETECTED_FORMAT`, or the environment variable of the

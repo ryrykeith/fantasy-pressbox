@@ -20,7 +20,12 @@ items:
     lastModified: "2026-12-27T05:07:07.019Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "427a83b5-3a47-43f4-8dd1-fc6fa22e5299":
-    lastModified: "2026-12-27T05:12:07.948Z"
+    status: "completed"
+    startedAt: "2026-12-27T05:54:44.888Z"
+    completedAt: "2026-12-27T06:07:33.191Z"
+    endedAt: "2026-12-27T06:07:33.191Z"
+    activeIntervals: [{"end":"2026-12-27T06:07:33.191Z","start":"2026-12-27T05:54:44.888Z"}]
+    lastModified: "2026-12-27T06:07:33.191Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "67d37933-adc3-4e5c-9278-edd0ba12dd3a":
     status: "completed"

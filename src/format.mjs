@@ -7,10 +7,10 @@
  * league has no head-to-head record to recap.
  *
  * Format has to be DECLARED as well as detected. Sleeper reports enough to
- * recognise dynasty and redraft, but a guillotine league is run by manual
- * commissioner action — Sleeper still describes it as an ordinary head-to-head
- * league, and no amount of inspecting the API will reveal otherwise. So a
- * declaration always wins, and detection is the fallback.
+ * recognise dynasty, redraft and the guillotine leagues it runs itself
+ * (Chopped). A guillotine league run by hand looks like an ordinary
+ * head-to-head league, and no amount of inspecting the API will reveal
+ * otherwise. So a declaration always wins, and detection is the fallback.
  *
  * This module is the taxonomy and nothing else. It knows no provider's field
  * names: detection from Sleeper lives in src/sleeper/normalize.mjs.
@@ -34,12 +34,13 @@ export const FORMAT_DESCRIPTIONS = {
 };
 
 /**
- * Formats no API can report, because a human runs them by hand.
+ * The one kind of league no API can report, because a human runs it by hand.
  *
- * These exist to explain, in error and help text, why a declaration is needed
- * at all. Detection is never expected to return one of them.
+ * Error and help text print this to explain why a declaration is ever needed.
+ * It is a kind of league, not a format: a guillotine league the provider runs
+ * itself is detected.
  */
-export const UNDETECTABLE_FORMAT_TYPES = ['guillotine'];
+export const UNDETECTABLE_LEAGUE = 'a guillotine league run by hand';
 
 /**
  * Formats in which no team ever plays another.
@@ -181,8 +182,21 @@ export function parseDeclaredFormatType(value, { source = 'LEAGUE_FORMAT in .env
     `${source} is "${String(value).trim()}", which is not a league format.\n\n` +
       `Use one of:\n${valid}\n\n` +
       `Or leave it empty and Fantasy Pressbox will work it out from ${provider}. It can ` +
-      `recognise ${FORMAT_TYPES.filter((type) => !UNDETECTABLE_FORMAT_TYPES.includes(type)).join(' and ')}, ` +
-      `but never ${UNDETECTABLE_FORMAT_TYPES.join(' or ')} — declare that one yourself.`,
+      `miss one kind: ${UNDETECTABLE_LEAGUE} looks like an ordinary league there, so declare that one yourself.`,
+  );
+}
+
+/**
+ * The warning an edition prints when a declared format overrides a guillotine
+ * league the provider reports, or null. The declaration still wins; this names
+ * both. No other difference is reported: a guillotine league run by hand is
+ * always declared as something the provider does not say.
+ */
+export function describeOverriddenGuillotine(format, { provider = 'Sleeper' } = {}) {
+  if (format?.source !== 'declared' || format.detectedType !== 'guillotine' || format.type === 'guillotine') return null;
+  return (
+    `LEAGUE_FORMAT is ${format.type}, but ${provider} reports a guillotine league. ` +
+    `This edition is written as ${format.type}, as declared.`
   );
 }
 

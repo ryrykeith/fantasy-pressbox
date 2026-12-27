@@ -78,18 +78,21 @@ opponent still gets a median result.
 - `normalizeLeague` returns `providerChops`: `'reported'` when `type` is 3,
   `'off'` when it is 3 and `disable_elimination` is set, null for any other
   league. `last_chopped_leg` is not read.
+- `detectFormatType` returns `guillotine` when `providerChops` is `'reported'`,
+  asked before dynasty. `'off'` is redraft, as is a league run by hand.
 - `normalizeTeams` returns `choppedWeek`: `eliminated` when it is a whole number
   above 0, else null.
 
 `doctor` uses `providerChops` for a line under Format: it says Sleeper runs the
 league as Chopped, and that `LEAGUE_FORMAT` should be guillotine when it is
-anything else. In a league declared guillotine, the elimination ledger takes
-each chop from `choppedWeek` when `providerChops` is `'reported'` ("The
-elimination ledger" in `docs/architecture.md`). The league's format does not
-change.
-`detectFormatType` still calls such a league redraft, and the README and
-comments in `src` still say Sleeper cannot report a guillotine league. The plan
-is in `.rex/changes/sleeper-reports-its-own-chopped-leagues`.
+declared as anything else. In a guillotine league, declared or detected, the
+elimination ledger takes each chop from `choppedWeek` when `providerChops` is
+`'reported'` ("The elimination ledger" in `docs/architecture.md`). A declared
+format still wins; an edition of a Chopped league declared as another format
+prints one warning naming both.
+The README and some comments in `src` still say Sleeper cannot report a
+guillotine league. The plan is in
+`.rex/changes/sleeper-reports-its-own-chopped-leagues`.
 
 Sleeper runs guillotine leagues itself and calls them Chopped. Its
 [help page](https://support.sleeper.com/en/articles/12005468-introduction-to-chopped-leagues)

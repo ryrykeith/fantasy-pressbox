@@ -210,17 +210,19 @@ export function deriveScoringProfile(scoringSettings = {}, { startingSlots = [] 
 /**
  * The format Sleeper's own settings imply.
  *
- * `settings.type` is 2 for a dynasty league, and a taxi squad only exists in
- * one — either is enough. Everything else is reported as redraft, which is the
- * honest reading: Sleeper has no field that distinguishes a guillotine league
- * from an ordinary head-to-head one, because the commissioner eliminates teams
- * by hand. Detection therefore never returns guillotine; declaring it is the
- * only way in. See src/format.mjs.
+ * A league Sleeper runs as Chopped, and chops teams in, is guillotine
+ * (docs/sleeper-data.md, "Chopped leagues"). `settings.type` is 2 for a dynasty
+ * league, and a taxi squad only exists in one — either is enough. Everything
+ * else is redraft. That includes a Chopped league with eliminations turned off,
+ * and a guillotine league whose commissioner eliminates teams by hand: nothing
+ * Sleeper reports tells that one from an ordinary league, so it has to be
+ * declared. See src/format.mjs.
  *
  * Total by design: every league Sleeper can describe gets a type back.
  */
 export function detectFormatType(league) {
   const settings = league.settings || {};
+  if (providerChopsOf(settings) === 'reported') return 'guillotine';
   const dynasty = (settings.type ?? null) === 2 || Number(settings.taxi_slots ?? 0) > 0;
   return dynasty ? 'dynasty' : 'redraft';
 }

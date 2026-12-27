@@ -17,7 +17,12 @@
  * assets and the league's prospect board are passed in.
  */
 import { providerDisplayName, providerOf, getProvider } from './providers.mjs';
-import { hasFutureDraftCapital, refuseEditionWithoutCapability } from './format.mjs';
+import {
+  UNDETECTABLE_LEAGUE,
+  describeOverriddenGuillotine,
+  hasFutureDraftCapital,
+  refuseEditionWithoutCapability,
+} from './format.mjs';
 import {
   captureEarlierWeeks,
   captureWeek,
@@ -40,6 +45,7 @@ import {
   readTransactions,
   resolveWeek,
   settledWeeks,
+  snapshotInFormat,
 } from './pipeline.mjs';
 import { CARD_TASKS, buildCardFacts } from './cardFacts.mjs';
 import { FUTURE_STOCK_TASK, refuseFutureStock } from './futureStock.mjs';
@@ -215,8 +221,8 @@ export function refuseSurvivalEditionWithoutEliminations(
     `\`${task}\` is a guillotine edition: nobody is eliminated during the season in this league ` +
       '— every team plays all the way to the end.\n\n' +
       `Run \`${replacement}\` instead: ${commandFor(replacement)}\n\n` +
-      'If this really is a guillotine league, say so with LEAGUE_FORMAT=guillotine in .env. ' +
-      'Sleeper cannot report that format, so it has to be declared.',
+      'If this really is a guillotine league, say so with LEAGUE_FORMAT=guillotine in .env: ' +
+      `${UNDETECTABLE_LEAGUE} looks like an ordinary one, so it has to be declared.`,
   );
 }
 
@@ -655,6 +661,8 @@ export async function prepareEdition({
   });
   refuseOrdinaryEditionInGuillotineLeague(config, task, { commandFor, formatType: league.format.type });
   refuseSurvivalEditionWithoutEliminations(config, task, { commandFor, formatType: league.format.type });
+  const overridden = describeOverriddenGuillotine(league.format, { provider: leagueProvider.displayName });
+  if (overridden) warn(overridden);
   // Null for a provider with no traded future picks (ESPN); every use is gated on that capability.
   const tradedPicks = ctx.draftCapital?.tradedPicks ?? [];
   const teamsByRosterId = new Map(teams.map((team) => [team.rosterId, team]));
@@ -1227,7 +1235,8 @@ export async function prepareEdition({
     bracket,
     priorWeekAnalysis,
     previousRankings,
-    skippedWeekSnapshots: (skipped) => store.loadSnapshot(league.season, skipped),
+    skippedWeekSnapshots: (skipped) =>
+      snapshotInFormat({ store, assets, league, teams, players, snapshot: store.loadSnapshot(league.season, skipped) }),
     gradedPredictions,
     transactions,
     transactionsUnavailable,

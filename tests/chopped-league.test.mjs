@@ -35,12 +35,12 @@ test('every other league is neither', () => {
   }
 });
 
-test('the resolved format is what it was, and does not carry the field', () => {
-  for (const declaredFormatType of [null, 'redraft', 'guillotine']) {
-    assert.deepEqual(
-      leagueWith({ type: 3 }, { declaredFormatType }).format,
-      leagueWith({ type: 0 }, { declaredFormatType }).format,
-    );
+test('a declared format differs only in what was detected, and does not carry the field', () => {
+  for (const declaredFormatType of ['redraft', 'dynasty', 'guillotine']) {
+    assert.deepEqual(leagueWith({ type: 3 }, { declaredFormatType }).format, {
+      ...leagueWith({ type: 0 }, { declaredFormatType }).format,
+      detectedType: 'guillotine',
+    });
   }
 });
 
@@ -91,10 +91,11 @@ function run(args, { format = null, settings = {}, eliminated = {} } = {}) {
 
 const RUNS = 'Sleeper runs this league as Chopped';
 const EMPTY = 'Sleeper calls this league Chopped but eliminates nobody. If it chops by hand, ';
+// With nothing declared and eliminations on, the format itself changes:
+// tests/detected-guillotine.test.mjs.
 const DOCTOR_LINES = [
   ['guillotine', REPORTED, `${RUNS}.`],
   ['redraft', REPORTED, `${RUNS}: LEAGUE_FORMAT in .env should be guillotine.`],
-  [null, REPORTED, `${RUNS}: LEAGUE_FORMAT in .env should be guillotine.`],
   ['redraft', OFF, `${EMPTY}declare LEAGUE_FORMAT=guillotine and write each week in config/guillotine.yml.`],
   ['guillotine', OFF, `${EMPTY}write each week in config/guillotine.yml.`],
 ];
@@ -133,8 +134,8 @@ for (const [format, task, settings] of [
   ['guillotine', 'chop-recap', OFF],
   ['guillotine', 'survival-rankings', OFF],
 ]) {
-  const name = settings === OFF ? 'with eliminations off' : 'whatever Sleeper says about chops';
-  test(`the ${format} ${task} prompt is the same ${name}`, () => {
+  const name = settings === OFF ? 'the same with eliminations off' : 'the same in a Chopped league but for detectedType';
+  test(`the ${format} ${task} prompt is ${name}`, () => {
     // Roster 2 scored the most in week 1, so a ledger that read the field would change.
     const prompts = [{}, { settings, eliminated: { 2: 1 } }].map((sleeper) => {
       const result = run([task], { format, ...sleeper });
@@ -144,7 +145,9 @@ for (const [format, task, settings] of [
       assert.ok(file, result.said);
       return readFileSync(join(output, file), 'utf8').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>');
     });
-    assert.equal(prompts[1], prompts[0]);
+    const detected = (type) => `"detectedType": "${type}"`;
+    assert.ok(prompts[1].includes(detected(settings === OFF ? 'redraft' : 'guillotine')));
+    assert.equal(prompts[1].replace(detected('guillotine'), detected('redraft')), prompts[0]);
     assert.doesNotMatch(prompts[1], /providerChops|choppedWeek/);
   });
 }
