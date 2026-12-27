@@ -614,6 +614,15 @@ them, and the recap grades them. A playoff format with rounds longer than one
 week is not covered yet: the preview previews the games and says it could not
 read the bracket.
 
+In a **best ball** league nobody sets a lineup, so the preview names the players
+likeliest to count: each team's best lineup by points per game this season,
+leaving out anyone who is out or on bye. That is what they have averaged, not a
+prediction that they will count. If the week has already begun, each team's
+points are its best lineup so far, and the preview says they can still change.
+In week 1 there are no averages yet, so it names no players. Neither does a
+preview built after its week is over, since the lineup would give the result
+away.
+
 ### Tuesday — after the games
 
 ```bash

@@ -229,6 +229,41 @@ function upcomingStarters(side, teamsOnBye, { underway = false } = {}) {
   });
 }
 
+/** e.g. "RB Sam Example (BUF) [Questionable] averages 14.2 over 5 games": a best ball player likely to count. */
+const describeLikely = (entry) =>
+  `${starterLabel(entry)} averages ${entry.pointsPerGame} over ${entry.games} game${entry.games === 1 ? '' : 's'}`;
+
+/** The players with points in a best ball side's best lineup so far, or null when nobody has any. */
+function countingNow(side) {
+  const scored = (side.starters ?? []).filter((entry) => !isEmptySlot(entry) && entry.points);
+  return scored.length ? scored.map((entry) => `${starterLabel(entry)} ${entry.points} so far`) : null;
+}
+
+/** `context.bestBall`: the one place a preview says that lineups set themselves, and what its lists of players are. */
+function bestBallView({ likelyLineups, underway }) {
+  return {
+    note:
+      'Lineups set themselves in this league. Nobody chooses one: after the games, the highest-scoring legal lineup ' +
+      "on each roster is that team's score.",
+    ...(likelyLineups?.weeks.length
+      ? {
+          likelyToCount:
+            `Each team's best legal lineup by points per game this season, from ${describeWeeks(likelyLineups.weeks)}. ` +
+            'A game is a week he scored in: a week at 0 points is left out of his average. It says what these ' +
+            'players have averaged, not that they will count.',
+        }
+      : {}),
+    ...(underway
+      ? {
+          countingNow:
+            'The players with points who are in the best lineup so far; `pointsSoFar` is what that lineup adds up to. ' +
+            'Neither is final: any player can still drop out of it, even one whose game is over, when a teammate ' +
+            'outscores him.',
+        }
+      : {}),
+  };
+}
+
 function describeBench(entry) {
   const where = entry.nflTeam ? ` (${entry.nflTeam})` : '';
   return `${entry.position ?? '?'} ${entry.name}${where} ${entry.points}`;
@@ -1815,6 +1850,9 @@ function writtenAfterTheFactView({ week, builtAfterWeek = null, forwardLooking =
  * @param {object|null} input.weekUnderway `{ scoresReadAt }` for a current-week
  *        preview whose week already has points: `upcomingAnalysis` then gives
  *        them as points so far. Null before kickoff; never read for a past week.
+ * @param {object|null} input.likelyLineups src/analysis/likelyToCount.mjs's result
+ *        for a current-week preview of a best ball league (`league.bestBall`);
+ *        null for any other league, and for a past week.
  * @param {Set<string>} input.teamsOnBye the NFL teams with no game in `week`
  *        (src/pipeline.mjs#nflTeamsOnBye); only read with `upcomingAnalysis`.
  * @param {'short'|'full'} input.length `short` only when the edition's prompt
@@ -1834,6 +1872,7 @@ export function buildContext({
   weekAnalysis = null,
   upcomingAnalysis = null,
   weekUnderway = null,
+  likelyLineups = null,
   teamsOnBye = new Set(),
   bracket = null,
   priorWeekAnalysis = null,
@@ -2057,13 +2096,19 @@ export function buildContext({
   // as points so far: never a result, a margin, a leader or an award.
   const teamsWithoutLineup = [];
   const lineupsUnknown = [];
+  const teamsWithNobodyLikely = [];
   if (upcomingAnalysis && headToHead) {
     const underway = task === 'preview' && !asOf && weekUnderway !== null;
+    // Until a best ball week settles, Sleeper's starters are a placeholder, and
+    // after it they are the answer to the week: a preview never prints them.
+    const bestBall = task === 'preview' && league.bestBall === true;
+    if (bestBall) context.bestBall = bestBallView({ likelyLineups, underway });
     if (underway) {
       context.weekUnderway = {
         scoresReadAt: weekUnderway.scoresReadAt ?? null,
         note:
-          `Week ${week} has begun. \`pointsSoFar\` and the points on a starter's line are partial, ` +
+          `Week ${week} has begun. \`pointsSoFar\` and the points ` +
+          `${bestBall ? 'in `countingNow`' : "on a starter's line"} are partial, ` +
           'as they stood when the scores were read. No game has a result.',
       };
     }
@@ -2072,25 +2117,38 @@ export function buildContext({
     const playoff = task === 'preview' && bracket && !bracket.unavailable ? bracket : null;
     const bracketGameOf = (matchupId) =>
       playoff?.games.find((entry) => entry.matchupId !== null && entry.matchupId === matchupId) ?? null;
+    /** The players a side may be written about with: its lineup, or in a best ball league who is likely to count. */
+    const playersOf = (side) => {
+      if (side.pointsUnavailable && (underway || !bestBall)) {
+        lineupsUnknown.push(`${side.team}: ${side.pointsUnavailable}`);
+      }
+      if (!bestBall) {
+        const starters = upcomingStarters(side, teamsOnBye, { underway });
+        if (!starters && !side.pointsUnavailable) teamsWithoutLineup.push(side.team);
+        return starters ? { starters } : {};
+      }
+      const likely = likelyLineups?.lineups.get(side.rosterId) ?? [];
+      const counting = underway ? countingNow(side) : null;
+      if (!likely.length) teamsWithNobodyLikely.push(side.team);
+      return {
+        ...(likely.length ? { likelyToCount: likely.map(describeLikely) } : {}),
+        ...(counting ? { countingNow: counting } : {}),
+      };
+    };
     context.upcomingMatchups = upcomingAnalysis.games.map((game) => {
       const inBracket = bracketGameOf(game.matchupId);
       const seedOf = (rosterId) => inBracket?.teams.find((side) => side?.rosterId === rosterId)?.seed ?? null;
       return {
         matchupId: game.matchupId,
         ...(inBracket ? bracketGameView(inBracket, playoff) : {}),
-        teams: game.teams.map((side) => {
-          const starters = upcomingStarters(side, teamsOnBye, { underway });
-          if (side.pointsUnavailable) lineupsUnknown.push(`${side.team}: ${side.pointsUnavailable}`);
-          else if (!starters) teamsWithoutLineup.push(side.team);
-          return {
-            team: side.team,
-            manager: side.manager,
-            record: formatRecord(side.record),
-            ...(seedOf(side.rosterId) !== null ? { seed: seedOf(side.rosterId) } : {}),
-            ...(underway && side.points !== null ? { pointsSoFar: side.points } : {}),
-            ...(starters ? { starters } : {}),
-          };
-        }),
+        teams: game.teams.map((side) => ({
+          team: side.team,
+          manager: side.manager,
+          record: formatRecord(side.record),
+          ...(seedOf(side.rosterId) !== null ? { seed: seedOf(side.rosterId) } : {}),
+          ...(underway && side.points !== null ? { pointsSoFar: side.points } : {}),
+          ...playersOf(side),
+        })),
         ...rivalryOf(game.teams),
       };
     });
@@ -2358,6 +2416,8 @@ export function buildContext({
     futureDraftCapitalUnavailable,
     teamsWithoutLineup,
     lineupsUnknown,
+    teamsWithNobodyLikely,
+    likelyLineups,
     bracket: task === 'preview' || task === 'recap' ? bracket : null,
     league,
     players,
@@ -2424,6 +2484,8 @@ function describeMissingContext({
   futureDraftCapitalUnavailable = null,
   teamsWithoutLineup = [],
   lineupsUnknown = [],
+  teamsWithNobodyLikely = [],
+  likelyLineups = null,
   bracket = null,
   league = null,
   players = {},
@@ -2565,13 +2627,36 @@ function describeMissingContext({
       instruction:
         'Do not describe how any team performed last week and do not cite any score' +
         `${context.weekUnderway ? " except this week's points so far" : ''}. ` +
-        "Base the previews on each team's `starters`, records and league format only.",
+        `Base the previews on each team's ${context.bestBall ? '`likelyToCount` (where it has one)' : '`starters`'}, ` +
+        'records and league format only.',
     });
   }
 
-  // A manager who has not set a lineup yet, or a best ball lineup that cannot
-  // be worked out: there is nobody to name.
-  if (teamsWithoutLineup.length || lineupsUnknown.length) {
+  if (teamsWithNobodyLikely.length) {
+    const past = Boolean(context.writtenAfterTheFact);
+    const everyTeam = past || !likelyLineups?.weeks.length;
+    missing.push({
+      field: 'likelyToCount',
+      why: past
+        ? 'Lineups set themselves in this league, so the lineups on file for this week are its result. None is given.'
+        : everyTeam
+          ? 'No earlier week of this season has been scored and saved, so no player has an average to go by.'
+          : `Nobody on these teams both has points this season and can play this week: ${teamsWithNobodyLikely.join(', ')}.`,
+      instruction:
+        `Name none of the players on ${everyTeam ? 'any team' : 'these teams'}` +
+        `${context.weekUnderway ? ', except one in `countingNow`,' : ''} and do not guess who will count. ` +
+        'Preview their games from the records and what the context says about the teams.',
+    });
+  }
+
+  if (context.bestBall && lineupsUnknown.length) {
+    missing.push({
+      field: 'pointsSoFar',
+      why: lineupsUnknown.join(' '),
+      instruction: "Say that these teams' points so far are not known. Do not estimate them and do not call them 0.",
+    });
+  } else if (teamsWithoutLineup.length || lineupsUnknown.length) {
+    // A manager who has not set a lineup yet: there is nobody to name.
     missing.push({
       field: 'startingLineups',
       why: [

@@ -242,6 +242,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/league/players.mjs` | The player dictionary lookup and the one-line player description every edition prints |
 | `src/league/draftCapital.mjs` | Draft capital from normalized traded picks and the league's draft status: who holds each pick, and whether it is still a future asset |
 | `src/league/pairing.mjs` | Head-to-head pairing on a WeekData roster's `pairingKey` |
+| `src/analysis/likelyToCount.mjs` | A best ball preview's players: each team's best legal lineup by points per game played this season. No `node:` imports |
 | `src/analysis/lineup.mjs` | Which slots a player can fill (`canFill`, the only place that decides it), optimal lineup solving, and whether a bench player could legally have replaced a starter (`canReplaceStarter`) |
 | `src/analysis/week.mjs` | Week facts and award candidates |
 | `src/analysis/elimination.mjs` | Who is still alive in a guillotine league, and who was chopped when |
@@ -315,8 +316,8 @@ The shapes a provider hands back:
   `bestBall` is true when lineups set themselves after the games
   (`docs/best-ball.md`). It is a field of the league and not of `format`: a
   best ball league is also dynasty, redraft or guillotine, and every prompt
-  prints `format` whole. `doctor` names it on its Format line; no context
-  carries it. ESPN's is false.
+  prints `format` whole. `doctor` names it on its Format line, and a
+  `preview`'s context says it in words (`bestBall`). ESPN's is false.
 - **Team**: a roster joined with its manager, from `normalizeTeams`. On ESPN
   `manager` is absent unless the member's `displayName` is sent.
 - **Player**: the normalized player dictionary, built once per run from the
@@ -1396,6 +1397,11 @@ a league can switch in mid-season and Sleeper reports only today's. A saved week
 is read by its own flag, and one without it by the league's current setting
 (`wasBestBall`). Season potential points counted from saved weeks
 (`recordsThrough`) add a best ball week's points.
+
+A preview lists who is likely to count instead of a lineup
+([`prompt-design.md`](prompt-design.md#context-conditional-sections)). Its
+averages need every earlier week, so it saves the missing ones first, as a recap
+does.
 
 ### Raw bundles carry their provider
 

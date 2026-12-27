@@ -77,7 +77,8 @@ function withoutWeekJudgements(context) {
   return { ...context, ...(context.previousWeek ? { previousWeek: strip(context.previousWeek) } : {}), ...(context.thisWeek ? { thisWeek: strip(context.thisWeek) } : {}) };
 }
 
-test('best ball leaves the lineup judgements out of a context and changes nothing else yet', async () => {
+// The preview has its own rules: tests/best-ball-preview.test.mjs.
+test('best ball leaves the lineup judgements out of a ranking and changes nothing else yet', async () => {
   const realFetch = globalThis.fetch;
   const build = async (task, settings) => {
     installFakeSleeper({ settings });
@@ -98,17 +99,14 @@ test('best ball leaves the lineup judgements out of a context and changes nothin
     };
   };
   try {
-    for (const task of ['preview', 'rankings']) {
-      const bestBall = await build(task, { best_ball: 1 });
-      const ordinary = await build(task, {});
-      assert.equal(bestBall.prompt, ordinary.prompt, task);
-      // Through JSON, as the prompt carries it: an undefined field is no field.
-      assert.deepEqual(
-        JSON.parse(JSON.stringify(bestBall.context)),
-        JSON.parse(JSON.stringify(withoutWeekJudgements(ordinary.context))),
-        task,
-      );
-    }
+    const bestBall = await build('rankings', { best_ball: 1 });
+    const ordinary = await build('rankings', {});
+    assert.equal(bestBall.prompt, ordinary.prompt);
+    // Through JSON, as the prompt carries it: an undefined field is no field.
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(bestBall.context)),
+      JSON.parse(JSON.stringify(withoutWeekJudgements(ordinary.context))),
+    );
   } finally {
     globalThis.fetch = realFetch;
   }

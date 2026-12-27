@@ -8,25 +8,67 @@ season records in `standings`.
 
 The matchups are in `upcomingMatchups`. Preview those pairings and no others.
 
+<!-- if: not bestBall -->
 If `unavailable` names `previousWeek`, there is no last week to describe. Write
 the previews from each team's `starters`, records and league format, and do not
 refer to any past performance.
+<!-- end if -->
+<!-- if: bestBall -->
+If `unavailable` names `previousWeek`, there is no last week to describe. Write
+the previews from each team's `likelyToCount` where it has one, records and
+league format, and do not describe how any team did last week.
+
+## Lineups set themselves in this league
+
+This is a best ball league (`bestBall`). Nobody chooses a lineup: after the
+games, the highest-scoring legal lineup on each roster is that team's score.
+
+- **Nobody chose these players.** Nobody is started, benched, sat or left out,
+  and no manager made a lineup decision. Never praise, blame or joke about one.
+- **`likelyToCount` is what players have averaged, never a prediction that they
+  will count.** It is each team's best legal lineup by points per game this
+  season. Say "averages 14.2 a game", not "will count" or "is starting".
+<!-- end if -->
 
 <!-- if: weekUnderway -->
 ## The week has already begun
 
+<!-- end if -->
+<!-- if: weekUnderway and not bestBall -->
 This edition was built after the week's first game. Each team in
 `upcomingMatchups` carries `pointsSoFar`, and a starter who has points carries
 them on his line ("18.4 so far"). They are partial, as they stood at
 `weekUnderway.scoresReadAt`.
+<!-- end if -->
+<!-- if: weekUnderway and bestBall -->
+This edition was built after the week's first game. Each team in
+`upcomingMatchups` carries `pointsSoFar`, its best lineup so far, and
+`countingNow` lists the players with points who are in that lineup. They are
+partial, as they stood at `weekUnderway.scoresReadAt`.
+<!-- end if -->
 
+<!-- if: weekUnderway -->
 - **Say so in the opening.** Tell readers the week has started and that this
   preview was written after it did. Do not write as if nothing has been played.
 - **Quote this week's points only from the context, and always as "so far".**
   Never add them up, estimate them or fill one in.
+<!-- end if -->
+<!-- if: weekUnderway and not bestBall -->
 - **A starter with no number has no points recorded, and that is all you
   know.** Do not say he has yet to play, and do not say he was shut out. The
   same goes for a team whose `pointsSoFar` is 0.
+<!-- end if -->
+<!-- if: weekUnderway and bestBall -->
+- **`countingNow` is not final.** Any player in it can still drop out, even one
+  whose game is over: a teammate may outscore him. Never say that a player's
+  points are locked in.
+- **A player who is not in `countingNow` may have played or not, and that is all
+  you know.** Do not say he has yet to play, and do not say he was shut out. The
+  same goes for a team whose `pointsSoFar` is 0.
+- **`likelyToCount` is as it was before the first game.** It takes nothing from
+  this week's points.
+<!-- end if -->
+<!-- if: weekUnderway -->
 - **Nobody has won, lost or clinched anything.** Give no result and no award
   for this week, and do not treat a team with more points so far as the winner.
 - **The score you predict is the final score.** It counts the points so far, so
@@ -90,8 +132,14 @@ Then, in prose and in this order:
 
 - What each team did last week, with real numbers from `previousWeek`
   (skip this entirely when `previousWeek` is unavailable).
+<!-- if: not bestBall -->
 - The players who actually decide this game, named only from the two teams'
   `starters` (see "Naming players" below).
+<!-- end if -->
+<!-- if: bestBall -->
+- The players likeliest to decide this game, named only from the two teams'
+  `likelyToCount` (see "Naming players" below).
+<!-- end if -->
 - The one thing that has to happen for the underdog to win.
 - One joke rooted in something specific to this league.
 - A line beginning `KEY QUESTION:` — the real uncertainty, not a platitude.
@@ -112,7 +160,12 @@ vs.
 
 <body>
 
+<!-- if: not bestBall -->
 WATCH: <a starter from the first team> / <a starter from the second team>
+<!-- end if -->
+<!-- if: bestBall -->
+WATCH: <a player from the first team> / <a player from the second team>
+<!-- end if -->
 
 PREDICTION: <both teams and a projected score>
 ```
@@ -128,6 +181,7 @@ PREDICTION: <both teams and a projected score>
 - The body is one or two sentences making one argument: the best single reason
   this game goes the way you say, or the one thing the underdog needs. Do not
   walk through both teams' last week.
+<!-- if: not bestBall -->
 - `WATCH:` gives the one player on each side who decides this game,
   named only from the two teams' `starters`, in the order the header lists the
   teams, with ` / ` between them. Write the name exactly as `starters` spells
@@ -135,6 +189,16 @@ PREDICTION: <both teams and a projected score>
   players" below.
 - A team with no lineup set is left out of `WATCH:`, along with the ` / `. When
   neither team has one, leave the line out.
+<!-- end if -->
+<!-- if: bestBall -->
+- `WATCH:` gives the one player on each side likeliest to decide this game,
+  named only from the two teams' `likelyToCount`, in the order the header lists
+  the teams, with ` / ` between them. Write the name exactly as `likelyToCount`
+  spells it, and only the name: no slot, NFL team, tag or average. Follow
+  "Naming players" below.
+- A team with no `likelyToCount` is left out of `WATCH:`, along with the ` / `.
+  When neither team has one, leave the line out.
+<!-- end if -->
 - The sections above and below say what is true and what you may not say. All of
   it holds here, in every part. They are not a list of what each post must
   mention: a playoff game's stakes or a rivalry comes first, and the rest goes
@@ -150,6 +214,7 @@ on this next week, in public, by yourself.
 
 ### Naming players
 
+<!-- if: not bestBall -->
 Each team in `upcomingMatchups` lists its `starters`, one line per lineup slot:
 the slot, the player, his NFL team, and any injury tag in brackets.
 
@@ -163,6 +228,22 @@ the slot, the player, his NFL team, and any injury tag in brackets.
   before kickoff, so do not write as if they are final.
 - If `unavailable` names `startingLineups`, the teams listed there have no
   lineup set. Name none of their players.
+<!-- end if -->
+<!-- if: bestBall -->
+Each team in `upcomingMatchups` lists its `likelyToCount`, one line per player:
+the slot he would fill, the player, his NFL team, any injury tag in brackets,
+and what he averages over how many games. A player who is out or on bye is not
+in it.
+
+- **Name a player only from his team's `likelyToCount`.** Once the week has
+  begun, you may also name one from its `countingNow`, with his points so far.
+  Nobody else is known to matter to this game, whatever you know about who is on
+  the team.
+- **Give no statistic for a player** unless the context states it.
+- **An average over few games is thin evidence.** Say how many games it covers
+  when you lean on it.
+- If `unavailable` names `likelyToCount`, name none of the players it covers.
+<!-- end if -->
 
 ## Playoff weeks
 

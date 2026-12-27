@@ -5,6 +5,22 @@ also tagged `v<version>` with a GitHub release.
 
 ## Unreleased
 
+- **Fixed**: a preview of a best ball league no longer names a lineup nobody set.
+  Sleeper sends a placeholder until the week is scored, and the preview printed
+  it as each team's starters.
+  - It names the players likeliest to count instead: each team's best lineup by
+    points per game this season, without anyone who is out or on bye. The prompt
+    says these are averages, not predictions, and that nobody was benched.
+  - Once the week has begun, it lists who is in each team's best lineup so far,
+    and says that can still change.
+  - In week 1, and for a week already over, it names no players.
+  - It saves any earlier weeks missing from your league folder first, so the
+    averages cover the whole season.
+  - `WATCH:` on the image cards is checked against the same players. No field
+    changed.
+  - If your league folder has its own `prompts/weekly-preview.md`, copy the
+    shipped file again and redo your changes. Yours still asks for `starters`,
+    which a best ball preview no longer has.
 - **Fixed**: a best ball week no longer judges lineups nobody set. Sleeper picks
   each team's best lineup after the games, so "manager of the week", "lineup
   malpractice" and "bench pain" went to whichever team sorted first.
@@ -37,8 +53,8 @@ also tagged `v<version>` with a GitHub release.
     slots to fit one more in.
   - Weeks already saved as final keep their numbers.
 - **Added**: `doctor` says when a Sleeper league is best ball, beside its
-  format: "Redraft, best ball (detected from Sleeper)". Editions still treat
-  these leagues as if managers set lineups.
+  format: "Redraft, best ball (detected from Sleeper)". Editions other
+  than the preview still treat these leagues as if managers set lineups.
 - **Added**: the rooting report counts best ball leagues, which it used to leave
   out. Nobody sets a lineup there, so every player on your roster who can fill a
   starting slot counts for you, and every one on your opponent's counts against

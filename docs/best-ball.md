@@ -2,9 +2,10 @@
 
 Research for best ball support, 2026-12-26, and the design it leads to. Built so
 far: `league.bestBall`, `doctor`'s format line, slots filled by every position
-Sleeper lists for a player, the league counted in the rooting report's data
-(not yet its wording), and a week's analysis
-([architecture.md](architecture.md#best-ball-weeks)). The rest is not built yet.
+Sleeper lists for a player, the rooting report, a week's analysis
+([architecture.md](architecture.md#best-ball-weeks)) and the preview
+([prompt-design.md](prompt-design.md#context-conditional-sections)). The rest is
+not built yet.
 
 In a best ball league nobody sets a lineup. After the games, each team's
 highest-scoring legal lineup is counted for it.
@@ -121,7 +122,8 @@ Run on the checked league with the code at `e7aa5db`:
   first. In a week with the player above, one team read 121.5% efficient
   (closed, above).
 - **A preview, or anything built during the week, is wrong.** The placeholder is
-  printed as each team's starters and its total as the points so far.
+  printed as each team's starters and its total as the points so far. (Closed
+  for the preview and for points so far.)
 - **Records rebuilt from saved weeks are empty.** `playoff_week_start: 0` is
   read as "playoffs began in week 0", so 0 of 15 weeks count. This affects any
   league without playoffs, not only best ball. (Closed: `noPlayoffs`,

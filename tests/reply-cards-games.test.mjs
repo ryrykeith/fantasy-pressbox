@@ -132,7 +132,7 @@ test('preview: a WATCH name that is not a starter is never shown, and the other 
     const { card, notes } = mobPreview({ mob: mobPost({ watch: `WATCH: ${stranger} / Al Placeholder` }) });
     assert.deepEqual(watches(card), [null, 'Al Placeholder'], stranger);
     assert.deepEqual(notes.map(({ code, post, field }) => [code, post, field]), [['unknown_player', 3, 'watch']]);
-    assert.match(notes[0].reason, /Bench Mob's starters/);
+    assert.match(notes[0].reason, /a player listed for Bench Mob\./);
     assert.doesNotMatch(notes[0].reason, /Zed|Sam/);
   }
   const junior = structuredClone(PREVIEW_GAMES);

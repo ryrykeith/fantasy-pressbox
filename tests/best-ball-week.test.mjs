@@ -187,7 +187,7 @@ test('a preview of a week with an unknown score gives the reason, not the placeh
   assert.ok(!('pointsSoFar' in punt) && !('starters' in punt));
   assert.equal(blues.pointsSoFar, 60);
   assert.equal(
-    context.unavailable.find((entry) => entry.field === 'startingLineups').why,
+    context.unavailable.find((entry) => entry.field === 'pointsSoFar').why,
     'Punt Intended: The best lineup so far cannot be worked out: no position is on file for Al Nobody.',
   );
 });

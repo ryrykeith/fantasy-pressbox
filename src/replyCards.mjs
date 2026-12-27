@@ -546,9 +546,11 @@ function previewCards({ posts, block, cardFacts, note }) {
 }
 
 /**
- * The starter WATCH names on each side, as the league data spells him, or null.
+ * The player WATCH names on each side, as the league data spells him, or null.
+ * Each team's `starters` are the players the prompt listed for it: its lineup,
+ * or in a best ball league the ones likely to count.
  *
- * Two names go to the two teams in order. A name that is not a starter there is
+ * Two names go to the two teams in order. A name that is not listed there is
  * tried on the other team, since the writer may leave a team out or swap them;
  * it is used only where one team alone could be meant.
  */
@@ -575,10 +577,10 @@ function watchedStarters(text, sides, post, note) {
 
   const without = [0, 1].filter((side) => watched[side] === null && rosters[side].size);
   if (unused.size) {
-    const whose = without.length === 1 ? `one of ${sides[without[0]].team}'s starters` : "one of either team's starters";
+    const whose = without.length === 1 ? `a player listed for ${sides[without[0]].team}` : 'a player listed for either team';
     note('unknown_player', post, 'watch', `WATCH has a name that could not be matched to ${whose}.`);
   } else if (without.length) {
-    note('missing_label', post, 'watch', `WATCH names no starter for ${without.map((side) => sides[side].team).join(' or ')}.`);
+    note('missing_label', post, 'watch', `WATCH names no player for ${without.map((side) => sides[side].team).join(' or ')}.`);
   }
   return watched;
 }

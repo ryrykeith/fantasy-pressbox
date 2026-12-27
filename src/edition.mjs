@@ -53,6 +53,8 @@ import { FIVE_YEAR_PLAN_TASK, refuseFiveYearPlan, refuseWithoutTeam, resolvePlan
 import { buildFiveYearPlan } from './analysis/fiveYearPlan.mjs';
 import { bracketResults, bracketWeek } from './analysis/bracket.mjs';
 import { movedPlayerIds } from './analysis/availability.mjs';
+import { likelyToCount } from './analysis/likelyToCount.mjs';
+import { wasBestBall } from './analysis/week.mjs';
 import { unreadableStatsWarning } from './analysis/starterValue.mjs';
 import { backedUpStarterIds } from './tradeFit.mjs';
 import { normalizeFutureDraftCapital } from './league/draftCapital.mjs';
@@ -726,6 +728,10 @@ export async function prepareEdition({
   let upcomingAnalysis = null;
   // Set for a current-week preview built once its week has points: `{ scoresReadAt }`.
   let weekUnderway = null;
+  // A best ball preview's likelyToCount result; null in any other, and for a past week.
+  let likelyLineups = null;
+  // The league as the edition shows it: a past week's preview keeps the lineup rule that week was played under.
+  let shownLeague = league;
   let bracket = null;
   let priorWeekAnalysis = null;
   let transactions = null;
@@ -796,7 +802,9 @@ export async function prepareEdition({
     // Earlier weeks first, oldest first, before this one: captureWeek builds
     // the guillotine ledger and the FAAB market from the weeks already stored.
     // A preview of a past week counts its records from them too.
-    if (!edition.forwardLooking || pastWeek) await captureMissingEarlierWeeks({ ctx, week, config, log, commandFor });
+    // A best ball preview averages every earlier week.
+    const readsEarlierWeeks = !edition.forwardLooking || pastWeek || (task === 'preview' && league.bestBall);
+    if (readsEarlierWeeks) await captureMissingEarlierWeeks({ ctx, week, config, log, commandFor });
     const captured = await captureWeek({ ...ctx, week });
     if (pastWeek) {
       asOf = readLeagueAsOf({ ...ctx, week, forwardLooking: edition.forwardLooking });
@@ -1028,6 +1036,18 @@ export async function prepareEdition({
       bracket = previewBracket({ league, teams: teamsShown(), week, captured });
       if (bracket?.unavailable) warn(`The playoff bracket is left out of this preview: ${bracket.unavailable}`);
       else if (bracket) say(`Playoff week: ${bracket.roundName} round of the bracket.`);
+      if (pastWeek) {
+        shownLeague = { ...league, bestBall: wasBestBall(store.loadSnapshot(league.season, week), league.bestBall) };
+      } else if (league.bestBall) {
+        // Through the week before, so the answer is the same once the week is under way.
+        likelyLineups = likelyToCount({
+          slots: league.startingSlots,
+          rosters: readSavedWeek({ ...ctx, week })?.rosters ?? [],
+          weeks: settledWeeks({ ...ctx, throughWeek: week - 1 }),
+          players,
+          teamsOnBye: nflTeamsOnBye({ assets, season: league.season, week }),
+        });
+      }
       // A past week's preview (a catch-up, or --week) is built as of before
       // its games, so its scores being in is expected, not a warning.
       if (pastWeek) {
@@ -1223,7 +1243,7 @@ export async function prepareEdition({
   const context = buildContext({
     task,
     config,
-    league,
+    league: shownLeague,
     teams: teamsShown(),
     players: asOf?.players ?? players,
     week,
@@ -1234,6 +1254,7 @@ export async function prepareEdition({
     weekAnalysis,
     upcomingAnalysis,
     weekUnderway,
+    likelyLineups,
     ...(upcomingAnalysis ? { teamsOnBye: nflTeamsOnBye({ assets, season: league.season, week }) } : {}),
     bracket,
     priorWeekAnalysis,
@@ -1272,7 +1293,7 @@ export async function prepareEdition({
     ? buildCardFacts({
         task,
         config,
-        league,
+        league: shownLeague,
         teams: teamsShown(),
         players: asOf?.players ?? players,
         week,
@@ -1281,6 +1302,7 @@ export async function prepareEdition({
         upcomingAnalysis,
         priorWeekAnalysis,
         weekUnderway,
+        likelyLineups,
         weekAnalysis,
         played: weekPlayed,
         bracket,
