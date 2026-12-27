@@ -31,8 +31,8 @@ test('anything else Sleeper reports is treated as redraft', () => {
 });
 
 test('detection never invents a guillotine league', () => {
-  // A guillotine league is run by hand, so Sleeper reports it as ordinary
-  // head-to-head. Detection must not pretend otherwise.
+  // Sleeper reports a guillotine league run by hand as ordinary head-to-head.
+  // Detection must not pretend otherwise.
   assert.notEqual(detectFormatType(sleeperLeague({ settings: { type: 2 } })), 'guillotine');
   assert.notEqual(detectFormatType(sleeperLeague()), 'guillotine');
 });

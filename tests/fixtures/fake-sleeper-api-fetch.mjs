@@ -9,6 +9,10 @@
  * endpoint the client started using. Every URL asked for is appended to
  * FAKE_SLEEPER_API_LOG, when set.
  *
+ * FAKE_SLEEPER_LEAGUE_SETTINGS (JSON) is merged over the league's settings, and
+ * FAKE_SLEEPER_ELIMINATED (JSON, `{ "<roster_id>": <week> }`) sets a roster's
+ * `eliminated` week, so the same league can be asked about as a Chopped one.
+ *
  * Distinct from fake-sleeper-fetch.mjs, which serves only `/league/<id>` for
  * the init questionnaire.
  */
@@ -30,6 +34,14 @@ const RAW_LEAGUE = {
   scoring_settings: { rec: 1, pass_td: 4 },
   settings: { num_teams: 4, leg: 2, last_scored_leg: 1, playoff_teams: 2, draft_rounds: 3 },
 };
+Object.assign(RAW_LEAGUE.settings, JSON.parse(process.env.FAKE_SLEEPER_LEAGUE_SETTINGS || '{}'));
+
+const ELIMINATED = JSON.parse(process.env.FAKE_SLEEPER_ELIMINATED || '{}');
+const ROSTERS = RAW_ROSTERS.map((roster) =>
+  roster.roster_id in ELIMINATED
+    ? { ...roster, settings: { ...roster.settings, eliminated: ELIMINATED[roster.roster_id] } }
+    : roster,
+);
 
 const NFL_STATE = { season: '2026', season_type: 'regular', week: 2, leg: 2 };
 
@@ -41,7 +53,7 @@ function answer(url) {
   if (path === '/players/nfl') return RAW_PLAYERS;
   if (path === league) return RAW_LEAGUE;
   if (path === `${league}/users`) return RAW_USERS;
-  if (path === `${league}/rosters`) return RAW_ROSTERS;
+  if (path === `${league}/rosters`) return ROSTERS;
   if (path === `${league}/traded_picks`) return [];
   if (path === `${league}/drafts`) return [];
   const week = /^\/league\/(\d+)\/(matchups|transactions)\/(\d+)$/.exec(path);

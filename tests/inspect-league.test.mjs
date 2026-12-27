@@ -166,6 +166,22 @@ test('a guillotine league is reported against its own editions', () => {
   );
 });
 
+test('a detected guillotine league is reported against the survival editions, live and from a snapshot', () => {
+  const league = { id: ID, name: 'Invented Chopping Block', season: SEASON, format: { type: 'guillotine', detectedType: 'guillotine' } };
+  const live = inspectLeague({ ...base, store: createMemoryStore(), live: { league, week: 3, source: 'Sleeper' } });
+
+  const store = createMemoryStore();
+  store.saveSnapshot(SEASON, 3, snapshot(3, { league: { name: 'Invented Chopping Block', detectedFormat: 'guillotine' } }));
+  const offline = inspectLeague({ ...base, store });
+
+  for (const report of [live, offline]) {
+    assert.deepEqual(report.format, { declared: null, detected: 'guillotine', effective: 'guillotine', winner: 'detected' });
+    assert.deepEqual(report.thisWeek.missing.map((m) => m.task), ['survival-preview', 'survival-rankings']);
+    assert.deepEqual(report.coverage.map((entry) => entry.task).sort(), ['survival-preview', 'survival-rankings']);
+    assert.equal(report.rankings.task, 'survival-rankings');
+  }
+});
+
 test('a provider that names another league is a mismatch', () => {
   const live = { league: { id: OTHER_ID, name: 'Someone Else', season: SEASON }, week: 3, source: 'Sleeper' };
   const report = inspectLeague({ ...base, store: storeWith({ snapshots: [2] }), live });

@@ -252,7 +252,7 @@ test('the chop-recap prompt never mentions a matchup, an opponent, a game, a win
 /* ----------------------------------------------- neither edition crosses formats */
 
 test('the CLI refuses a chop recap in a league where nobody is eliminated', () => {
-  for (const format of ['dynasty', 'redraft', null]) {
+  for (const format of ['dynasty', 'redraft']) {
     assert.throws(
       () => refuseSurvivalEditionWithoutEliminations(testConfig(format), 'chop-recap'),
       (error) => {
@@ -261,7 +261,7 @@ test('the CLI refuses a chop recap in a league where nobody is eliminated', () =
         assert.doesNotMatch(error.message, /`preview`/, 'must not send a recap-shaped task to preview');
         return true;
       },
-      `expected a refusal for a ${format ?? 'undeclared'} league`,
+      `expected a refusal for a ${format} league`,
     );
   }
 });

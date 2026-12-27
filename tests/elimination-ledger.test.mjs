@@ -22,9 +22,9 @@ import { normalizePlayers } from '../src/sleeper/normalize.mjs';
 import { assets } from './fixtures/assets.mjs';
 
 /**
- * Sleeper reports a guillotine league as an ordinary head-to-head one and has
- * no elimination field at all, so every fixture below describes the *indirect*
- * evidence: a week's scores, plus the state a commissioner's manual work
+ * Sleeper reports a guillotine league run by hand as an ordinary head-to-head one
+ * and says nothing about its chops, so every fixture below describes the *indirect*
+ * evidence (tests/reported-chops.test.mjs covers the leagues Sleeper chops): a week's scores, plus the state a commissioner's manual work
  * leaves a chopped roster in (owner removed, players force-dropped).
  */
 

@@ -4,22 +4,50 @@
  *
  * Doctor is where a guillotine commissioner finds out whether this tool agrees
  * with their league, and the only place the *reliable* path gets advertised.
- * So the report always says which weeks are settled and how — declared or
- * derived — and always nudges toward config/guillotine.yml when there is no
- * declared ledger, because a derivation that happens to be right today is
- * still a derivation.
+ * So the report always says which weeks are settled and how — declared,
+ * reported by Sleeper or derived. It nudges toward config/guillotine.yml when
+ * there is no declared ledger and Sleeper does not report the chops, because a
+ * derivation that happens to be right today is still a derivation.
  *
- * This module knows nothing about Sleeper or about how the ledger was built,
- * only the shape it produced.
+ * This module knows nothing about how the ledger was built, only the shape it
+ * produced.
  */
 import { WEEK_STATUS } from './analysis/elimination.mjs';
+
+/**
+ * The line doctor prints under Format when the provider runs the league as
+ * Chopped, its own guillotine, or null for every other league.
+ *
+ * @param league   a normalized league: `providerChops` and `format`
+ * @param provider the platform's display name
+ */
+export function describeProviderChops(league, { provider = 'Sleeper' } = {}) {
+  const guillotine = league.format?.type === 'guillotine';
+  if (league.providerChops === 'reported') {
+    const runs = `${provider} runs this league as Chopped`;
+    return guillotine ? `${runs}.` : `${runs}: LEAGUE_FORMAT in .env should be guillotine.`;
+  }
+  if (league.providerChops === 'off') {
+    const byHand = guillotine ? '' : 'declare LEAGUE_FORMAT=guillotine and ';
+    return (
+      `${provider} calls this league Chopped but eliminates nobody. ` +
+      `If it chops by hand, ${byHand}write each week in config/guillotine.yml.`
+    );
+  }
+  return null;
+}
+
+/** Ledger sources whose own word is not enough for a commissioner reading doctor. */
+const SOURCE_LABELS = { reported: 'reported by Sleeper' };
+
+const chopLabel = (entry) => `${entry.team} (${SOURCE_LABELS[entry.source] ?? entry.source})`;
 
 /** One line per week, in the terms the ledger settled it. */
 function weekLine(record) {
   const prefix = `                     week ${record.week}`;
   switch (record.status) {
     case WEEK_STATUS.ELIMINATED:
-      return `${prefix}  ${record.eliminated.team} (${record.eliminated.source})`;
+      return `${prefix}  ${[record.eliminated, ...(record.alsoEliminated ?? [])].map(chopLabel).join(' and ')}`;
     case WEEK_STATUS.NOT_PLAYED:
       return `${prefix}  not played yet`;
     case WEEK_STATUS.DECIDED:
@@ -62,7 +90,7 @@ export function describeEliminationLedger(ledger) {
   );
   for (const record of ledger.weeks) lines.push(weekLine(record));
 
-  if (!ledger.hasDeclaredLedger) {
+  if (!ledger.hasDeclaredLedger && !ledger.chopsReported) {
     lines.push(
       `                     No declared ledger. Every week above was worked out from scores and`,
       `                     roster state, which depends on the commissioner having processed each`,

@@ -1,0 +1,57 @@
+schema: "rex/v2"
+items:
+  "0278c934-a172-40a9-9cae-73da497cb4e9":
+    status: "completed"
+    startedAt: "2026-12-27T05:40:09.494Z"
+    completedAt: "2026-12-27T05:52:55.381Z"
+    endedAt: "2026-12-27T05:52:55.381Z"
+    activeIntervals: [{"end":"2026-12-27T05:52:55.381Z","start":"2026-12-27T05:40:09.494Z"}]
+    lastModified: "2026-12-27T05:52:55.381Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
+  "327e7eec-add9-4d52-8c55-53153f959480":
+    status: "completed"
+    startedAt: "2026-12-27T05:32:13.083Z"
+    completedAt: "2026-12-27T05:38:24.060Z"
+    endedAt: "2026-12-27T05:38:24.060Z"
+    activeIntervals: [{"end":"2026-12-27T05:38:24.060Z","start":"2026-12-27T05:32:13.083Z"}]
+    lastModified: "2026-12-27T05:38:24.060Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
+  "3883bfb4-554b-4579-9875-17733ade0609":
+    lastModified: "2026-12-27T05:07:07.019Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
+  "427a83b5-3a47-43f4-8dd1-fc6fa22e5299":
+    status: "completed"
+    startedAt: "2026-12-27T05:54:44.888Z"
+    completedAt: "2026-12-27T06:07:33.191Z"
+    endedAt: "2026-12-27T06:07:33.191Z"
+    activeIntervals: [{"end":"2026-12-27T06:07:33.191Z","start":"2026-12-27T05:54:44.888Z"}]
+    lastModified: "2026-12-27T06:07:33.191Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
+  "67d37933-adc3-4e5c-9278-edd0ba12dd3a":
+    status: "completed"
+    startedAt: "2026-12-27T05:20:22.508Z"
+    completedAt: "2026-12-27T05:30:26.360Z"
+    endedAt: "2026-12-27T05:30:26.360Z"
+    activeIntervals: [{"end":"2026-12-27T05:30:26.360Z","start":"2026-12-27T05:20:22.508Z"}]
+    lastModified: "2026-12-27T05:30:26.360Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
+  "ba23a6fb-4080-4205-97d2-38f3a7feb27f":
+    createdAt: "2026-12-27T05:07:03.366Z"
+    lastModified: "2026-12-27T05:16:55.848Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
+  "e5ccc16c-e698-427e-a843-cf9e1af25582":
+    status: "completed"
+    startedAt: "2026-12-27T06:09:42.494Z"
+    completedAt: "2026-12-27T06:15:18.505Z"
+    endedAt: "2026-12-27T06:15:18.505Z"
+    activeIntervals: [{"end":"2026-12-27T06:15:18.505Z","start":"2026-12-27T06:09:42.494Z"}]
+    lastModified: "2026-12-27T06:15:18.505Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
+  "fa60ec0e-f78b-4b25-8fa0-b4992d48522f":
+    status: "completed"
+    startedAt: "2026-12-27T06:17:05.691Z"
+    completedAt: "2026-12-27T06:25:38.874Z"
+    endedAt: "2026-12-27T06:25:38.874Z"
+    activeIntervals: [{"end":"2026-12-27T06:25:38.874Z","start":"2026-12-27T06:17:05.691Z"}]
+    lastModified: "2026-12-27T06:25:38.874Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

@@ -76,6 +76,43 @@ also tagged `v<version>` with a GitHub release.
     results a week read as playoff games counted into the record.
   - The prompt says that a record counts two results a week. Other leagues'
     prompts are unchanged.
+- **Changed: a league Sleeper runs as Chopped is covered as guillotine** with
+  no `LEAGUE_FORMAT` set. It was read as redraft.
+  - `LEAGUE_FORMAT` still wins. If it says redraft or dynasty, each edition
+    prints a warning that names both and is written as you set it.
+  - A Chopped league with eliminations turned off, or a guillotine league your
+    commissioner runs by hand, still needs `LEAGUE_FORMAT=guillotine`.
+  - Weeks already saved as redraft are read as guillotine weeks from their raw
+    data. The saved files are not changed.
+- **`doctor` recognises Sleeper's own Chopped leagues.** A line under Format says
+  Sleeper runs the league as Chopped, and to set `LEAGUE_FORMAT` to guillotine
+  if it is anything else. If Sleeper calls the league Chopped but eliminates
+  nobody, it says what to do if you chop by hand.
+- **Changed: in a Chopped league set to guillotine, each chop comes from
+  Sleeper**, not from the lowest score and an emptied roster.
+  - Ties and corrected scores are settled the way Sleeper settled them. A week
+    Sleeper has not posted yet stays open.
+  - A week in `config/guillotine.yml` still wins. If Sleeper names a different
+    team, a warning names both. So does a chop that was not the lowest score.
+  - A past week no longer warns about teams chopped after it.
+  - Leagues chopped by hand work as before.
+- **Changed: `init` offers guillotine as the default for a league Sleeper runs as
+  Chopped**, and says `config/guillotine.yml` is only for correcting a week.
+  - If your `.env` already sets another `LEAGUE_FORMAT`, that stays the default
+    and setup says the two differ.
+  - If Sleeper calls the league Chopped but eliminates nobody, setup says so.
+    Setup for other leagues is unchanged.
+- **Docs**: the README, `.env.example` and `config/guillotine.yml` no longer say
+  Sleeper cannot report a guillotine league. They say what to do if Sleeper runs
+  yours (nothing) and if your commissioner does (set `LEAGUE_FORMAT` and write
+  each chop down).
+  - A `config/guillotine.yml` already in your league folder keeps its old
+    comments. It works the same.
+  - Sleeper's Playoff Chopped leagues have not been checked.
+- **Changed**: with no `LEAGUE_FORMAT` set, asking for a guillotine edition in a
+  league that is not guillotine now reads the league before refusing. A format
+  you set is still refused without contacting Sleeper, and nothing is saved
+  either way.
 
 ## 0.4.0
 
