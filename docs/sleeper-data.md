@@ -81,9 +81,12 @@ opponent still gets a median result.
 - `normalizeTeams` returns `choppedWeek`: `eliminated` when it is a whole number
   above 0, else null.
 
-Only `doctor` uses them so far, and only `providerChops`: a line under Format
-says Sleeper runs the league as Chopped, and that `LEAGUE_FORMAT` should be
-guillotine when it is anything else. No format, ledger or prompt changes.
+`doctor` uses `providerChops` for a line under Format: it says Sleeper runs the
+league as Chopped, and that `LEAGUE_FORMAT` should be guillotine when it is
+anything else. In a league declared guillotine, the elimination ledger takes
+each chop from `choppedWeek` when `providerChops` is `'reported'` ("The
+elimination ledger" in `docs/architecture.md`). The league's format does not
+change.
 `detectFormatType` still calls such a league redraft, and the README and
 comments in `src` still say Sleeper cannot report a guillotine league. The plan
 is in `.rex/changes/sleeper-reports-its-own-chopped-leagues`.
@@ -123,9 +126,10 @@ manager in its league.
   roster. In the four weeks checked (1, 2, 3 and 15) it held exactly the
   players of that week's matchup row, and was dated between 04:22 and 05:23 UTC
   on the Tuesday, soon after the Monday night game.
-- Our own ledger, run unchanged on its scores and rosters, named all 15 chops.
-  Asked about week 5 it named the first 5, then warned about the 10 teams
-  chopped later, because it sees only that their rosters are empty today.
+- Our own ledger, working from scores and rosters alone (before it read
+  `eliminated`), named all 15 chops. Asked about week 5 it named the first 5,
+  then warned about the 10 teams chopped later, because it saw only that their
+  rosters are empty today.
 
 **Type 3 does not mean Sleeper is chopping anyone.** In the 8-team league
 `disable_elimination` is 1. Its project says one team goes out every two weeks,

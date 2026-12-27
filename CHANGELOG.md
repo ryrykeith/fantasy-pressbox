@@ -79,7 +79,15 @@ also tagged `v<version>` with a GitHub release.
 - **`doctor` recognises Sleeper's own Chopped leagues.** A line under Format says
   Sleeper runs the league as Chopped, and to set `LEAGUE_FORMAT` to guillotine
   if it is anything else. If Sleeper calls the league Chopped but eliminates
-  nobody, it says what to do if you chop by hand. No edition changes.
+  nobody, it says what to do if you chop by hand.
+- **Changed: in a Chopped league set to guillotine, each chop comes from
+  Sleeper**, not from the lowest score and an emptied roster.
+  - Ties and corrected scores are settled the way Sleeper settled them. A week
+    Sleeper has not posted yet stays open.
+  - A week in `config/guillotine.yml` still wins. If Sleeper names a different
+    team, a warning names both. So does a chop that was not the lowest score.
+  - A past week no longer warns about teams chopped after it.
+  - Leagues chopped by hand work as before.
 - **Changed**: with no `LEAGUE_FORMAT` set, asking for a guillotine edition in a
   league that is not guillotine now reads the league before refusing. A format
   you set is still refused without contacting Sleeper, and nothing is saved

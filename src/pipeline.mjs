@@ -410,6 +410,7 @@ export function readEliminationLedger({ store, league, teams, config = null, thr
     teams,
     startingSlots: league.startingSlots,
     declared: config?.guillotine?.eliminations ?? [],
+    providerChops: league.providerChops,
     weeks: storedWeekScores(store, league.season, throughWeek),
     throughWeek,
   });
@@ -429,6 +430,7 @@ export function readDangerBoard({ store, league, teams, config = null, throughWe
     teams,
     startingSlots: league.startingSlots,
     declared: config?.guillotine?.eliminations ?? [],
+    providerChops: league.providerChops,
     weeks,
     throughWeek,
   });
@@ -449,6 +451,7 @@ export function readFaabMarket({ store, assets, league, teams, config = null, th
     teams,
     startingSlots: league.startingSlots,
     declared: config?.guillotine?.eliminations ?? [],
+    providerChops: league.providerChops,
     weeks,
     throughWeek,
   });
@@ -1092,6 +1095,7 @@ export function readByeExposure({
     teams,
     startingSlots: league.startingSlots,
     declared: config?.guillotine?.eliminations ?? [],
+    providerChops: league.providerChops,
     weeks,
     throughWeek,
   });
@@ -1407,6 +1411,7 @@ export async function captureWeek({
         teams,
         startingSlots: league.startingSlots,
         declared: config?.guillotine?.eliminations ?? [],
+        providerChops: league.providerChops,
         weeks: weeksThroughNow,
         throughWeek: week,
       })

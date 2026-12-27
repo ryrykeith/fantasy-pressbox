@@ -706,32 +706,45 @@ week. In a guillotine league it shrinks, and "who is still in this league" is
 the question every edition is built on — get it wrong and the publication
 reports on teams that are not in the league any more.
 
-Sleeper has no elimination field. Commissioners run the format by hand: each
-week they remove the chopped team's owner and force-drop its players to the
-waiver pool. So `buildEliminationLedger` in `src/analysis/elimination.mjs`
-works from two unreliable signals and one reliable declaration:
+In a league Sleeper runs as Chopped, each chopped roster carries its week
+("Chopped leagues" in `docs/sleeper-data.md`). In a league run by hand nothing
+is reported: each week the commissioner removes the chopped team's owner and
+force-drops its players to the waiver pool. So `buildEliminationLedger` in
+`src/analysis/elimination.mjs` settles each week by the first of these it has:
 
-| | Where it comes from | Why it can be wrong |
-|---|---|---|
-| **derived** | the lowest scorer among the teams still alive that week, *confirmed* by that roster now being ownerless or unable to field a lineup | both halves need a human to have done manual work promptly and correctly |
-| **declared** | `eliminations:` in `config/guillotine.yml`, a week → team map the operator maintains | nothing about it goes stale |
+| | Where it comes from | When it is used | Why it can be wrong |
+|---|---|---|---|
+| **declared** | `eliminations:` in `config/guillotine.yml`, a week → team map the operator maintains | always | nothing about it goes stale |
+| **reported** | the team's `choppedWeek`, the week Sleeper says it was chopped | only when the league's `providerChops` is `reported` | not posted until after the week's last game |
+| **derived** | the lowest scorer among the teams still alive that week, *confirmed* by that roster now being ownerless or unable to field a lineup | only when Sleeper reports no chops (`providerChops` `off` or null) | both halves need a human to have done manual work promptly and correctly |
 
-Three rules follow, and they are the whole design:
+Four rules follow, and they are the whole design:
 
-- **A declaration always wins.** It is the only signal that does not depend on
-  a commissioner's timing. `doctor` prints the ledger it produced and, when
-  there is no declared one, says plainly that every week in it was a
-  derivation.
-- **A derivation that contradicts a declaration is reported, never swallowed.**
-  The two disagreeing means one of them is wrong, and nothing in the numbers
-  says which. The warning names both teams and the week.
+- **A declaration always wins.** `doctor` prints the ledger it produced and,
+  when there is no declared one and Sleeper reports no chops, says plainly that
+  every week in it was a derivation.
+- **Where Sleeper reports chops, none is worked out from scores.** A played week
+  it has not posted is `unresolved`. A team chopped after the ledger's last week
+  is alive in it, with no warning, so a past week reads as it did then. Teams
+  sharing a `choppedWeek` all go out that week: the week's record has the first
+  as `eliminated` and the rest as `alsoEliminated`.
+- **A disagreement is reported, never swallowed.** It means one of the two is
+  wrong, and nothing in the numbers says which. The warning names both teams and
+  the week.
+  - The file against Sleeper: the file wins for that week. Sleeper's team stays
+    alive unless the file has it in another week. A team the file puts in one
+    week is not chopped in the different week Sleeper gives it.
+  - Sleeper against the scores: Sleeper's team is used. A tie for lowest that
+    includes it is not a disagreement, because Sleeper breaks ties on season
+    points.
+  - The file against the scores: the file wins, as before.
 - **A week nothing settles is `unresolved`, with its candidate named.** That is
   the state of every guillotine league every Monday, and it is not an error. An
   edition that says "we do not know yet who was chopped" is recoverable; one
   that names the wrong team is not, because in this format the error compounds
   — every later week is then judged against the wrong field.
 
-A tie for lowest is also `unresolved`: the lowest scorer is not a fact when two
+Where Sleeper reports no chops, a tie for lowest is also `unresolved`: the lowest scorer is not a fact when two
 teams share the score. Before any week has been played the chop signature is
 not read at all, because every roster is empty in the preseason and reading it
 then would eliminate the entire league in week 1.

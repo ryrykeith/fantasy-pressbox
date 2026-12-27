@@ -1,7 +1,12 @@
 schema: "rex/v2"
 items:
   "0278c934-a172-40a9-9cae-73da497cb4e9":
-    lastModified: "2026-12-27T05:16:55.255Z"
+    status: "completed"
+    startedAt: "2026-12-27T05:40:09.494Z"
+    completedAt: "2026-12-27T05:52:55.381Z"
+    endedAt: "2026-12-27T05:52:55.381Z"
+    activeIntervals: [{"end":"2026-12-27T05:52:55.381Z","start":"2026-12-27T05:40:09.494Z"}]
+    lastModified: "2026-12-27T05:52:55.381Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "327e7eec-add9-4d52-8c55-53153f959480":
     status: "completed"

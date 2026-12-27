@@ -11,7 +11,8 @@ import { normalizeLeague, normalizeTeams } from '../src/sleeper/normalize.mjs';
 import { FAKE_LEAGUE_ID } from './fixtures/fake-sleeper-api-fetch.mjs';
 
 // What Sleeper says about a league it runs as Chopped (docs/sleeper-data.md,
-// "Chopped leagues"): read, shown in doctor, and used for nothing else yet.
+// "Chopped leagues"): read, shown in doctor, and used by the elimination ledger
+// of a league declared guillotine (tests/reported-chops.test.mjs).
 // Invented league only; nothing touches the network.
 
 const leagueWith = (settings, options) =>
@@ -112,22 +113,30 @@ for (const [format, settings, line] of DOCTOR_LINES) {
     // Under Format, and before the next heading.
     assert.match(lines.slice(0, at).filter((text) => /^ {2}\S/.test(text)).at(-1), /^ {2}Format /);
     lines.splice(at, 1);
-    assert.equal(lines.join('\n'), ordinary.said);
+    // A guillotine league's ledger, printed last, takes its chops from Sleeper.
+    const ledgerApart = format === 'guillotine' && settings === REPORTED;
+    const compared = (text) => (ledgerApart ? text.split('  Survivors ')[0] : text);
+    assert.equal(compared(lines.join('\n')), compared(ordinary.said));
+    if (ledgerApart) {
+      assert.match(chopped.said, /week 1 {2}Roster 4 \(reported by Sleeper\)/);
+      assert.doesNotMatch(chopped.said, /No declared ledger/);
+    }
   });
 }
 
-for (const [format, task] of [
-  ['redraft', 'preview'],
-  ['redraft', 'recap'],
-  ['redraft', 'rankings'],
-  ['dynasty', 'rankings'],
-  ['guillotine', 'survival-preview'],
-  ['guillotine', 'chop-recap'],
-  ['guillotine', 'survival-rankings'],
+for (const [format, task, settings] of [
+  ['redraft', 'preview', REPORTED],
+  ['redraft', 'recap', REPORTED],
+  ['redraft', 'rankings', REPORTED],
+  ['dynasty', 'rankings', REPORTED],
+  ['guillotine', 'survival-preview', OFF],
+  ['guillotine', 'chop-recap', OFF],
+  ['guillotine', 'survival-rankings', OFF],
 ]) {
-  test(`the ${format} ${task} prompt is the same whatever Sleeper says about chops`, () => {
+  const name = settings === OFF ? 'with eliminations off' : 'whatever Sleeper says about chops';
+  test(`the ${format} ${task} prompt is the same ${name}`, () => {
     // Roster 2 scored the most in week 1, so a ledger that read the field would change.
-    const prompts = [{}, { settings: REPORTED, eliminated: { 2: 1 } }].map((sleeper) => {
+    const prompts = [{}, { settings, eliminated: { 2: 1 } }].map((sleeper) => {
       const result = run([task], { format, ...sleeper });
       assert.equal(result.status, 0, result.said);
       const output = join(result.root, 'output');
