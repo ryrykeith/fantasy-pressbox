@@ -187,9 +187,10 @@ count, and the report says that.
 - Both sides: every rostered player who can fill one of the league's starting
   slots, less anyone in a reserve or taxi slot (whether Sleeper counts those in
   best ball is **not known**, so they are left out).
-- The league is marked best ball in the report's data. The terminal, the page
-  and the website can then say "on your roster" instead of "starts for you",
-  with one note: *best ball: his points count only if he makes the best lineup.*
+- The league is marked best ball in the report's data. The terminal and
+  the page mark it too, and the page says "on your roster" instead of "starts
+  for you". Both print one note: *Best ball: his points count only if he makes
+  the best lineup.*
 - No opponent is still `no-opponent`. The `best-ball` left-out reason goes.
 - A roster with nobody usable is `no-players`, not `no-lineup`: nobody sets a
   lineup there, so none can be empty.

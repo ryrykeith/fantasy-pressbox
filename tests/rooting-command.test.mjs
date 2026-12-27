@@ -132,7 +132,7 @@ test('the report lists root for, against and neutral, the leagues counted and le
   const at = order.map((heading) => stdout.indexOf(`\n${heading}`));
   assert.deepEqual([...at].sort((a, b) => a - b), at, 'sections in order');
   assert.ok(at.every((index) => index >= 0));
-  assert.match(stdout, /^Leagues counted \(3\), most important first\n {2}A {2}Quill Cup \(weight 3\): Quill Drivers vs Ron Rockets\n {2}B {2}Ink Bowl \(weight 2\): Quill Drivers vs Ron Rockets\n {2}C {2}Best Ball Bash \(weight 1\): Quill Drivers vs Ron Rockets$/m);
+  assert.match(stdout, /^Leagues counted \(3\), most important first\n {2}A {2}Quill Cup \(weight 3\): Quill Drivers vs Ron Rockets\n {2}B {2}Ink Bowl \(weight 2\): Quill Drivers vs Ron Rockets\n {2}C {2}Best Ball Bash \(weight 1, best ball\): Quill Drivers vs Ron Rockets\n {2}Best ball: his points count only if he makes the best lineup\.$/m);
   assert.match(stdout, /^On both sides \(2\)\n {2}Avery Quill +QB KC +root for +yours A +theirs B\n {2}Cato Wren +WR MIA +root against +yours B +theirs A$/m);
   assert.match(stdout, /^Root for \(2\)\n {2}Most \(1\)\n {4}Bram Ostler +RB DET +yours A, C\n {2}A little \(1\)\n {4}Avery Quill +QB KC +yours A +theirs B$/m);
   assert.match(stdout, /^Root against \(2\)\n {2}Most \(1\)\n {4}Dace Holloway +TE SF +theirs A, C$/m);

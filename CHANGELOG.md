@@ -45,6 +45,9 @@ also tagged `v<version>` with a GitHub release.
   you. Players on injured reserve or a taxi squad do not count.
   - Each counts at the league's full weight. At equal scores, players who start
     in an ordinary league are listed first.
+  - The report marks these leagues "best ball" and notes once that a player's
+    points count only if he makes the best lineup. The page says "on your roster"
+    and "on your opponent's roster" for them, not that he starts.
   - Without a best ball league, your report is the same as before.
   - **For people building on `fantasy-pressbox/core`**: the left-out code
     `best-ball` is gone, and `findManagerLeagues` says such a league can be

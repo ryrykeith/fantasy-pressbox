@@ -822,7 +822,8 @@ Rooting report for QuillFan: 2026 week 12
 Leagues counted (3), most important first
   A  Quill Cup (weight 3): Quill Drivers vs Ron Rockets
   B  Ink Bowl (weight 2): Quill Drivers vs Ron Rockets
-  C  Margin League (weight 1): Quill Drivers vs Ron Rockets
+  C  Margin League (weight 1, best ball): Quill Drivers vs Ron Rockets
+  Best ball: his points count only if he makes the best lineup.
 
 On both sides (3)
   Avery Quill  QB KC   root for      yours A, B  theirs C
@@ -851,11 +852,12 @@ To build it again without questions:
 ```
 
 Each league gets a letter, A for the one that matters most. `yours A, B` means
-he starts for you in leagues A and B, `theirs C` that he starts for your
-opponent in C. Players on both sides come first. Then the rest are grouped by
-how much to root: **Most** when his score is at least your heaviest league's
-weight, **Some** at half of it or more, else **A little**. The time is in your
-own time zone. The page groups them the same way.
+he is yours in leagues A and B, `theirs C` that he is your opponent's in C. That
+means he starts, or in a best ball league that he is on the roster. Players on
+both sides come first. Then the rest are grouped by how much to root: **Most**
+when his score is at least your heaviest league's weight, **Some** at half of it
+or more, else **A little**. The time is in your own time zone. The page groups
+them the same way.
 
 `tests/rooting-readme.test.mjs` checks that this sample is exactly what the
 command prints for that input.
@@ -869,17 +871,26 @@ numbers with `--leagues <id>:<weight>`; a weight of 0 ignores that league.
 
 A player's score is:
 
-- **plus** the league's weight for every league where *you* start him, and
-- **minus** the league's weight for every league where *your opponent* starts him.
+- **plus** the league's weight for every league where he is *yours*, and
+- **minus** the league's weight for every league where he is *your opponent's*.
 
-Above 0, root for him. Below 0, root against him. Exactly 0 with a start on
-each side is neutral. Only starters count; a player on a bench, or in an empty
+Above 0, root for him. Below 0, root against him. Exactly 0, with him on both
+sides, is neutral. Only starters count; a player on a bench, or in an empty
 slot, does not.
 
-**A worked example.** Three invented leagues, in order of importance, so
-the weights are 3, 2 and 1:
+**Best ball leagues are counted too.** Nobody sets a lineup there: Sleeper picks
+each team's best one after the games. So every player on your roster who can
+fill a starting slot is yours, and every one on your opponent's roster is
+theirs, each at the league's full weight. Players on injured reserve or a taxi
+squad are left out. The report marks the league "best ball" and adds one note:
+"Best ball: his points count only if he makes the best lineup." You want his
+points either way, but nobody can say before the games whether they will count.
 
-| League | Weight | Your starters | Your opponent's starters |
+**A worked example.** Three invented leagues, in order of importance, so
+the weights are 3, 2 and 1. The first two list starters. Margin League is best
+ball, so it lists rosters:
+
+| League | Weight | Yours | Your opponent's |
 |---|---|---|---|
 | Quill Cup | 3 | Avery Quill, Cato Wren | Bram Ostler |
 | Ink Bowl | 2 | Avery Quill | Cato Wren |
