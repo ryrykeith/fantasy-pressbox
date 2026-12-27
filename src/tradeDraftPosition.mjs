@@ -18,7 +18,7 @@
  * a `tankSignal` is the evidence for a read, never a record of intent.
  */
 import { formatRecord } from './analysis/standings.mjs';
-import { DRAFT_ORDER_CONFIG_FILE, draftSortInWords, isProjectableDraftOrder } from './rookieDraft.mjs';
+import { DRAFT_ORDER_CONFIG_FILE, draftSortInWords, isProjectableDraftOrder, noPlayoffsDraftOrderReason } from './rookieDraft.mjs';
 import { PLAYOFF_SIDE_IN_WORDS } from './tankWatch.mjs';
 
 /** The sorts a team's own starting lineup adds to week by week, in the words a model reads. */
@@ -102,7 +102,11 @@ export function sideDraftPosition({ side, lineup, draftOrder, rule, nameOf }) {
   // group, which says it unless the group is every team.
   const inField = slot.inPlayoffField ?? (slot.groupTeams === 'all' ? null : slot.groupTeams === 'playoff');
   const belowPlayoffLine = inField === null ? null : !inField;
-  const playoffLine = inField === null ? 'not known' : PLAYOFF_SIDE_IN_WORDS[inField ? 'playoff' : 'non_playoff'];
+  const playoffLine = draftOrder.noPlayoffs
+    ? 'none: this league has no playoffs'
+    : inField === null
+      ? 'not known'
+      : PLAYOFF_SIDE_IN_WORDS[inField ? 'playoff' : 'non_playoff'];
   const group = rule?.groups?.[slot.group - 1] ?? { sort: slot.sort, direction: null };
   const onSlot = lineupOnSlot({ group, lineup });
   const holdsOwn = slot.ownerRosterId === side.rosterId;
@@ -164,7 +168,9 @@ export function draftOrderUnprojectedReason({ rule, league }) {
     const sorts = [...new Set(rule.groups.map((group) => group.sort))].join(' and ');
     return `The rookie draft order declared in ${DRAFT_ORDER_CONFIG_FILE} sorts by ${sorts}, which cannot be projected.`;
   }
-  if (!Number.isInteger(league?.playoffTeams) || league.playoffTeams < 1) {
+  const noPlayoffsReason = noPlayoffsDraftOrderReason(rule, league);
+  if (noPlayoffsReason) return noPlayoffsReason;
+  if (!league?.noPlayoffs && (!Number.isInteger(league?.playoffTeams) || league.playoffTeams < 1)) {
     return (
       'The league does not report how many teams make the playoffs, so which teams are below the line, and ' +
       'where their picks land, cannot be projected.'

@@ -12,10 +12,12 @@ import { seededTeams, winScore } from './standings.mjs';
 /**
  * Has the regular season finished? It ends the week before
  * league.playoffWeekStart. With either number unknown we cannot say it has, so
- * the field stays labelled a projection.
+ * the field stays labelled a projection. A league with no playoffs has only a
+ * regular season, over once the provider calls the season complete.
  */
 export function isRegularSeasonOver(league) {
   const { lastScoredWeek, playoffWeekStart } = league ?? {};
+  if (league?.noPlayoffs) return league.status === 'complete';
   if (!Number.isInteger(lastScoredWeek) || !Number.isInteger(playoffWeekStart)) return false;
   return lastScoredWeek >= playoffWeekStart - 1;
 }
@@ -45,6 +47,7 @@ function entry(team, seed) {
  * }}
  */
 export function projectPlayoffField({ league, teams }) {
+  if (league?.noPlayoffs) throw new Error('This league has no playoffs, so there is no playoff field to project.');
   const cut = league?.playoffTeams;
   if (!Number.isInteger(cut) || cut < 1) {
     throw new Error(

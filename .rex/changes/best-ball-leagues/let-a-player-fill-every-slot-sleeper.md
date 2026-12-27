@@ -1,0 +1,15 @@
+---
+id: "38aa4f64-f9bc-4eb4-9bba-b0f5cef6536b"
+type: "task"
+title: "Let a player fill every slot Sleeper lets him fill"
+slug: "let-a-player-fill-every-slot-sleeper"
+description: "READ FIRST. docs/best-ball.md, \"Does our solver give the same score?\". normalizePlayer (src/sleeper/normalize.mjs) keeps only Sleeper's `position`, and canFill (src/analysis/lineup.mjs) matches slots on that alone. Sleeper decides by `fantasy_positions`, a list. A two-way player filed as DB with [\"DB\",\"WR\"] can start at WR on Sleeper and nowhere here, and a fullback (FB, listed as [\"RB\"]) likewise. In one league that made 4 of 180 settled scores come out below the lineup Sleeper counted: a team read as 121.5% efficient. It affects every Sleeper league, best ball or not.\n\nRULES\n- The normalized player gains `positions`: Sleeper's fantasy_positions, strings only, or [position] when the list is missing or empty, or [] when there is neither. `position` stays as it is and is still what is printed.\n- One exported helper in src/analysis/lineup.mjs answers \"can this entry fill this slot\", using positions, falling back to position for a player without the list (ESPN, older saved data). canFill and every other caller of eligiblePositions that asks that question about a player use it; find them all (src/analysis/transactions.mjs is one). Write no second eligibility table.\n- bestLineup fills slots most restrictive first and then swaps. With players who fit unrelated slots that is no longer sure to be optimal. Test it against a brute-force answer over small random rosters that include such players and WRRB_FLEX beside REC_FLEX, with a fixed seed. If it ever falls short, fix the solver, keeping the lineup it picks today for rosters where it was already optimal.\n- optimalLineup returns null for a player with no position on file. A player with positions but no position is known. Keep null for one with neither.\n- benchPain uses canReplaceStarter, so it follows. A saved snapshot is never rewritten: weeks already settled keep their numbers.\n- Do not let `positions` into a prompt or context. Check where a player object is copied whole.\n\nTESTS. The two-way player and the fullback start where Sleeper allows; potential points are never below the points of a legal lineup Sleeper counted; ESPN unchanged; the brute-force comparison, kept under a few seconds; pinned fixtures unchanged, or each changed value checked by hand.\n\nDOCS. docs/sleeper-data.md, \"Lineups\" or \"Players\". docs/best-ball.md says this gap is open: say it is closed.\n\nInvented names, IDs and scores only. CHANGELOG.md: add to the \"## Unreleased\" section, making it at the top if there is none. Do not bump the version. Run the whole npm test. Commit. Do not push."
+acceptanceCriteria:
+  - "A player whose fantasy_positions include WR can fill a WR or FLEX slot whatever his position says"
+  - "A fullback listed as RB can fill an RB slot"
+  - "The solver matches a brute-force best lineup on every seeded roster in the test"
+  - "No context or prompt gains a field"
+  - "npm test passes"
+priority: "high"
+source: "docs/best-ball.md, 2026-12-26"
+---

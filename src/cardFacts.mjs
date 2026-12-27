@@ -39,6 +39,7 @@ const isEmptySlot = (starter) => starter.name === emptySlotPlayer().name;
  *                            (presentPreviousRankings, withQuotability), or null
  * @param upcomingAnalysis    a preview's week; `priorWeekAnalysis` is the one before
  * @param weekUnderway        not null when a preview's week has begun
+ * @param likelyLineups       a best ball preview's likelyToCount result, or null
  * @param weekAnalysis        a recap's week
  * @param played              whether the edition's week has scores
  * @param bracket             previewBracket's or recapBracket's result, or null
@@ -61,6 +62,7 @@ export function buildCardFacts({
   upcomingAnalysis = null,
   priorWeekAnalysis = null,
   weekUnderway = null,
+  likelyLineups = null,
   weekAnalysis = null,
   played = true,
   bracket = null,
@@ -95,7 +97,9 @@ export function buildCardFacts({
     week,
     teams: teams.map(({ rosterId, name }) => ({ rosterId, team: name, record: shared.recordOf(rosterId) })),
     ...rankingFacts(previousRankings, week),
-    ...(task === 'preview' ? previewFacts({ ...shared, upcomingAnalysis, priorWeekAnalysis, weekUnderway }) : {}),
+    ...(task === 'preview'
+      ? previewFacts({ ...shared, upcomingAnalysis, priorWeekAnalysis, weekUnderway, likelyLineups })
+      : {}),
     ...(task === 'recap' ? recapFacts({ ...shared, weekAnalysis, played, gradedPredictions, rosterIdOf }) : {}),
     ...(task === 'trade-report' ? { trades: tradeFacts({ ...shared, enrichedTransactions }) } : {}),
   };
@@ -245,7 +249,11 @@ function previewFacts({
   upcomingAnalysis,
   priorWeekAnalysis,
   weekUnderway,
+  likelyLineups,
 }) {
+  // The players the prompt may name. Nobody starts anyone in a best ball
+  // league, so there they are the ones it lists as likely to count.
+  const listed = (side) => (league.bestBall ? { starters: likelyLineups?.lineups.get(side.rosterId) } : side);
   const underway = !asOf && weekUnderway !== null;
   const priorSides = priorWeekAnalysis?.teamWeeks ?? [];
   const priorPlayed = priorSides.some((side) => side.points > 0);
@@ -270,7 +278,7 @@ function previewFacts({
           pointsPerGame: pointsPerGame({ league, week, team: byRosterId.get(side.rosterId), history }),
           lastWeek: lastWeekOf(side.rosterId),
           pointsSoFar: underway && reported.get(side.rosterId) !== null ? side.points : null,
-          starters: starterFacts(side),
+          starters: starterFacts(listed(side)),
         })),
       };
     }),
@@ -278,7 +286,7 @@ function previewFacts({
   };
 }
 
-/** A side's starters in slot order, empty slots left out; null when no lineup is set. */
+/** The players listed for a side in slot order, empty slots left out; null when there are none. */
 function starterFacts(side) {
   const set = (side.starters ?? []).filter((starter) => !isEmptySlot(starter));
   if (!set.length) return null;
@@ -331,7 +339,8 @@ function recapFacts({
           recordIncludesGame:
             played && recordIncludesGame({ league, week, teams, team: byRosterId.get(side.rosterId), history, asOf }),
         })),
-        topScorers: played ? topScorers(game) : [],
+        // With one side's lineup not known (best ball), the other's top scorer is not the game's.
+        topScorers: played && game.teams.every((side) => side.points !== null) ? topScorers(game) : [],
         pick: pickFor(game.teams, winnerRosterId),
       };
     }),

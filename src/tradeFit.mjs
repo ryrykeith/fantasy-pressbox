@@ -13,6 +13,9 @@
  * Built from the roster shapes src/analysis/transactions.mjs#positionalShape
  * solves before and after the move, on the roster's `valueBasis`. Nothing here
  * reads a lineup a manager set.
+ *
+ * In a best ball league no trade is a depth move: nobody chooses a lineup, so a
+ * player outside the projected one can count in any week (docs/best-ball.md).
  */
 
 /** The ids in a shape's projected lineup, empty slots left out. */
@@ -28,10 +31,13 @@ const emptySlots = (shape) => shape.projectedStarters.filter((starter) => starte
  * player with the starters at his position he backs up (`backsUp`, ids; empty
  * when no starter plays his position).
  *
+ * With `bestBall` there is no `depthMove`. `depthReceived` lists the received
+ * players outside the projected lineup instead: depth that can score.
+ *
  * @param roster  an enriched side's `roster` (before, after, received)
  * @param players the player dictionary, for a received player's position
  */
-export function lineupEffect(roster, players) {
+export function lineupEffect(roster, players, { bestBall = false } = {}) {
   if (!roster) return null;
   const before = starterIds(roster.before);
   const after = starterIds(roster.after);
@@ -40,6 +46,7 @@ export function lineupEffect(roster, players) {
   const startersChanged = entered.length > 0 || left.length > 0 || emptySlots(roster.before) !== emptySlots(roster.after);
   const effect = { startersChanged, entered, left };
   const received = (roster.received ?? []).map((entry) => entry.id);
+  if (bestBall) return { ...effect, depthReceived: received.filter((id) => !after.includes(id)) };
   if (startersChanged || received.length === 0) return effect;
 
   return {
@@ -58,13 +65,14 @@ export function lineupEffect(roster, players) {
 
 /**
  * Every starter a depth move backs up, across the trades, once each: the
- * players whose availability says what that depth covers.
+ * players whose availability says what that depth covers. None in a best ball
+ * league, which has no depth moves.
  */
-export function backedUpStarterIds(trades, players) {
+export function backedUpStarterIds(trades, players, { bestBall = false } = {}) {
   const ids = new Set();
   for (const trade of trades) {
     for (const side of trade.sides ?? []) {
-      for (const entry of lineupEffect(side.roster, players)?.depthMove ?? []) {
+      for (const entry of lineupEffect(side.roster, players, { bestBall })?.depthMove ?? []) {
         for (const id of entry.backsUp) ids.add(String(id));
       }
     }

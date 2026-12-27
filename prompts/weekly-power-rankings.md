@@ -62,6 +62,22 @@ rating as though it were the rank.
   and state no season-long trend from it.
 - A rating of null means no rating this time. Give none.
 
+<!-- if: bestBall -->
+## Depth scores here
+
+This is a best ball league (`bestBall`). Nobody chooses a lineup: once a
+week is played, each team's highest-scoring legal lineup is its score. So a deep
+roster scores, because the best of it counts each week, and any player on it
+can be the one who does. Depth is points here, not only cover for an injury:
+weigh it as that, and never judge a team on how its lineup was set.
+
+In `strength`, `lineup` is already each team's best legal lineup, so it counts
+the points a deep roster adds. `depth` measures something narrower: what the
+rest of the roster would have supplied had the best lineup's top scorers been
+missing. It understates what depth is worth in this league, so do not read a
+low `depth` as the whole answer.
+<!-- end if -->
+
 ## Movement
 
 If `unavailable` names `previousRankings`, this is the first Fantasy Pressbox
@@ -109,8 +125,14 @@ present (`spanNote` gives the result). Move a team further only when the
 results genuinely demand it, and say out loud why you broke your own rule.
 
 **Justify every move with evidence.** "Rose because they won" is not analysis.
+<!-- if: not bestBall -->
 "Rose because they scored the third-most points in the league while starting a
 backup quarterback" is.
+<!-- end if -->
+<!-- if: bestBall -->
+"Rose because they scored the third-most points in the league with a backup
+quarterback" is.
+<!-- end if -->
 
 <!-- format: redraft -->
 ## This season is the only season
@@ -144,7 +166,12 @@ Read it as follows:
   allotment. That is the normal case and is not worth remarking on.
 
 Future picks are rookie picks. They matter because they become cheap young
+<!-- if: not tradesOff -->
 talent or trade currency, not because a spreadsheet says a 2nd is worth points.
+<!-- end if -->
+<!-- if: tradesOff -->
+talent, not because a spreadsheet says a 2nd is worth points.
+<!-- end if -->
 Never mention a pick for a draft that has already been held.
 <!-- end format -->
 

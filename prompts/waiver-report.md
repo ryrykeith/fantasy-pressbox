@@ -20,6 +20,12 @@ can judge is **fit**, which is in the context and is a fact.
   whether a dropped one had been starting. A player who fills an `EMPTY` slot
   is a different move from one who sits behind three better players. Name the
   team's actual shape: which slot was empty, how deep it was at the position.
+<!-- if: bestBall -->
+  This is a best ball league (`bestBall`): nobody chooses a lineup, so a
+  projected starter is only a player likely to count. An added player who would
+  not start is depth that can score in any week. Never call him a wasted move
+  for that, and never say anyone was played or sat.
+<!-- end if -->
 - **Cost.** A claim has `faab`: the bid, its share of the league budget and of
   what the team had left. `market` sets it against the week: what rivals bid
   for the same player (`rivals`), by how much the winner beat the best of them
@@ -56,7 +62,13 @@ Give each of these once, and only where the context supports it:
    what it cost. A free move that filled an empty starting slot can win.
 2. **Biggest overpay.** The claim where cost most outran what the roster fit
    and the market around it support: a large `margin`, or a large share of the
+<!-- if: not bestBall -->
    budget on a player who `startsAfter` says would not start.
+<!-- end if -->
+<!-- if: bestBall -->
+   budget on a player at a position where the team was already deep. That he is
+   not a projected starter is not enough on its own.
+<!-- end if -->
 3. **The drop most likely to be regretted.** A `dropped` player, judged on
    `startedBefore` and on what `playerHistory` shows he scored afterwards.
 

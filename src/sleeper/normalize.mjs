@@ -279,13 +279,27 @@ export function normalizeLeague(league, { declaredFormatType = null } = {}) {
     taxiSlots: settings.taxi_slots ?? 0,
     reserveSlots: settings.reserve_slots ?? 0,
     playoffTeams: settings.playoff_teams ?? null,
-    playoffWeekStart: settings.playoff_week_start ?? null,
+    // Sleeper sends 0 for a league that plays no playoffs, which is not a week
+    // (docs/sleeper-data.md, "Playoff brackets"). Null is then "none" when
+    // `noPlayoffs` is true, and "not known" when it is false. `playoffTeams`
+    // is as Sleeper sends it either way: it means nothing with no playoffs.
+    playoffWeekStart: settings.playoff_week_start || null,
+    noPlayoffs: settings.playoff_week_start === 0,
     // 0 is one week per playoff round, the only kind the bracket is read for
     // (src/analysis/bracket.mjs); Sleeper's other values are not modelled.
     playoffRoundType: settings.playoff_round_type ?? null,
     // Whether each team also gets a win or a loss against the week's median
     // score, so its record counts two results a week (docs/sleeper-data.md).
     medianGame: settings.league_average_match === 1,
+    // Whether Sleeper picks each team's best lineup after the games, so nobody
+    // sets one. It sits beside the format, not in it: a best ball league is
+    // also dynasty, redraft or guillotine (docs/best-ball.md).
+    bestBall: Boolean(settings.best_ball),
+    // Whether the commissioner has switched trades, or waiver claims and free
+    // agent pickups, off (docs/sleeper-data.md). The setting is today's: a move
+    // on file was made while it was on. Best ball leagues start with both off.
+    tradesOff: settings.disable_trades === 1,
+    pickupsOff: settings.disable_adds === 1,
     tradeDeadline: settings.trade_deadline ?? null,
     waiverBudget: settings.waiver_budget ?? null,
     // What Sleeper says, not the resolved format, so it stays out of `format`:
@@ -351,6 +365,7 @@ export function normalizePlayer(id, player) {
     id,
     name,
     position: player.position ?? null,
+    positions: positionsOf(player),
     team: player.team ?? null,
     age: player.age ?? null,
     // What a past week's edition works his age then out from (src/asOfWeek.mjs).
@@ -360,6 +375,21 @@ export function normalizePlayer(id, player) {
     status: player.status ?? null,
     depthChart: depthChartOf(player),
   };
+}
+
+/**
+ * Every position Sleeper lets a player start at (`fantasy_positions`): a
+ * two-way player can be filed as DB and listed as DB and WR, a fullback filed
+ * as FB and listed as RB. His one `position` when Sleeper lists none, and an
+ * empty list when it gives neither. The lineup solver reads it; it is never
+ * printed.
+ */
+function positionsOf(player) {
+  const listed = Array.isArray(player.fantasy_positions)
+    ? player.fantasy_positions.filter((position) => typeof position === 'string')
+    : [];
+  if (listed.length) return listed;
+  return player.position ? [player.position] : [];
 }
 
 /**

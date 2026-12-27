@@ -304,6 +304,30 @@ bench player in, a starter (or an empty slot) out, with the starters who stay
 still able to fill the league's slots. A benched QB never replaces a running
 back in a one-QB league. No such swap in the league, no award.
 
+A best ball league has no Manager of the Week, Lineup Malpractice or Bench
+Pain. Lineups set themselves there, so nobody set a good one or a bad one. They
+are not offered to the model even when `editorial.yml` switches them on.
+
+## Best ball
+
+Nobody chooses a lineup in a best ball league ([`best-ball.md`](best-ball.md)),
+so parts of the house style change. The format's own rules all stay.
+
+- **Nothing about a lineup is judged or joked about**, in any edition. What is
+  fair: the draft, trades, pickups and how players scored. A big score that did
+  not count is luck or depth, never a mistake.
+- **Depth scores.** The best of a deep roster counts each week, so every ranking
+  weighs depth as points and not only as cover for an injury. The strength rating
+  is not changed. Its `lineup` part is already the best legal lineup. Its `depth`
+  part measures only what the bench would supply with the top scorers missing, so
+  it understates depth here, and the prompt says so.
+- **A trade for depth is not a depth move.** The players it brings can count in any
+  week, so it is graded on what they have scored.
+- **Nobody tanks through a lineup.** Tank watch never says a team sat its good
+  players. Points-for and max points-for are the same number.
+- **A recap of a week that is not settled** says so, and gives leaders and scores
+  "so far", not winners.
+
 ## Platform behaviour
 
 ### Sleeper

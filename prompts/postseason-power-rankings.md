@@ -52,6 +52,22 @@ a rating as though it were the rank.
   rated on less: say so before leaning on its rating.
 - A rating of null means no rating this time. Give none.
 
+<!-- if: bestBall -->
+## Depth scores here
+
+This is a best ball league (`bestBall`). Nobody chooses a lineup: once a
+week is played, each team's highest-scoring legal lineup is its score. So a deep
+roster scores, because the best of it counts each week, and any player on it
+can be the one who does. Depth is points here, not only cover for an injury:
+weigh it as that, and never judge a team on how its lineup was set.
+
+In `strength`, `lineup` is already each team's best legal lineup, so it counts
+the points a deep roster adds. `depth` measures something narrower: what the
+rest of the roster would have supplied had the best lineup's top scorers been
+missing. It understates what depth is worth in this league, so do not read a
+low `depth` as the whole answer.
+<!-- end if -->
+
 ## What the league ranks for
 
 `editorial.rankingWeights` says how much each factor counts, as guidance.

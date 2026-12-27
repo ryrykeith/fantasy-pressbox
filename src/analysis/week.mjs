@@ -9,7 +9,7 @@
 import { pairOnKey } from '../league/pairing.mjs';
 import { emptySlotPlayer, playerFor } from '../league/players.mjs';
 import { hasMatchups } from '../format.mjs';
-import { bestLineup, canReplaceStarter, lineupEfficiency } from './lineup.mjs';
+import { bestLineup, canReplaceStarter, lineupEfficiency, playablePositions } from './lineup.mjs';
 
 /** How many bench performances to carry forward per team. */
 const BENCH_REPORT_LIMIT = 5;
@@ -75,14 +75,14 @@ const hasPoints = (entry) => typeof entry.points === 'number';
  * game cannot score. Any other player with no points makes the whole lineup
  * unknowable for the week: it is not computed around the gap.
  *
- * So does a player whose position is not on file (one the player dictionary
+ * So does a player with no position of any kind on file (one the player dictionary
  * does not know): no slot can take him, so a lineup solved without him could
  * fall below the points the team actually scored. An empty starting slot (a
  * null id) is no player and does not count.
  */
 export function optimalLineup(slots, candidates) {
   if (candidates.some((entry) => !hasPoints(entry) && !entry.onBye)) return null;
-  if (candidates.some((entry) => entry.id !== null && !entry.player?.position)) return null;
+  if (candidates.some((entry) => entry.id !== null && playablePositions(entry).length === 0)) return null;
   return bestLineup({ slots, candidates: candidates.map((entry) => (hasPoints(entry) ? entry : { ...entry, points: 0 })) });
 }
 
@@ -180,13 +180,98 @@ export function withLegalBenchPain(analysis, startingSlots = []) {
 }
 
 /**
+ * Whether a saved week was played as best ball (docs/best-ball.md): what its
+ * snapshot says, or the league's setting now for one saved before snapshots
+ * said. A league can switch in mid-season, and Sleeper reports only today's.
+ */
+export function wasBestBall(snapshot, bestBallNow) {
+  return snapshot?.league?.bestBall ?? bestBallNow === true;
+}
+
+/** The awards that judge a lineup somebody set. A best ball week has none of them. */
+const LINEUP_AWARDS = ['benchPain', 'managerOfTheWeek', 'lineupMalpractice'];
+/** What a side says about how well its lineup was set. */
+const LINEUP_FIELDS = ['potentialPoints', 'lineupEfficiency', 'optimalLineup'];
+
+const without = (record, keys) => Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
+
+/**
+ * A saved best ball week's analysis without the fields and awards that judge a
+ * lineup, for one saved before best ball was read. `analysis` itself is not
+ * changed; one with none of them comes back equal.
+ */
+export function withoutLineupJudgements(analysis) {
+  if (!analysis) return analysis;
+  const stripped = (side) => without(side, LINEUP_FIELDS);
+  return {
+    ...analysis,
+    games: (analysis.games ?? []).map((game) => ({ ...game, teams: game.teams.map(stripped) })),
+    teamWeeks: (analysis.teamWeeks ?? []).map(stripped),
+    awards: without(analysis.awards ?? {}, LINEUP_AWARDS),
+  };
+}
+
+/**
+ * A best ball roster in a week that is not settled, with its best lineup so
+ * far as its starters and that lineup's total as its points. What Sleeper sends
+ * for both until then is a placeholder that does not follow the scores, so
+ * neither is read. Anyone in a reserve or taxi slot is left out, as in the
+ * rooting report: whether Sleeper counts him is not known.
+ *
+ * When the lineup cannot be known, `points` is null, there are no starters, and
+ * `pointsUnavailable` says why.
+ */
+function withBestLineupSoFar(roster, { slots, players }) {
+  const setAside = new Set([...(roster.reserveIds ?? []), ...(roster.taxiIds ?? [])]);
+  const { bench: everyone } = entriesFor({ ...roster, starterIds: [], starterPoints: [] }, players);
+  const candidates = everyone.filter((entry) => !setAside.has(entry.id));
+  const best = optimalLineup(slots, candidates);
+  if (!best) {
+    const unplaced = candidates.filter((entry) => playablePositions(entry).length === 0);
+    const why = unplaced.length
+      ? `no position is on file for ${unplaced.map((entry) => entry.player.name).join(', ')}`
+      : 'a player on the roster has no reported points';
+    return {
+      ...roster,
+      starterIds: [],
+      starterPoints: [],
+      points: null,
+      pointsUnavailable: `The best lineup so far cannot be worked out: ${why}.`,
+    };
+  }
+  // A roster with nobody to place has no lineup, not a lineup of empty slots.
+  const lineup = best.lineup.some(({ entry }) => entry) ? best.lineup : [];
+  return {
+    ...roster,
+    starterIds: lineup.map(({ entry }) => entry?.id ?? null),
+    starterPoints: lineup.map(({ entry }) => entry?.points ?? 0),
+    points: best.total,
+  };
+}
+
+/**
+ * In a best ball league (`league.bestBall`) nobody sets a lineup, so no side
+ * has `potentialPoints`, `lineupEfficiency` or `optimalLineup` and no award
+ * judges one. Until the week is settled its starters and points are each
+ * team's best lineup so far, and the analysis is marked `notFinal: true`. A
+ * team whose lineup cannot be known has null `points` and `pointsUnavailable`;
+ * its game then has no result, and the week no awards and no ranks, since any
+ * of them could turn on the missing score.
+ *
  * @param rosters WeekData rosters (a provider's normalizeWeek), one per team
  *                that played the week
+ * @param settled whether the provider has scored the week; read only for best ball
  */
-export function analyzeWeek({ league, teams, rosters, players, week }) {
+export function analyzeWeek({ league, teams, rosters, players, week, settled = false }) {
   const teamsByRosterId = new Map(teams.map((team) => [team.rosterId, team]));
-  // A roster with no reported score scored nothing, as it always has here.
-  const sides = (rosters || []).map((roster) => ({ ...roster, points: roster.points ?? 0 }));
+  const bestBall = league.bestBall === true;
+  const notFinal = bestBall && !settled;
+  const sides = (rosters || []).map((roster) =>
+    notFinal
+      ? withBestLineupSoFar(roster, { slots: league.startingSlots, players })
+      : // A roster with no reported score scored nothing, as it always has here.
+        { ...roster, points: roster.points ?? 0 },
+  );
 
   // A provider can pair every league into matchups, including the formats
   // that never play one. Those pairings are discarded here, at the point they
@@ -206,9 +291,12 @@ export function analyzeWeek({ league, teams, rosters, players, week }) {
   const buildSide = (side, opponentSide = null) => {
     const team = teamsByRosterId.get(side.rosterId);
     const { starters, bench, candidates } = lineupCandidates(side, players);
-    const optimal = optimalLineup(slots, candidates);
+    const optimal = bestBall ? null : optimalLineup(slots, candidates);
     const unreported = [...starters, ...bench].filter((entry) => entry.id !== null && !hasPoints(entry));
-    const scored = Number((side.points ?? 0).toFixed(2));
+    // Null only for a best ball lineup that cannot be known (withBestLineupSoFar).
+    const scoreOf = ({ points }) => (points === null ? null : Number(points.toFixed(2)));
+    const scored = scoreOf(side);
+    const decided = opponentSide && scored !== null && opponentSide.points !== null;
 
     const record = {
       rosterId: side.rosterId,
@@ -216,11 +304,16 @@ export function analyzeWeek({ league, teams, rosters, players, week }) {
       manager: team?.manager ?? null,
       record: team?.record ?? null,
       points: scored,
+      ...(side.pointsUnavailable ? { pointsUnavailable: side.pointsUnavailable } : {}),
       ...(opponentSide
         ? {
             opponent:
               teamsByRosterId.get(opponentSide.rosterId)?.name ?? `Roster ${opponentSide.rosterId}`,
-            opponentPoints: Number((opponentSide.points ?? 0).toFixed(2)),
+            opponentPoints: scoreOf(opponentSide),
+          }
+        : {}),
+      ...(decided
+        ? {
             result:
               scored > opponentSide.points ? 'W' : scored < opponentSide.points ? 'L' : 'T',
             margin: Number(Math.abs(scored - opponentSide.points).toFixed(2)),
@@ -236,7 +329,8 @@ export function analyzeWeek({ league, teams, rosters, players, week }) {
         ...(entry.onBye ? { onBye: true } : {}),
       })),
       // Only players with points: a bench player with none has no performance to report.
-      benchHighlights: bench
+      // With no lineup known, nobody is known to be out of it.
+      benchHighlights: (side.pointsUnavailable ? [] : bench)
         .filter(hasPoints)
         .sort((a, b) => b.points - a.points)
         .slice(0, BENCH_REPORT_LIMIT)
@@ -275,13 +369,15 @@ export function analyzeWeek({ league, teams, rosters, players, week }) {
     teamWeeks.push(record);
     // The whole bench, not only the highlights, less whoever could not have
     // started: the same players potentialPoints is worked out from.
-    swaps.push(
-      bestSwap({
-        team: record.team,
-        lineup: starters.map((entry, index) => ({ slot: record.starters[index].slot, entry })),
-        bench: bench.filter((entry) => candidates.includes(entry)),
-      }),
-    );
+    if (!bestBall) {
+      swaps.push(
+        bestSwap({
+          team: record.team,
+          lineup: starters.map((entry, index) => ({ slot: record.starters[index].slot, entry })),
+          bench: bench.filter((entry) => candidates.includes(entry)),
+        }),
+      );
+    }
     return record;
   };
 
@@ -289,14 +385,15 @@ export function analyzeWeek({ league, teams, rosters, players, week }) {
     const [a, b] = game.sides;
     const sideA = buildSide(a, b);
     const sideB = buildSide(b, a);
-    const winner = sideA.points === sideB.points ? null : sideA.points > sideB.points ? sideA : sideB;
+    const known = sideA.points !== null && sideB.points !== null;
+    const winner = !known || sideA.points === sideB.points ? null : sideA.points > sideB.points ? sideA : sideB;
     return {
       matchupId: game.pairingKey,
       teams: [sideA, sideB],
       winner: winner?.team ?? null,
       loser: winner ? (winner === sideA ? sideB.team : sideA.team) : null,
-      margin: Number(Math.abs(sideA.points - sideB.points).toFixed(2)),
-      combinedPoints: Number((sideA.points + sideB.points).toFixed(2)),
+      margin: known ? Number(Math.abs(sideA.points - sideB.points).toFixed(2)) : null,
+      combinedPoints: known ? Number((sideA.points + sideB.points).toFixed(2)) : null,
     };
   });
 
@@ -306,16 +403,20 @@ export function analyzeWeek({ league, teams, rosters, players, week }) {
     for (const side of sides) buildSide(side);
   }
 
+  const everyScoreKnown = teamWeeks.every((entry) => entry.points !== null);
+
   return {
     week,
     season: league.season,
+    ...(notFinal ? { notFinal: true } : {}),
     games: analyzedGames,
     teamWeeks,
     unpairedRosterIds: unpaired.map((roster) => roster.rosterId),
-    awards: computeAwardFacts(analyzedGames, teamWeeks, swaps),
+    awards: everyScoreKnown ? computeAwardFacts(analyzedGames, teamWeeks, bestBall ? null : swaps) : {},
+    // A team with no known score is last, and then nobody has a rank.
     scoringOrder: [...teamWeeks]
-      .sort((a, b) => b.points - a.points)
-      .map((entry, index) => ({ rank: index + 1, team: entry.team, points: entry.points })),
+      .sort((a, b) => (b.points ?? -Infinity) - (a.points ?? -Infinity) || 0)
+      .map((entry, index) => ({ rank: everyScoreKnown ? index + 1 : null, team: entry.team, points: entry.points })),
   };
 }
 
@@ -327,7 +428,8 @@ export function analyzeWeek({ league, teams, rosters, players, week }) {
  * lineup allows would have gained points, and none of the head-to-head
  * categories at all in a format where no team plays another.
  *
- * `swaps` is each team's bestSwap.
+ * `swaps` is each team's bestSwap, or null where nobody sets a lineup (best
+ * ball): there is then no bench pain to look for.
  */
 function computeAwardFacts(games, teamWeeks, swaps) {
   if (teamWeeks.length === 0) return {};
@@ -349,7 +451,7 @@ function computeAwardFacts(games, teamWeeks, swaps) {
     playerOfTheWeek: topStarter
       ? { name: topStarter.name, position: topStarter.position, points: topStarter.points, team: topStarter.team }
       : null,
-    benchPain: benchPainAward(swaps),
+    ...(swaps ? { benchPain: benchPainAward(swaps) } : {}),
   };
 
   // Awards that only exist because two teams played each other. A format with

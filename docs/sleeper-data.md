@@ -71,6 +71,29 @@ Two cases are **not known**, and `recordsThrough` (`src/asOfWeek.mjs`) assumes
 an answer for each: a score equal to the median is a tie, and a team with no
 opponent still gets a median result.
 
+### Best ball
+
+`league.settings.best_ball` is `1` when Sleeper counts each team's best lineup
+after the games and nobody sets one. It can also be `0` or missing.
+`normalizeLeague` reads it as `bestBall`, true for any truthy value. It is
+separate from the league type, so a dynasty league can be best ball too. What
+Sleeper sends for such a league before, during and after a week is in
+[best-ball.md](best-ball.md).
+
+### Trades and pickups switched off
+
+| Field | Read as | Meaning |
+|---|---|---|
+| `league.settings.disable_trades` | `tradesOff`, true only for `1` | No trades |
+| `league.settings.disable_adds` | `pickupsOff`, true only for `1` | No waiver claims or free-agent pickups |
+
+A best ball league starts with both off, but any league can have either, so read
+these and not `best_ball`. Sleeper reports only today's setting. The commissioner
+can change it at any time, so a move already made is on file and still reported.
+The settings are not in Sleeper's API documentation: `1` was seen in the league
+[best-ball.md](best-ball.md#telling-that-a-sleeper-league-is-best-ball)
+describes. Any other value, or none, is read as on.
+
 ### Chopped leagues, Sleeper's own guillotine
 
 **What is built.** Detection, the elimination ledger, `doctor` and setup all use
@@ -218,6 +241,13 @@ once a day. The CLI caches it at `data/cache/players-nfl.json`
 (`src/diskPlayerCache.mjs`; the one-day rule is `src/playerCache.mjs`) and
 refreshes it after 24 hours, or on demand with `--refresh-players`.
 
+A player has two position fields. `position` is the one Sleeper files him
+under, and the one every edition prints. `fantasy_positions` is a list, and it
+decides which slots he can fill: a two-way player can be `DB` with
+`["DB", "WR"]`, and a fullback `FB` with `["RB"]`. `normalizePlayer` keeps the
+list as `positions`, or `[position]` when Sleeper sends none. Only
+`src/analysis/lineup.mjs` reads it (`canFill`), and it never reaches a prompt.
+
 Player IDs are resolved to names in the normalizer. **A raw player ID must
 never reach a prompt** — the model cannot know who `9228` is, and will guess.
 
@@ -292,6 +322,25 @@ round-1 winner; one round-2 row fed by the two round-1 losers; and two
 round-3 rows. The winners bracket's byes went to seeds 1 and 2, the losers
 bracket's to the two lowest seeds.
 
+**A league with no playoffs** sends `playoff_week_start` 0. Observed on one
+league: both bracket endpoints answered `null`, every team was paired through
+week 18, and `playoff_teams` was still 6. `normalizeLeague` tells three cases
+apart:
+
+| `playoff_week_start` | `playoffWeekStart` | `noPlayoffs` |
+|---|---|---|
+| a week | that week | `false` |
+| `0` | `null` | `true`: the league plays none |
+| missing | `null` | `false`: not known |
+
+With `noPlayoffs`, records count every week, no bracket is requested, and no
+seed or playoff field is given. `playoffTeams` still holds what Sleeper sends
+and means nothing. A rookie draft order that splits teams on the playoffs is
+refused with that reason; one that orders every team together still works. The
+tank watch needs a declared start week, since there is no playoff start to
+halve the season by. Such a league's season is taken to be over when Sleeper's
+`status` is `complete`.
+
 Two things are **not known**, and nothing in the code assumes either:
 
 - **`p`** appears on rows but is not in Sleeper's documentation. In both
@@ -345,18 +394,21 @@ All from `/league/{league_id}/matchups/{week}`, read for the person's roster
 and its opponent (rosters sharing a `matchup_id`, as in
 [Matchup pairing](#matchup-pairing)). The empty-slot marker `"0"` in
 `starters` is dropped, so only real starters are counted. The report counts
-starters only, never `players`.
+starters only, never `players`, except in a best ball league, where it is the
+other way round: `starters` is a placeholder until the week settles
+([best-ball.md](best-ball.md)), so it is never read there.
 
 | Case | What Sleeper sends | What the report does |
 |---|---|---|
 | Head-to-head | two entries share a `matchup_id`, each with `starters` | counted: mine against theirs |
 | Bye | the roster's `matchup_id` is `null` | left out: `no-opponent` |
 | Guillotine | every roster has a `matchup_id` and no other roster shares it | left out: `no-opponent` (it also finds no other roster to pair) |
-| Best ball | `league.settings.best_ball` is truthy; lineups are chosen for you after the games | left out: `best-ball`, before any matchup is read |
+| Best ball | `league.settings.best_ball` is truthy; lineups are chosen for you after the games | counted, and marked `bestBall`: every player in each entry's `players` who can fill one of the league's starting slots, less those in the roster's `reserve` and `taxi` (today's lists: Sleeper keeps no weekly ones). No opponent is `no-opponent`, as in any league |
+| Best ball, nobody usable | none of the person's `players` is left after that | left out: `no-players` |
 | Not started | `league.status` is `pre_draft` or `drafting`; there are no lineups | left out: `not-started` |
 | No lineup | the person's `starters` hold only `"0"` or are empty | left out: `no-lineup` |
 | No team | no roster has the person as `owner_id` or in `co_owners` | left out: `no-team` |
-| Unreadable | a request throws, or the league or rosters answer null | left out: `unreadable`; other leagues still count |
+| Unreadable | a request throws, the league or rosters answer null, or a best ball league lists no starting slots | left out: `unreadable`; other leagues still count |
 | Wrong season | `league.season` is set and is not `/state/nfl`'s `season` (a dynasty league gets a new `league_id` every year, so last year's link still answers, often `complete`) | left out: `wrong-season`, before every other case but weight 0, and nothing more is read for it |
 
 A weight of 0 is left out as `ignored` without fetching the league's rosters

@@ -158,6 +158,11 @@ the website uses.
   `guillotine.yml`'s eliminations, `rookie-draft.yml`, `rivalries.yml` and every
   `prospects.<year>.yml`. `postFormat` is the website's posting choice; the CLI
   takes it from `--format` on each run.
+- **What the provider said about the league is not a setting.** Its name, its
+  detected format and whether it is best ball are in each saved week
+  (`snapshots["week-3"].league`), and `inspectLeague` reads them from the newest
+  one. So best ball needed no new key, and an older package can still read the
+  file. A file whose weeks do not say reads as not known (`bestBall: null`).
 - **The folder is read through an allowlist** (`leagueFileFromWorkspace`): from
   `.env` only `LEAGUE_FILE_ENV_KEYS`, every other line dropped before its value
   is read; the config files above; `data/<kind>/<YYYY>/<name>.json`. Everything
@@ -242,7 +247,10 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/league/players.mjs` | The player dictionary lookup and the one-line player description every edition prints |
 | `src/league/draftCapital.mjs` | Draft capital from normalized traded picks and the league's draft status: who holds each pick, and whether it is still a future asset |
 | `src/league/pairing.mjs` | Head-to-head pairing on a WeekData roster's `pairingKey` |
-| `src/analysis/lineup.mjs` | Optimal lineup solving, and whether a bench player could legally have replaced a starter (`canReplaceStarter`) |
+| `src/analysis/likelyToCount.mjs` | A best ball preview's players: each team's best legal lineup by points per game played this season. No `node:` imports |
+| `src/analysis/bestBallStarters.mjs` | Who a best ball team's starters are in a report that looks past one week: the best legal lineup by points scored in the settled weeks, or not known, with the reason. `startersFor` is how `rosterWindow`, `byeExposure` and `fiveYearPlan` read a team's starters in any league. No `node:` imports |
+| `src/tradeFit.mjs` | What a trade does to each side's projected lineup: who enters and leaves it, and whether it is a depth move. In a best ball league, the received players who are depth that can score instead |
+| `src/analysis/lineup.mjs` | Which slots a player can fill (`canFill`, the only place that decides it), optimal lineup solving, and whether a bench player could legally have replaced a starter (`canReplaceStarter`) |
 | `src/analysis/week.mjs` | Week facts and award candidates |
 | `src/analysis/elimination.mjs` | Who is still alive in a guillotine league, and who was chopped when |
 | `src/analysis/danger.mjs` | The chop line, survival margin and rolling floor for a guillotine league |
@@ -267,7 +275,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/fantasycalc/client.mjs` | FantasyCalc trade values: query from the league's format and scoring, fetch, normalize. FantasyCalc field names stop here, as Sleeper's stop at `src/sleeper/` |
 | `src/eliminationReport.mjs` | The elimination ledger as `doctor` prints it |
 | `src/scoringReport.mjs` | The scoring-profile lines `doctor` prints |
-| `src/inspect.mjs` | `inspectLeague` and `inspectLeagueFile`: one status report for `doctor` and the website. `format.detected` can be `guillotine` (a league Sleeper runs as Chopped); with nothing declared, the weekly editions are then the survival ones. No `node:` imports |
+| `src/inspect.mjs` | `inspectLeague` and `inspectLeagueFile`: one status report for `doctor` and the website. `format.detected` can be `guillotine` (a league Sleeper runs as Chopped); with nothing declared, the weekly editions are then the survival ones. `league.bestBall` is the provider's answer now, else the newest saved week's, else null. No `node:` imports |
 | `src/storeCore.mjs` | The store's methods (raw, snapshots, rankings, predictions, market values, tank watch, imported league, and each recorded edition's whole reply) over a back end, and `createMemoryStore`. No `node:` imports |
 | `src/leagueFile.mjs` | The league file: one versioned JSON file holding a league's history and settings, which the website and the CLI share ([The league file](#the-league-file)). Schema, validator, migration, the folder mapping both ways, and the stripping of people from saved ESPN pages. No `node:` imports |
 | `src/leagueFolder.mjs` | The disk half of `export-league` and `import-league`: reads a league folder's files (only those the mapping reads) and writes a league file's folder without overwriting anything |
@@ -312,6 +320,14 @@ The shapes a provider hands back:
   is true when each team also gets a weekly result against the league's median
   score, so a record counts two results a week and is never a number of games.
   The context's league block says so, in such a league only. ESPN's is false.
+  `bestBall` is true when lineups set themselves after the games
+  (`docs/best-ball.md`). It is a field of the league and not of `format`: a
+  best ball league is also dynasty, redraft or guillotine, and every prompt
+  prints `format` whole. `doctor` names it on its Format line, and
+  every edition's context says it in words (`bestBall`). ESPN's is false.
+  `tradesOff` and `pickupsOff` are true when the league has switched trades, or
+  waiver claims and free-agent pickups, off (see "Moves switched off"). ESPN's
+  are false.
 - **Team**: a roster joined with its manager, from `normalizeTeams`. On ESPN
   `manager` is absent unless the member's `displayName` is sent.
 - **Player**: the normalized player dictionary, built once per run from the
@@ -942,7 +958,8 @@ used: the Terms of Use bar reading it with a script.
   (`team.starterIds`, not the full roster) land on a bye in each of the next
   few weeks. It reads the roster's current starters rather than a played
   week's Sleeper matchup entry — this is a report about weeks that have not
-  happened yet, so there is no per-week starter list to read.
+  happened yet, so there is no per-week starter list to read. A best ball
+  league's current starters are a placeholder: see "Best ball weeks".
 
 `src/pipeline.mjs#captureWeek` computes it alongside `danger` and `faab`, from
 the identical elimination ledger, and writes it into the snapshot as
@@ -1071,7 +1088,8 @@ only.
 
 `captureWeek` writes the projection into the week's snapshot as `draftOrder`.
 It is absent when the format has no future picks, when no projectable rule
-is declared, or when the league does not report its playoff field. An
+is declared, when the league does not report its playoff field, or when the
+rule splits teams on playoffs the league does not play (`noPlayoffs`). An
 undeclared rule never fails an unrelated edition. `draftOrderMovement`
 compares the projection with an earlier week's saved one, so movement is read
 from history rather than recomputed from today's standings. The saved
@@ -1086,7 +1104,8 @@ snapshot's `teams`.
 (through `requireDraftOrderRule`), and a week before the start week unless
 `--early` is passed. The start week is `tank_watch.start_week` in
 `config/rookie-draft.yml`, or the regular season's midpoint
-(`resolveTankWatchStartWeek`). `prepareEdition` (`src/edition.mjs`) runs the gate twice: before the provider is
+(`resolveTankWatchStartWeek`). A league with no playoffs has no midpoint, so it
+needs the start week declared. `prepareEdition` (`src/edition.mjs`) runs the gate twice: before the provider is
 contacted, with the declared format, and again with the resolved format and
 week. `buildPrompt` refuses as well, as a second line of defence.
 
@@ -1275,6 +1294,14 @@ no store, no snapshot, and nothing is recorded.
   score is a sum of league weights (weight where the person starts the player,
   minus weight where the opponent does), so the same facts always give the same
   report; `builtAt` is passed in, never read from a clock.
+- **Best ball counts whole rosters.** Nobody sets a lineup there, so each side is
+  every active player who can fill a starting slot (`canFill`), at the league's
+  full weight. The league and its entries carry `bestBall: true`, because
+  whether a player's points count is not known in advance; other leagues have
+  no such key. The terminal and the page mark the league, never say anyone
+  starts in it, and print `ROOTING_BEST_BALL_NOTE` once. At equal scores,
+  players who start in an ordinary league come first. Why:
+  [`docs/best-ball.md`](best-ball.md#the-rooting-report).
 - **Nothing is dropped silently.** A league is counted or listed as left out
   with a reason from `LEFT_OUT_REASONS`; an unreadable league leaves out only
   itself.
@@ -1344,12 +1371,79 @@ reads out of these snapshots, so a rename between the two captures would have
 erased it. The same applied to any edition run with an old `--week`.
 
 Snapshots written before the flag count as settled when they have scores for a
-week Sleeper has since scored. The rule errs toward keeping history. Two
-values are still computed for a settled week as it is read, and neither is
-written back: a projected draft order the snapshot never recorded, which is
-what every edition did before, and a bench pain award saved before the award
-checked positions (`withLegalBenchPain` in `src/analysis/week.mjs`), worked out
-again from the starters and top 5 bench players the snapshot holds.
+week Sleeper has since scored. The rule errs toward keeping history. Three
+things are still changed in a settled week as it is read, and none is written
+back:
+
+- a projected draft order the snapshot never recorded is computed, which is
+  what every edition did before;
+- a bench pain award saved before the award checked positions
+  (`withLegalBenchPain` in `src/analysis/week.mjs`) is worked out again from
+  the starters and top 5 bench players the snapshot holds;
+- a best ball week saved with lineup efficiency, potential points or the awards
+  built on them is read without them (`withoutLineupJudgements`).
+
+### Best ball weeks
+
+In a best ball league (`league.bestBall`, [`best-ball.md`](best-ball.md))
+nobody sets a lineup, so `analyzeWeek` judges none: no side has
+`potentialPoints`, `lineupEfficiency` or `optimalLineup`, and `benchPain`,
+`managerOfTheWeek` and `lineupMalpractice` are absent, not null.
+`benchHighlights` stays, as points that did not count.
+
+- **A settled week** has Sleeper's starters and points, which are the best
+  lineup.
+- **Any other week** has each team's best lineup so far, worked out from every
+  player's points, less anyone in a reserve or taxi slot. Sleeper's own starters
+  and total are a placeholder until the week settles and are never read. The
+  analysis is marked `notFinal: true`.
+- **A lineup that cannot be worked out** (a player with no position on file)
+  gives that team `points: null`, no starters, and `pointsUnavailable` with the
+  reason. Its game has no result or margin, and the week has no awards and no
+  ranks in `scoringOrder`, since any of them could turn on the missing score.
+  The elimination ledger leaves the team out of the week and warns.
+
+Each snapshot saves the setting it was read under as `league.bestBall`, because
+a league can switch in mid-season and Sleeper reports only today's. A saved week
+is read by its own flag, and one without it by the league's current setting
+(`wasBestBall`). Season potential points counted from saved weeks
+(`recordsThrough`) add a best ball week's points.
+
+A preview lists who is likely to count instead of a lineup
+([`prompt-design.md`](prompt-design.md#context-conditional-sections)). Its
+averages need every earlier week, so it saves the missing ones first, as a recap
+does.
+
+**Reports that look past one week** never read `team.starterIds`, today's
+placeholder. `src/analysis/bestBallStarters.mjs` gives them each team's best legal
+lineup by points scored in the settled weeks they already read, less anyone in a
+reserve or taxi slot:
+
+- `readRosterWindow` (future stock) reads settled weeks only, and names the
+  starters in `rosterWindow.startersBasis`.
+- `buildFiveYearPlan` does the same in `fiveYearPlan.startersBasis`.
+- `readByeExposure` and `captureWeek` use the settled weeks before the first week
+  reported. Each entry has `scoredWeeks`, and `context.bestBall.byeExposure` says
+  what they are. A `survival-preview` saves missing earlier weeks first. A
+  snapshot whose entries lack `scoredWeeks` counted the placeholder's byes, so it
+  is worked out again when read, and the file is left as it was.
+- With no scored week the starters are not known. The field is then
+  `unavailable`, `startersUnavailable` or null, never 0. The five-year plan lists
+  one `roster` instead of `starters` and `bench`.
+
+**Trade fit** has no depth moves there. `lineupEffect` keeps the projected lineup
+before and after, and lists the other players received as `depthThatCanScore`.
+`playerHistory` says a player counted or did not, not started or benched. Trade
+cards are unchanged.
+
+### Moves switched off
+
+`league.tradesOff` and `league.pickupsOff` hold in any league, not only best ball.
+Each puts a note of the same name in the context, and a section of `system.md`
+that hangs on it tells every edition not to suggest such a move. A move already
+made is still reported. A trade or waiver report with nothing in it says the
+moves are off. With pickups off, elimination editions carry no `faabMarket`, and
+its `unavailable` entry says why.
 
 ### Raw bundles carry their provider
 

@@ -173,18 +173,36 @@ export function hasShortBlock(text) {
  *   ...instructions only a past week's edition should see...
  *   <!-- end if -->
  *
+ * A condition may be negated, and several joined; all of them must hold:
+ *
+ *   <!-- if: weekUnderway and not bestBall -->
+ *
  * Listed so a misspelt field is refused rather than silently never matching.
  */
-export const CONTEXT_BLOCK_FIELDS = ['writtenAfterTheFact', 'weekUnderway'];
+export const CONTEXT_BLOCK_FIELDS = [
+  'writtenAfterTheFact',
+  'weekUnderway',
+  'bestBall',
+  'weekNotFinal',
+  'tradesOff',
+  'pickupsOff',
+];
 
 const IF_OPEN = /^<!--\s*if:\s*(.*?)\s*-->$/;
 const IF_CLOSE = /^<!--\s*end if\s*-->$/;
 
+/** `weekUnderway and not bestBall` → `[{ field, wanted }]`. */
+const parseConditions = (text) =>
+  text.split(/\s+and\s+/).map((part) => {
+    const negated = part.match(/^not\s+(.*)$/);
+    return { field: negated ? negated[1] : part, wanted: !negated };
+  });
+
 /**
- * Keeps the `<!-- if: field -->` blocks whose field `context` has (present and
- * not null), drops the rest, and strips every marker. With no context every
- * block is dropped: nothing says the field is there. Malformed markup is an
- * error, as it is for format blocks.
+ * Keeps the `<!-- if: ... -->` blocks whose conditions hold, drops the rest,
+ * and strips every marker. `context` has a field when it is present and not
+ * null; with no context it has none, so only a `not` holds. Malformed markup is
+ * an error, as it is for format blocks.
  */
 export function renderContextBlocks(text, context, file = 'prompt') {
   const lines = text.split('\n');
@@ -192,7 +210,7 @@ export function renderContextBlocks(text, context, file = 'prompt') {
 
   const has = (field) => context?.[field] !== undefined && context?.[field] !== null;
   const kept = [];
-  let open = null; // { field, line } while inside a block
+  let open = null; // { conditions, line } while inside a block
 
   lines.forEach((line, index) => {
     const lineNumber = index + 1;
@@ -204,13 +222,15 @@ export function renderContextBlocks(text, context, file = 'prompt') {
             `(the block opened on line ${open.line} is still open).`,
         );
       }
-      if (!CONTEXT_BLOCK_FIELDS.includes(opening[1])) {
+      const conditions = parseConditions(opening[1]);
+      const unknown = conditions.find(({ field }) => !CONTEXT_BLOCK_FIELDS.includes(field));
+      if (unknown) {
         throw new Error(
-          `prompts/${file} line ${lineNumber}: unknown context field "${opening[1]}" in an "if" block. ` +
+          `prompts/${file} line ${lineNumber}: unknown context field "${unknown.field}" in an "if" block. ` +
             `Valid fields: ${CONTEXT_BLOCK_FIELDS.join(', ')}.`,
         );
       }
-      open = { field: opening[1], line: lineNumber };
+      open = { conditions, line: lineNumber };
       return;
     }
     if (IF_CLOSE.test(line.trim())) {
@@ -220,7 +240,7 @@ export function renderContextBlocks(text, context, file = 'prompt') {
       open = null;
       return;
     }
-    if (!open || has(open.field)) kept.push(line);
+    if (!open || open.conditions.every(({ field, wanted }) => has(field) === wanted)) kept.push(line);
   });
 
   if (open) {

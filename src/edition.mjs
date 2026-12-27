@@ -53,6 +53,8 @@ import { FIVE_YEAR_PLAN_TASK, refuseFiveYearPlan, refuseWithoutTeam, resolvePlan
 import { buildFiveYearPlan } from './analysis/fiveYearPlan.mjs';
 import { bracketResults, bracketWeek } from './analysis/bracket.mjs';
 import { movedPlayerIds } from './analysis/availability.mjs';
+import { likelyToCount } from './analysis/likelyToCount.mjs';
+import { wasBestBall, withoutLineupJudgements } from './analysis/week.mjs';
 import { unreadableStatsWarning } from './analysis/starterValue.mjs';
 import { backedUpStarterIds } from './tradeFit.mjs';
 import { normalizeFutureDraftCapital } from './league/draftCapital.mjs';
@@ -340,11 +342,21 @@ export function summarizeTransactionWeek(enriched) {
  * and writes nothing, because a model handed an edition about nothing grades
  * something it made up. A week whose only trades arrived without their
  * contents is one of these too: the trades were made, but nothing in them can
- * be graded. `providerName` names who sent them that way.
+ * be graded. `providerName` names who sent them that way. `tradesOff` and
+ * `pickupsOff` are the league's own settings: when a kind of move is missing
+ * because the league does not allow it, the line says so.
  */
-export function describeQuietTransactionWeek(summary, week, { providerName = 'The provider' } = {}) {
+export function describeQuietTransactionWeek(
+  summary,
+  week,
+  { providerName = 'The provider', tradesOff = false, pickupsOff = false } = {},
+) {
   if (summary.total === 0) {
-    return `Week ${week} has no completed transactions, so there is nothing to write about. No edition was built.`;
+    const off = [tradesOff ? 'trades' : null, pickupsOff ? 'pickups' : null].filter(Boolean).join(' and ');
+    return (
+      `Week ${week} has no completed transactions, so there is nothing to write about. ` +
+      `${off ? `This league has ${off} switched off. ` : ''}No edition was built.`
+    );
   }
   const withoutContents = summary.tradesWithoutContents ?? 0;
   if (summary.trades === 0 && withoutContents > 0) {
@@ -359,7 +371,7 @@ export function describeQuietTransactionWeek(summary, week, { providerName = 'Th
   if (summary.trades === 0) {
     return (
       `Week ${week} has ${summary.pickups} waiver or free-agent move(s) but no trades, and ` +
-      'only trades have an edition so far. No edition was built.'
+      `only trades have an edition so far. ${tradesOff ? 'This league has trades switched off. ' : ''}No edition was built.`
     );
   }
   return null;
@@ -693,6 +705,9 @@ export async function prepareEdition({
   const { week, source } = await resolveWeek({ client, league, config, requested: requestedWeek, offset });
   const isTransactionEdition = TRANSACTION_TASKS.includes(task);
   if (isTankWatch) {
+    // Before a start week is worked out: no start week helps a rule that
+    // splits on playoffs the league does not play.
+    if (league.noPlayoffs) refuseTankWatch({ formatType: league.format.type, rule: config.rookieDraft.order, league });
     refuseTankWatch({
       formatType: league.format.type,
       rule: config.rookieDraft.order,
@@ -723,6 +738,10 @@ export async function prepareEdition({
   let upcomingAnalysis = null;
   // Set for a current-week preview built once its week has points: `{ scoresReadAt }`.
   let weekUnderway = null;
+  // A best ball preview's likelyToCount result; null in any other, and for a past week.
+  let likelyLineups = null;
+  // The league as the edition shows it: one about a week already played keeps the lineup rule that week was played under.
+  let shownLeague = league;
   let bracket = null;
   let priorWeekAnalysis = null;
   let transactions = null;
@@ -793,7 +812,10 @@ export async function prepareEdition({
     // Earlier weeks first, oldest first, before this one: captureWeek builds
     // the guillotine ledger and the FAAB market from the weeks already stored.
     // A preview of a past week counts its records from them too.
-    if (!edition.forwardLooking || pastWeek) await captureMissingEarlierWeeks({ ctx, week, config, log, commandFor });
+    // A best ball preview averages every earlier week, and a survival preview's bye exposure adds them up.
+    const readsEarlierWeeks =
+      !edition.forwardLooking || pastWeek || (['preview', 'survival-preview'].includes(task) && league.bestBall);
+    if (readsEarlierWeeks) await captureMissingEarlierWeeks({ ctx, week, config, log, commandFor });
     const captured = await captureWeek({ ...ctx, week });
     if (pastWeek) {
       asOf = readLeagueAsOf({ ...ctx, week, forwardLooking: edition.forwardLooking });
@@ -848,6 +870,8 @@ export async function prepareEdition({
       enrichedTransactions = readTransactions({ store, assets, league, teams, players, describePlayer, week });
       const quiet = describeQuietTransactionWeek(summarizeTransactionWeek(enrichedTransactions), week, {
         providerName: getProvider(league.provider).displayName,
+        tradesOff: league.tradesOff,
+        pickupsOff: league.pickupsOff,
       });
       if (quiet) return { built: false, task, week, message: quiet };
       marketValues = await readMarketValues({ store, league, teams, week, refresh: options.refreshMarket });
@@ -921,7 +945,7 @@ export async function prepareEdition({
           provider: ctx.provider,
           config,
           players,
-          playerIds: [...new Set([...movedIds, ...backedUpStarterIds(trades, players)])],
+          playerIds: [...new Set([...movedIds, ...backedUpStarterIds(trades, players, { bestBall: league.bestBall })])],
           week,
           contingent,
         });
@@ -1000,7 +1024,10 @@ export async function prepareEdition({
       pickCapital = readPickCapital({ league, teams, tradedPicks, market: marketValues, config });
       draftOrder = captured.draftOrder ?? null;
       const weeks = settledWeeks({ store, assets, league, teams, players, throughWeek: week });
-      if (!weeks.length) warn(`No settled week is on disk through week ${week}: today's starters have no production to report.`);
+      if (!weeks.length) {
+        const missing = league.bestBall ? 'who this best ball team starts is not known' : "today's starters have no production to report";
+        warn(`No settled week is on disk through week ${week}: ${missing}.`);
+      }
       strength = await rateStrength();
       fiveYearPlan = buildFiveYearPlan({
         league,
@@ -1025,6 +1052,18 @@ export async function prepareEdition({
       bracket = previewBracket({ league, teams: teamsShown(), week, captured });
       if (bracket?.unavailable) warn(`The playoff bracket is left out of this preview: ${bracket.unavailable}`);
       else if (bracket) say(`Playoff week: ${bracket.roundName} round of the bracket.`);
+      if (pastWeek) {
+        shownLeague = { ...league, bestBall: wasBestBall(store.loadSnapshot(league.season, week), league.bestBall) };
+      } else if (league.bestBall) {
+        // Through the week before, so the answer is the same once the week is under way.
+        likelyLineups = likelyToCount({
+          slots: league.startingSlots,
+          rosters: readSavedWeek({ ...ctx, week })?.rosters ?? [],
+          weeks: settledWeeks({ ...ctx, throughWeek: week - 1 }),
+          players,
+          teamsOnBye: nflTeamsOnBye({ assets, season: league.season, week }),
+        });
+      }
       // A past week's preview (a catch-up, or --week) is built as of before
       // its games, so its scores being in is expected, not a warning.
       if (pastWeek) {
@@ -1076,6 +1115,13 @@ export async function prepareEdition({
       }
       // A backfilled snapshot's injury tags are the ones at its capture, not the week's.
       weekAnalysis = shownAnalysis(captured.analysis, { live: asOf?.liveSnapshot ?? true });
+      // A recap judges its own week. A current ranking judges teams as they go
+      // on from here, so it goes by the league's rule now.
+      if (asOf || task === 'recap' || task === 'chop-recap') {
+        shownLeague = { ...league, bestBall: wasBestBall(store.loadSnapshot(league.season, week), league.bestBall) };
+      } else if (league.bestBall) {
+        weekAnalysis = withoutLineupJudgements(weekAnalysis);
+      }
       if (task === 'recap') {
         bracket = recapBracket({ league, teams: teamsShown(), week, captured });
         if (bracket?.unavailable) warn(`The playoff bracket is left out of this recap: ${bracket.unavailable}`);
@@ -1220,7 +1266,7 @@ export async function prepareEdition({
   const context = buildContext({
     task,
     config,
-    league,
+    league: shownLeague,
     teams: teamsShown(),
     players: asOf?.players ?? players,
     week,
@@ -1231,6 +1277,7 @@ export async function prepareEdition({
     weekAnalysis,
     upcomingAnalysis,
     weekUnderway,
+    likelyLineups,
     ...(upcomingAnalysis ? { teamsOnBye: nflTeamsOnBye({ assets, season: league.season, week }) } : {}),
     bracket,
     priorWeekAnalysis,
@@ -1269,7 +1316,7 @@ export async function prepareEdition({
     ? buildCardFacts({
         task,
         config,
-        league,
+        league: shownLeague,
         teams: teamsShown(),
         players: asOf?.players ?? players,
         week,
@@ -1278,6 +1325,7 @@ export async function prepareEdition({
         upcomingAnalysis,
         priorWeekAnalysis,
         weekUnderway,
+        likelyLineups,
         weekAnalysis,
         played: weekPlayed,
         bracket,

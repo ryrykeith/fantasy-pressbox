@@ -307,7 +307,7 @@ test('findManagerLeagues lists the leagues with the roster owned or co-owned and
       ['1', 1, true, null, 2],
       ['2', 4, true, null, 2],
       ['3', 1, false, 'not-started', 2],
-      ['4', 1, false, 'best-ball', 2],
+      ['4', 1, true, null, 2],
       ['5', null, false, 'no-team', 2],
       ['6', null, false, 'unreadable', 10],
     ],
@@ -527,6 +527,8 @@ test('loadRootingReport counts what it can and leaves every other league out wit
   guillotine.matchups[12] = [entry(1, 1, ['1005']), entry(2, 2, ['1006'])];
   const bye = headToHead({ id: 'y', name: 'Bye Bay', mine: ['1005'], theirs: [] });
   bye.matchups[12] = [entry(1, null, ['1005']), entry(2, null, ['1006'])];
+  const bestBallBye = headToHead({ id: 'bb', name: 'Best Ball Bash', mine: ['1004'], theirs: [], settings: { best_ball: 1 } });
+  bestBallBye.matchups[12] = [entry(1, null, ['1004']), entry(2, null, ['1006'])];
   const noLineup = headToHead({ id: 'l', name: 'Empty Bench', mine: ['0', '0'], theirs: ['1005'] });
   const notMine = headToHead({ id: 'm', name: 'Missing Me', mine: ['1005'], theirs: [] });
   const client = stubClient({
@@ -535,7 +537,7 @@ test('loadRootingReport counts what it can and leaves every other league out wit
       b: headToHead({ id: 'b', name: 'Second Shelf', mine: ['1003'], theirs: ['1001', '0'] }),
       i: headToHead({ id: 'i', name: 'Ignored Inn', mine: ['1004'], theirs: [] }),
       s: headToHead({ id: 's', name: 'Draft Day Soon', mine: ['1004'], theirs: [], status: 'drafting' }),
-      bb: headToHead({ id: 'bb', name: 'Best Ball Bash', mine: ['1004'], theirs: [], settings: { best_ball: 1 } }),
+      bb: bestBallBye,
       g: guillotine,
       y: bye,
       l: noLineup,
@@ -573,7 +575,7 @@ test('loadRootingReport counts what it can and leaves every other league out wit
   const reasons = Object.fromEntries(report.leftOut.map((league) => [league.leagueId, league.code]));
   assert.deepEqual(reasons, {
     x: 'unreadable',
-    bb: 'best-ball',
+    bb: 'no-opponent',
     g: 'no-opponent',
     l: 'no-lineup',
     m: 'no-team',
@@ -679,6 +681,178 @@ test('in a playoff week titleRace says whether the team can still win the title,
   assert.equal(report.week, 15);
   assert.deepEqual(report.leagues.map((league) => [league.leagueId, league.titleRace]), [['p', true], ['q', false]]);
   assert.deepEqual(report.leftOut, []);
+});
+
+// -------------------------------------------------------------- best ball
+
+/**
+ * A best ball league, me on roster 1 against roster 2. `starters` is what
+ * Sleeper sends until a week settles: a placeholder, here every slot empty.
+ */
+function bestBall({ id, name, mine, theirs, starters = ['0', '0'], slots = ['RB', 'FLEX', 'BN'], myRoster = {}, theirRoster = {}, settings = {} }) {
+  const league = headToHead({ id, name, mine: starters, theirs: starters, settings: { best_ball: 1, ...settings } });
+  league.league.roster_positions = slots;
+  league.rosters = [roster(1, ME, myRoster), roster(2, '900000000000000002', theirRoster)];
+  league.matchups[12][0].players = mine;
+  league.matchups[12][1].players = theirs;
+  return league;
+}
+
+/** The report over a client's leagues, me on roster 1 in each, from `{ [leagueId]: weight }`. */
+const load = (client, weights) =>
+  loadRootingReport({ client, builtAt: BUILT_AT, leagues: Object.entries(weights).map(([leagueId, weight]) => ({ leagueId, rosterId: 1, weight })) });
+
+const scores = (rows) => rows.map((row) => [row.playerId, row.score]);
+
+test('in a best ball league every rostered player who can fill a slot counts, on both sides, at full weight', async () => {
+  // 1001 is a quarterback, and the league starts none.
+  const client = stubClient({ leagues: { b: bestBall({ id: 'b', name: 'Best Ball Bash', mine: ['1001', '1002', '1003'], theirs: ['1004', '1005'] }) } });
+  const report = await load(client, { b: 4 });
+  assert.deepEqual(scores(report.players.for), [['1002', 4], ['1003', 4]]);
+  assert.deepEqual(scores(report.players.against), [['1004', -4], ['1005', -4]]);
+  assert.deepEqual(report.leagues, [
+    { leagueId: 'b', name: 'Best Ball Bash', weight: 4, team: 'Quill Drivers', opponent: 'Ron Rockets', titleRace: null, bestBall: true },
+  ]);
+  assert.deepEqual(report.players.for[0].leagues, [{ leagueId: 'b', name: 'Best Ball Bash', side: 'mine', weight: 4, bestBall: true }]);
+  assert.equal(client.calls.filter((call) => call === 'players').length, 1);
+});
+
+test("Sleeper's starters list changes nothing in a best ball league, even a settled one", async () => {
+  const reportWith = (starters) =>
+    load(stubClient({ leagues: { b: bestBall({ id: 'b', name: 'Best Ball Bash', mine: ['1002', '1003'], theirs: ['1004'], starters }) } }), { b: 1 });
+  const placeholder = await reportWith(['0', '0']);
+  assert.deepEqual(scores(placeholder.players.for), [['1002', 1], ['1003', 1]]);
+  assert.deepEqual(await reportWith(['1002', '1006']), placeholder);
+  assert.deepEqual(await reportWith([]), placeholder);
+});
+
+test('a best ball player counts by every position Sleeper lists for him, not only his main one', async () => {
+  const players = { ...PLAYERS, 1007: { full_name: 'Gale Thorne', position: 'DB', fantasy_positions: ['DB', 'WR'], team: 'NYJ' } };
+  const client = stubClient({ players, leagues: { b: bestBall({ id: 'b', name: 'Best Ball Bash', mine: ['1007'], theirs: [] }) } });
+  const [row] = (await load(client, { b: 1 })).players.for;
+  assert.deepEqual([row.playerId, row.position], ['1007', 'DB']);
+});
+
+test('best ball reserve and taxi players are left out on both sides', async () => {
+  const league = bestBall({
+    id: 'b',
+    name: 'Best Ball Bash',
+    mine: ['1002', '1003', '1004'],
+    theirs: ['1005', '1006'],
+    myRoster: { reserve: ['1003'], taxi: ['1004'] },
+    theirRoster: { reserve: ['1006'] },
+  });
+  const report = await load(stubClient({ leagues: { b: league } }), { b: 1 });
+  assert.deepEqual(scores(report.players.for), [['1002', 1]]);
+  assert.deepEqual(scores(report.players.against), [['1005', -1]]);
+});
+
+test('a player rostered in best ball and faced in an ordinary league nets out', async () => {
+  const client = stubClient({
+    leagues: {
+      b: bestBall({ id: 'b', name: 'Best Ball Bash', mine: ['1003'], theirs: [] }),
+      a: headToHead({ id: 'a', name: 'Quill Cup', mine: ['1001'], theirs: ['1003'] }),
+    },
+  });
+  const report = await load(client, { b: 2, a: 2 });
+  assert.deepEqual(scores(report.players.neutral), [['1003', 0]]);
+  assert.deepEqual(report.players.neutral[0].leagues, [
+    { leagueId: 'b', name: 'Best Ball Bash', side: 'mine', weight: 2, bestBall: true },
+    { leagueId: 'a', name: 'Quill Cup', side: 'opponent', weight: 2 },
+  ]);
+});
+
+test('a best ball league is left out for the reasons any league is, and with nobody usable as no-players', async () => {
+  const alone = bestBall({ id: 'o', name: 'Chopped Ball', mine: ['1002'], theirs: ['1003'] });
+  alone.matchups[12][1].matchup_id = 2;
+  const drafting = bestBall({ id: 'd', name: 'Draft Day Soon', mine: ['1002'], theirs: [] });
+  drafting.league.status = 'drafting';
+  const past = bestBall({ id: 'p', name: 'Old Bash', mine: ['1002'], theirs: [] });
+  past.league.season = '2025';
+  const client = stubClient({
+    leagues: {
+      o: alone,
+      d: drafting,
+      p: past,
+      e: bestBall({ id: 'e', name: 'Empty Bash', mine: [], theirs: ['1003'] }),
+      q: bestBall({ id: 'q', name: 'Quarterbacks Only', mine: ['1001'], theirs: ['1003'] }),
+      n: bestBall({ id: 'n', name: 'Slots Not Sent', mine: ['1002'], theirs: ['1003'], slots: null }),
+      i: bestBall({ id: 'i', name: 'Ignored Bash', mine: ['1002'], theirs: ['1003'] }),
+    },
+  });
+  const report = await load(client, { o: 1, d: 1, p: 1, e: 1, q: 1, n: 1, i: 0 });
+  assert.deepEqual(report.leagues, []);
+  assert.deepEqual(Object.fromEntries(report.leftOut.map((league) => [league.leagueId, league.code])), {
+    o: 'no-opponent',
+    d: 'not-started',
+    p: 'wrong-season',
+    e: 'no-players',
+    q: 'no-players',
+    n: 'unreadable',
+    i: 'ignored',
+  });
+  assert.deepEqual(report.players, { for: [], against: [], neutral: [] });
+});
+
+test('titleRace is read for a best ball league with playoffs too', async () => {
+  const league = bestBall({
+    id: 'b',
+    name: 'Best Ball Bash',
+    mine: ['1002'],
+    theirs: ['1003'],
+    settings: { playoff_week_start: 12, playoff_teams: 2, playoff_round_type: 0 },
+  });
+  league.winners = [{ r: 1, m: 1, t1: 1, t2: 2, p: 1 }];
+  league.losers = [];
+  const report = await load(stubClient({ leagues: { b: league } }), { b: 1 });
+  assert.deepEqual(report.leagues.map((entry) => [entry.titleRace, entry.bestBall]), [[true, true]]);
+});
+
+test('at equal scores a player who starts in an ordinary league comes before one only on best ball rosters', () => {
+  const data = input(
+    [
+      { id: 'a', weight: 3, mine: ['1005'], theirs: ['1006'] },
+      { id: 'b', weight: 2, mine: ['1002', '1003'], theirs: ['1004'] },
+      { id: 'c', weight: 1, mine: ['1002'], theirs: ['1004'] },
+    ],
+    {
+      1002: { name: 'Abe', position: 'RB', team: 'DET' },
+      1003: { name: 'Bo', position: 'WR', team: 'MIA' },
+      1004: { name: 'Cy', position: 'TE', team: 'SF' },
+      1005: { name: 'Zed', position: 'WR', team: 'BUF' },
+      1006: { name: 'Zoe', position: 'RB', team: 'PHI' },
+    },
+  );
+  data.leagues[1].bestBall = true;
+  data.leagues[2].bestBall = true;
+  const { players } = buildRootingReport(data);
+  // Abe and Cy have more leagues and earlier names, but only on best ball rosters.
+  assert.deepEqual(scores(players.for), [['1005', 3], ['1002', 3], ['1003', 2]]);
+  assert.deepEqual(scores(players.against), [['1006', -3], ['1004', -3]]);
+});
+
+test('an account with no best ball league gets the same report, byte for byte, as before they counted', async () => {
+  // Printed by the code as it was before best ball leagues counted, over these same leagues.
+  const before =
+    '{"season":"2026","week":12,"builtAt":"2026-12-20T17:00:00.000Z","leagues":[' +
+    '{"leagueId":"a","name":"Quill Cup","weight":3,"team":"Quill Drivers","opponent":"Ron Rockets","titleRace":null},' +
+    '{"leagueId":"b","name":"Second Shelf","weight":2,"team":"Quill Drivers","opponent":"Ron Rockets","titleRace":null}],' +
+    '"leftOut":[{"leagueId":"e","name":"Empty Bench","reason":"Your lineup for this week is empty.","code":"no-lineup"}],' +
+    '"players":{"for":[' +
+    '{"playerId":"1002","name":"Bram Ostler","position":"RB","team":"DET","score":3,"leagues":[{"leagueId":"a","name":"Quill Cup","side":"mine","weight":3}]},' +
+    '{"playerId":"1001","name":"Avery Quill","position":"QB","team":"KC","score":1,"leagues":[{"leagueId":"a","name":"Quill Cup","side":"mine","weight":3},{"leagueId":"b","name":"Second Shelf","side":"opponent","weight":2}]}],' +
+    '"against":[{"playerId":"1003","name":"Cato Wren","position":"WR","team":"MIA","score":-1,"leagues":[{"leagueId":"a","name":"Quill Cup","side":"opponent","weight":3},{"leagueId":"b","name":"Second Shelf","side":"mine","weight":2}]}],' +
+    '"neutral":[]}}';
+  const benched = headToHead({ id: 'a', name: 'Quill Cup', mine: ['1001', '1002'], theirs: ['1003'] });
+  benched.matchups[12][0].players = ['1001', '1002', '1004'];
+  const client = stubClient({
+    leagues: {
+      a: benched,
+      b: headToHead({ id: 'b', name: 'Second Shelf', mine: ['1003'], theirs: ['1001', '0'], settings: { best_ball: 0 } }),
+      e: headToHead({ id: 'e', name: 'Empty Bench', mine: ['0'], theirs: ['1001'] }),
+    },
+  });
+  assert.equal(JSON.stringify(await load(client, { a: 3, b: 2, e: 1 })), before);
 });
 
 test('the report is built from the core entry with no AI call and no prompt', () => {

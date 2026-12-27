@@ -22,8 +22,8 @@
  * Numbers only, never prose — src/promptContext.mjs is where a fact turns into
  * an instruction to a model, the same separation src/analysis/danger.mjs keeps.
  */
-import { draftOrderGroupSizes, requireDraftOrderRule } from '../rookieDraft.mjs';
-import { projectPlayoffField } from './playoffField.mjs';
+import { draftOrderGroupSizes, noPlayoffsDraftOrderReason, requireDraftOrderRule } from '../rookieDraft.mjs';
+import { isRegularSeasonOver, projectPlayoffField } from './playoffField.mjs';
 import { winScore } from './standings.mjs';
 
 /** The race a tank watch reports: the picks that headline a class. */
@@ -165,8 +165,13 @@ function slotsIfSwapped({ rule, sizes, teams, playoffIds, a, b }) {
 }
 
 /**
+ * A league with no playoffs has no playoff line: a rule that splits teams on
+ * one is refused, and a rule that orders every team together is projected with
+ * no field and no cliff, each slot's `inPlayoffField` null and `noPlayoffs`
+ * true on the order.
+ *
  * @param league  normalized league: season, playoffTeams, playoffWeekStart,
- *                lastScoredWeek, draftRounds
+ *                noPlayoffs, lastScoredWeek, draftRounds
  * @param teams   normalized teams (record, seasonPointsFor, seasonPotentialPoints)
  * @param rule    the declared rule, config.rookieDraft.order
  * @param picks   futurePickOwnership for the projected draft season; a pick
@@ -186,7 +191,11 @@ export function projectDraftOrder({
   roundOrder = null,
 }) {
   requireDraftOrderRule(rule);
-  const field = projectPlayoffField({ league, teams });
+  const noPlayoffsReason = noPlayoffsDraftOrderReason(rule, league);
+  if (noPlayoffsReason) throw new Error(noPlayoffsReason);
+  const field = league.noPlayoffs
+    ? { status: isRegularSeasonOver(league) ? 'actual' : 'projected', field: [], out: [], bubble: null }
+    : projectPlayoffField({ league, teams });
   const sizes = draftOrderGroupSizes(rule, { teamCount: teams.length, playoffTeams: league.playoffTeams });
   const playoffIds = new Set(field.field.map((entry) => entry.rosterId));
   const draftSeason = projectedDraftSeason(league);
@@ -225,7 +234,7 @@ export function projectDraftOrder({
       sort: entry.sort,
       // In the projected field, whatever the rule's groups: a rule that orders
       // every team together still has teams on both sides of the line.
-      inPlayoffField: playoffIds.has(team.rosterId),
+      inPlayoffField: league.noPlayoffs ? null : playoffIds.has(team.rosterId),
       record: team.record,
       pointsFor: team.seasonPointsFor ?? 0,
       maxPointsFor: team.seasonPotentialPoints ?? 0,
@@ -248,6 +257,7 @@ export function projectDraftOrder({
   return {
     draftSeason,
     status: field.status,
+    ...(league.noPlayoffs ? { noPlayoffs: true } : {}),
     topLine,
     rounds,
     roundOrder,

@@ -523,7 +523,7 @@ async function askLeagueFolder(leagueName) {
 
 /** The rookie draft settings for a dynasty league: the text to write, or null to leave the file alone. */
 async function askRookieDraft({ draftPath, league, leagueName }) {
-  const sizes = { teamCount: league.teamCount, playoffTeams: league.playoffTeams };
+  const sizes = { teamCount: league.teamCount, playoffTeams: league.playoffTeams, noPlayoffs: league.noPlayoffs };
   let current = null;
   if (existsSync(draftPath)) {
     try {
@@ -670,6 +670,10 @@ async function main() {
   heading('What kind of league it is');
   const detectedType = league.format.detectedType;
   say(`${leagueProvider.displayName}'s settings say this is a ${FORMAT_LABELS[detectedType].toLowerCase()} league.`);
+  if (league.bestBall) {
+    say(`It is also best ball: ${leagueProvider.displayName} picks each team's best lineup after the games, so nobody`);
+    say('sets one. That is read from the league each time, so there is nothing to choose.');
+  }
   const currentType = existing.LEAGUE_FORMAT?.trim().toLowerCase() || null;
   let formatType;
   if (isEspn) {

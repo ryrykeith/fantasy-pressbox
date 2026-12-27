@@ -3,6 +3,122 @@
 Every published version of `fantasy-pressbox`, newest first. Each release is
 also tagged `v<version>` with a GitHub release.
 
+## Unreleased
+
+- **If your league folder has its own copy of a prompt**: every shipped prompt file
+  changed in this version. Copy the shipped file again and redo your changes. Until
+  you do, that edition misses what is below about best ball and about trades or
+  pickups being off. `weekly-preview.md` matters most in a best ball league: an old
+  copy still asks for `starters`, which a best ball preview no longer has. In any
+  other league with trades and pickups on, your copy works as before.
+- **Added**: `init` says when your Sleeper league is best ball. It asks nothing new.
+  The README has a section on what changes in a best ball league and what is not
+  known.
+- **For people building on `fantasy-pressbox/core`**: a league file and
+  `inspectLeague` say whether the league is best ball.
+  - It is `league.bestBall` in the report: true, false, or null when not known.
+    Older league files still import, and read as not known until a new week is saved.
+  - `ROOTING_BEST_BALL_NOTE` is exported, for a page that draws its own rooting
+    report.
+  - `docs/best-ball.md` lists every change to what core returns, under "What the
+    website sees".
+- **Fixed**: a league with trades or pickups switched off on Sleeper is no longer
+  told to make one. This holds in any league, not only best ball.
+  - No edition suggests a trade or a pickup the league does not allow. One already
+    made is still reported.
+  - When a week has nothing to grade, the message says that trades or pickups are
+    off.
+  - With pickups off, guillotine editions leave out the waiver budgets.
+- **Fixed**: trade, waiver and long-range reports of a best ball league know that
+  nobody sets a lineup.
+  - A trade for depth is no longer called a move that improves nothing. The
+    players it brings can count in any week.
+  - Future stock, the five-year plan and bye exposure no longer read the
+    placeholder Sleeper sends as today's starters. They use each team's best
+    lineup by points scored so far, and say so. With no scored week they say the
+    starters are not known.
+  - A survival preview saves any earlier weeks missing from your league folder
+    first.
+  - Tank watch no longer suggests that a team can lose by benching players.
+  - Trade cards are unchanged, and so are other leagues' prompts.
+- **Fixed**: recaps, chop recaps and rankings of a best ball league know that
+  lineups set themselves.
+  - No recap asks for, or allows, a joke about a lineup. The draft, trades,
+    pickups and how players scored are fair game. A big score that did not count
+    is luck or depth.
+  - The awards for managing a lineup are not offered, even if your
+    `editorial.yml` switches them on.
+  - Every ranking counts depth as points, because the best of a deep roster
+    scores each week. The strength rating is not changed.
+  - A recap built before Sleeper has settled the week says that scores and
+    lineups can still change.
+  - On a recap's image cards, `topScorers` is empty when one team's score is not
+    known. No field changed.
+  - Other leagues' prompts are the same as before.
+- **Fixed**: a preview of a best ball league no longer names a lineup nobody set.
+  Sleeper sends a placeholder until the week is scored, and the preview printed
+  it as each team's starters.
+  - It names the players likeliest to count instead: each team's best lineup by
+    points per game this season, without anyone who is out or on bye. The prompt
+    says these are averages, not predictions, and that nobody was benched.
+  - Once the week has begun, it lists who is in each team's best lineup so far,
+    and says that can still change.
+  - In week 1, and for a week already over, it names no players.
+  - It saves any earlier weeks missing from your league folder first, so the
+    averages cover the whole season.
+  - `WATCH:` on the image cards is checked against the same players. No field
+    changed.
+- **Fixed**: a best ball week no longer judges lineups nobody set. Sleeper picks
+  each team's best lineup after the games, so "manager of the week", "lineup
+  malpractice" and "bench pain" went to whichever team sorted first.
+  - Those three awards, lineup efficiency and potential points are left out of a
+    best ball week.
+  - While a week is being played, each team's points are its best lineup so far.
+    Sleeper sends a placeholder until the week is scored, which can be far too
+    low.
+  - If a player has no position on file, his team's score so far is given as not
+    known, with the reason.
+  - Weeks already saved are corrected as they are read. Their files are not
+    changed.
+- **Fixed**: a Sleeper league with no playoffs is read as having none. Its
+  playoffs were taken to start before week 1, so an edition built for a past
+  week had no records.
+  - Records count every week, no bracket is looked up, and editions are told not
+    to write about seeds or a playoff race.
+  - The tank watch and the rookie draft order say the league has no playoffs. A
+    draft order that puts every team in one group still works. One that splits
+    teams on the playoffs cannot be projected.
+  - The tank watch needs a declared start week (`start_week` in
+    `config/rookie-draft.yml`) in such a league.
+- **Fixed**: a player can fill every slot Sleeper lets him fill. Only his main
+  position was read, so a cornerback who also counts as a receiver could not
+  start at WR here, and a fullback could not start at RB.
+  - A team with one could read as more than 100% efficient, because its best
+    possible lineup left him out. Potential points, bench pain, the strength
+    rating and a trade's projected lineups now count him.
+  - The best possible lineup is also found when several starters have to change
+    slots to fit one more in.
+  - Weeks already saved as final keep their numbers.
+- **Added**: `doctor` says when a Sleeper league is best ball, beside its
+  format: "Redraft, best ball (detected from Sleeper)". Every edition allows for
+  it.
+- **Added**: the rooting report counts best ball leagues, which it used to leave
+  out. Nobody sets a lineup there, so every player on your roster who can fill a
+  starting slot counts for you, and every one on your opponent's counts against
+  you. Players on injured reserve or a taxi squad do not count.
+  - Each counts at the league's full weight. At equal scores, players who start
+    in an ordinary league are listed first.
+  - The report marks these leagues "best ball" and notes once that a player's
+    points count only if he makes the best lineup. The page says "on your roster"
+    and "on your opponent's roster" for them, not that he starts.
+  - Without a best ball league, your report is the same as before.
+  - **For people building on `fantasy-pressbox/core`**: the left-out code
+    `best-ball` is gone, and `findManagerLeagues` says such a league can be
+    counted. A counted best ball league has `bestBall: true`, and so does each of
+    its entries in a player's `leagues`. Other leagues do not have the field. A
+    best ball league where you have nobody to count is left out with the new code
+    `no-players`.
+
 ## 0.5.0
 
 - **Short editions by default**: power rankings, previews, recaps and trade

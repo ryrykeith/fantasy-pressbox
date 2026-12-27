@@ -91,6 +91,8 @@ as "so far" (see "The week has begun" below):
 RB Sam Example (BUF) 18.4 so far
 ```
 
+A best ball league has no `starters` at all: see "Lineups set themselves" below.
+
 ## Separate prompts for separate evidence rules
 
 Preseason and weekly power rankings are different files, because their
@@ -196,7 +198,9 @@ They are fenced the same way, naming the field:
 the edition's context has the field (present and not null), after the format
 blocks are resolved. Both `buildPrompt` and the `--generate` path
 (`systemPromptOnly` / `taskPromptOnly` with `context`) resolve them; with no
-context a block is left out. The fields a block may name are listed in
+context a block is left out. `not` turns a condition around, and `and` joins
+several that must all hold (`<!-- if: weekUnderway and not bestBall -->`), since
+blocks cannot be nested. The fields a block may name are listed in
 `CONTEXT_BLOCK_FIELDS`, so a misspelt one is refused rather than never
 matching. Unclosed, nested and stray markers are refused too.
 
@@ -219,6 +223,47 @@ Sleeper reports 0 both for a player yet to play and for one who scored nothing,
 and ESPN's missing points are not known either. A preview built before kickoff
 and a past week's preview have none of this. `survival-preview` never does: its
 chop line must not see a week in progress.
+
+**Lineups set themselves.** A `preview` of a best ball league
+([`best-ball.md`](best-ball.md)) carries `bestBall`, which says so once and
+explains its lists of players. No team has `starters`: before the week settles
+Sleeper's list is a placeholder, and after it the list is the week's answer.
+Every line of `weekly-preview.md` that names `starters` is in a `not bestBall`
+block, so a best ball prompt never mentions that field, and no other league's
+prompt changes.
+
+- `likelyToCount` is each team's best legal lineup by points per game this
+  season (`src/analysis/likelyToCount.mjs`), from every settled week before this
+  one: "RB Sam Example (BUF) averages 14.2 over 5 games". A week at 0 points is
+  not a game, because the data cannot tell a player who sat out from one who
+  scored nothing. Anyone ruled out, on bye, or in a reserve or taxi slot is left
+  out. It is an average, never a prediction, and does not move once the week is
+  under way.
+- Once the week has begun, `pointsSoFar` is the best lineup so far and
+  `countingNow` lists the players with points in it. Neither is final.
+- With nobody to list (week 1, or everyone out), the field is absent and
+  `likelyToCount` in `unavailable` says why. A past week's preview lists nobody.
+- `WATCH:` names players from `likelyToCount`, and `cardFacts` checks it against
+  the same list.
+
+Every other edition of a best ball league carries `bestBall` with the note
+alone. Its sections in `system.md`, the recaps and the ranking prompts hang on it
+([`editorial-model.md`](editorial-model.md#best-ball)). A recap goes by the rule
+its week was played under, a current ranking by the league's rule now. In a trade
+or waiver report `bestBall.depth` says that players outside the projected lineup
+can score, and with bye exposure `bestBall.byeExposure` says whose byes are
+counted.
+
+**Moves switched off.** A league with trades or pickups off carries `tradesOff` or
+`pickupsOff`, each `{ note }`. A section of `system.md` hangs on each: suggest no
+such move, whatever the edition's own prompt asks for, and report one already
+made as usual. The five-year plan's selling and buying lines are in a
+`not tradesOff` block.
+
+**The week is not final.** An edition built on a best ball week that Sleeper has
+not settled carries `weekNotFinal: { note }`. The recap and the chop recap then
+say that scores and lineups can still change, and call nothing won, awarded or
+chopped for good.
 
 ## The output contract
 

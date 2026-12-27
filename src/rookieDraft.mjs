@@ -206,10 +206,24 @@ export function isProjectableDraftOrder(rule) {
   return Boolean(rule) && !rule.groups.some((group) => UNSUPPORTED_DRAFT_ORDER_SORTS.includes(group.sort));
 }
 
+/**
+ * Why a rule cannot be applied to a league with no playoffs, or null when it
+ * can: a rule that orders every team together never asks who made them.
+ */
+export function noPlayoffsDraftOrderReason(rule, league) {
+  if (!league?.noPlayoffs || !rule || rule.groups.every((group) => group.teams === 'all')) return null;
+  return (
+    `This league has no playoffs, but the rookie draft order in ${DRAFT_ORDER_CONFIG_FILE} puts the teams that make ` +
+    'the playoffs and the teams that miss them in separate groups, so where picks land cannot be projected. ' +
+    'If the league orders every team together, declare one group with `teams: all`.'
+  );
+}
+
 /** Is the league's playoff field size usable for this rule's groups? */
-function canSizeGroups(rule, { teamCount, playoffTeams }) {
+function canSizeGroups(rule, { teamCount, playoffTeams, noPlayoffs = false }) {
   if (!Number.isInteger(teamCount) || teamCount <= 0) return false;
   if (rule.groups.every((group) => group.teams === 'all')) return true;
+  if (noPlayoffs) return false;
   return Number.isInteger(playoffTeams) && playoffTeams > 0 && playoffTeams <= teamCount;
 }
 
@@ -244,16 +258,18 @@ export function draftOrderGroupSizes(rule, { teamCount, playoffTeams }) {
  * Pick ranges are shown when the league's size is known; otherwise each group
  * is described without them.
  */
-export function describeDraftOrder(rule, { teamCount, playoffTeams, rounds = null } = {}) {
+export function describeDraftOrder(rule, { teamCount, playoffTeams, noPlayoffs = false, rounds = null } = {}) {
   if (!rule) {
     return [
       `Rookie draft order ✗ not declared — set \`order\` in ${DRAFT_ORDER_CONFIG_FILE} ` +
         'to project where picks will land',
     ];
   }
+  const noPlayoffsReason = noPlayoffsDraftOrderReason(rule, { noPlayoffs });
   return [
     `Rookie draft order declared in ${DRAFT_ORDER_CONFIG_FILE}:`,
-    ...draftOrderInWords(rule, { teamCount, playoffTeams }).map((line) => `  ${line}`),
+    ...draftOrderInWords(rule, { teamCount, playoffTeams, noPlayoffs }).map((line) => `  ${line}`),
+    ...(noPlayoffsReason ? [`  ✗ ${noPlayoffsReason}`] : []),
     rounds === 'linear'
       ? "  later rounds: linear, every round in round 1's order (1.07, 2.07, 3.07)"
       : rounds === 'snake'
@@ -268,11 +284,11 @@ export function describeDraftOrder(rule, { teamCount, playoffTeams, rounds = nul
  * and by the editions that explain the rule to a model, so both say it the
  * same way.
  */
-export function draftOrderInWords(rule, { teamCount, playoffTeams } = {}) {
+export function draftOrderInWords(rule, { teamCount, playoffTeams, noPlayoffs = false } = {}) {
   // Without a usable playoff field size the groups are still worth showing,
   // just without pick numbers; draftOrderGroupSizes refuses loudly wherever a
   // projection actually depends on them.
-  const sizes = canSizeGroups(rule, { teamCount, playoffTeams })
+  const sizes = canSizeGroups(rule, { teamCount, playoffTeams, noPlayoffs })
     ? draftOrderGroupSizes(rule, { teamCount, playoffTeams })
     : null;
 

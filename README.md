@@ -293,7 +293,8 @@ number of teams, so you know immediately if you grabbed the wrong number.
 what Sleeper reports, including guillotine for a league Sleeper runs itself,
 which it calls Chopped. If your commissioner chops teams by hand in an ordinary
 Sleeper league, Sleeper does not know, so choose guillotine here. [What your league format changes](#what-your-league-format-changes)
-explains what each choice does.
+explains what each choice does. Setup also says when Sleeper runs your league as
+[best ball](#best-ball-leagues). That is not a choice, so it asks nothing.
 
 **4. Whether the scoring is right.** Setup shows the scoring Sleeper reports:
 PPR, any tight end premium, the passing touchdown value and superflex. Every
@@ -429,6 +430,7 @@ when `ESPN_ROUTE` is `import`. If they stop working, copy fresh values:
 | **Redraft** | A keeper league is treated as redraft. A declared dynasty is accepted, but the editions that need traded future picks refuse |
 | **Names** | Teams are named by their team name. Manager names are not available until ESPN's member display names are confirmed |
 | **Season** | The current season only |
+| **Best ball** | Not detected: we found no sign that ESPN offers it |
 
 [`docs/espn-data.md`](docs/espn-data.md#coverage-matrix) has the full coverage
 matrix: what every edition, command and context fact does on an ESPN league.
@@ -482,6 +484,40 @@ whether it was declared or detected.
 
 `tank-watch`, `future-stock` and `five-year-plan` look at future seasons and
 rookie drafts, so they refuse redraft and guillotine leagues.
+
+### Best ball leagues
+
+In a best ball league nobody sets a lineup. After the games, Sleeper counts each
+team's highest-scoring legal lineup.
+
+Fantasy Pressbox finds this from Sleeper, so there is nothing to set. It goes with
+any format: a best ball league is still dynasty, redraft or guillotine, and gets
+that format's editions. `init` and `doctor` both say when your league is one.
+
+| Edition | What changes in a best ball league |
+|---|---|
+| **Previews** | Name the players likeliest to count, by points per game this season, not a lineup. |
+| **Recaps and chop recaps** | Never praise or mock a lineup. There is no Manager of the Week, Lineup Malpractice or Bench Pain award. |
+| **Rankings** | Count depth as points, because the best of a deep roster scores each week. |
+| **Trade and waiver reports** | Treat a player outside the likely lineup as one who can still score, not as cover. |
+| **Tank watch** | Never suggests that a team can lose by benching players. |
+| **Future stock, five-year plan, survival editions** | Take each team's starters to be its best lineup by points scored so far. |
+| **Rooting report** | Counts whole rosters. See [How the weights work](#how-the-weights-work). |
+
+Best ball leagues on Sleeper start with trades and pickups switched off. In any
+league with either one off, no edition suggests that kind of move.
+
+**What is not known:**
+
+- **How soon after the last game Sleeper settles a week.** Until it does, a recap
+  uses each team's best lineup so far and says that scores can still change. Build
+  it again later for the final version.
+- **Whether Sleeper counts players on injured reserve or a taxi squad.** They are
+  left out of a best lineup so far, a preview's likely players and the rooting
+  report. A settled week uses Sleeper's own scores.
+
+**On ESPN, best ball is not detected.** We found no sign that ESPN offers it.
+[`docs/best-ball.md`](docs/best-ball.md) has the evidence behind all of this.
 
 ---
 
@@ -613,6 +649,15 @@ routine is the same: every game in both brackets gets a pick, `record` files
 them, and the recap grades them. A playoff format with rounds longer than one
 week is not covered yet: the preview previews the games and says it could not
 read the bracket.
+
+In a **best ball** league nobody sets a lineup, so the preview names the players
+likeliest to count: each team's best lineup by points per game this season,
+leaving out anyone who is out or on bye. That is what they have averaged, not a
+prediction that they will count. If the week has already begun, each team's
+points are its best lineup so far, and the preview says they can still change.
+In week 1 there are no averages yet, so it names no players. Neither does a
+preview built after its week is over, since the lineup would give the result
+away.
 
 ### Tuesday — after the games
 
@@ -822,7 +867,8 @@ Rooting report for QuillFan: 2026 week 12
 Leagues counted (3), most important first
   A  Quill Cup (weight 3): Quill Drivers vs Ron Rockets
   B  Ink Bowl (weight 2): Quill Drivers vs Ron Rockets
-  C  Margin League (weight 1): Quill Drivers vs Ron Rockets
+  C  Margin League (weight 1, best ball): Quill Drivers vs Ron Rockets
+  Best ball: his points count only if he makes the best lineup.
 
 On both sides (3)
   Avery Quill  QB KC   root for      yours A, B  theirs C
@@ -841,7 +887,7 @@ Neutral (1)
   Cato Wren    WR MIA  yours A     theirs B, C
 
 Leagues left out (1)
-  Best Ball Bash: It is a best ball league: lineups are not set in advance.
+  Draft Day Soon: The league has not finished its draft, so nobody has a lineup yet.
 
 Built Nov 22, 2026, 11:05 AM CST.
 Lineups can change until kickoff, so run it again before the games.
@@ -851,11 +897,12 @@ To build it again without questions:
 ```
 
 Each league gets a letter, A for the one that matters most. `yours A, B` means
-he starts for you in leagues A and B, `theirs C` that he starts for your
-opponent in C. Players on both sides come first. Then the rest are grouped by
-how much to root: **Most** when his score is at least your heaviest league's
-weight, **Some** at half of it or more, else **A little**. The time is in your
-own time zone. The page groups them the same way.
+he is yours in leagues A and B, `theirs C` that he is your opponent's in C. That
+means he starts, or in a best ball league that he is on the roster. Players on
+both sides come first. Then the rest are grouped by how much to root: **Most**
+when his score is at least your heaviest league's weight, **Some** at half of it
+or more, else **A little**. The time is in your own time zone. The page groups
+them the same way.
 
 `tests/rooting-readme.test.mjs` checks that this sample is exactly what the
 command prints for that input.
@@ -869,17 +916,26 @@ numbers with `--leagues <id>:<weight>`; a weight of 0 ignores that league.
 
 A player's score is:
 
-- **plus** the league's weight for every league where *you* start him, and
-- **minus** the league's weight for every league where *your opponent* starts him.
+- **plus** the league's weight for every league where he is *yours*, and
+- **minus** the league's weight for every league where he is *your opponent's*.
 
-Above 0, root for him. Below 0, root against him. Exactly 0 with a start on
-each side is neutral. Only starters count; a player on a bench, or in an empty
+Above 0, root for him. Below 0, root against him. Exactly 0, with him on both
+sides, is neutral. Only starters count; a player on a bench, or in an empty
 slot, does not.
 
-**A worked example.** Three invented leagues, in order of importance, so
-the weights are 3, 2 and 1:
+**Best ball leagues are counted too.** Nobody sets a lineup there: Sleeper picks
+each team's best one after the games. So every player on your roster who can
+fill a starting slot is yours, and every one on your opponent's roster is
+theirs, each at the league's full weight. Players on injured reserve or a taxi
+squad are left out. The report marks the league "best ball" and adds one note:
+"Best ball: his points count only if he makes the best lineup." You want his
+points either way, but nobody can say before the games whether they will count.
 
-| League | Weight | Your starters | Your opponent's starters |
+**A worked example.** Three invented leagues, in order of importance, so
+the weights are 3, 2 and 1. The first two list starters. Margin League is best
+ball, so it lists rosters:
+
+| League | Weight | Yours | Your opponent's |
 |---|---|---|---|
 | Quill Cup | 3 | Avery Quill, Cato Wren | Bram Ostler |
 | Ink Bowl | 2 | Avery Quill | Cato Wren |
@@ -939,10 +995,10 @@ reason; none disappears silently.
 | Left out | Why |
 |---|---|
 | Not started | The league has not finished its draft, so nobody has a lineup yet. |
-| Best ball | Lineups are not set in advance, so there is no "starts him" to count. |
 | No opponent this week | A bye week, or a format with no head-to-head games, such as guillotine. There is nobody to root against. |
 | No team | You have no team in that league. |
 | Empty lineup | Your lineup for the week is empty. |
+| No usable players | In a best ball league, you have no active player who can fill a starting slot. |
 | Weight 0 | You chose to ignore it. Nothing more is fetched for it. |
 | Not in `--leagues` | You named some of your leagues and not this one. |
 | Could not be read | Sleeper failed on that league. The others still count. |

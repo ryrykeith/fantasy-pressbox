@@ -376,8 +376,15 @@ export function normalizeLeague({ mSettings, mDraftDetail }, { leagueId, declare
     reserveSlots: counts[IR_SLOT_ID] ?? 0,
     playoffTeams: settings.scheduleSettings.playoffTeamCount,
     playoffWeekStart: playoffWeekStart(settings.scheduleSettings),
+    // No documented field says a league plays none: a missing start is not known.
+    noPlayoffs: false,
     // No documented field reports a result against the week's median score.
     medianGame: false,
+    // Best ball is not known to exist on ESPN (docs/best-ball.md, "ESPN").
+    bestBall: false,
+    // No documented field switches trades or pickups off.
+    tradesOff: false,
+    pickupsOff: false,
     playoffSeeding: seeding === undefined ? null : PLAYOFF_SEEDING[seeding],
     // Sleeper's tradeDeadline is a week; ESPN reports a date, so it goes in its own field.
     tradeDeadline: null,

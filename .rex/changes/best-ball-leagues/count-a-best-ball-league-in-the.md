@@ -1,0 +1,18 @@
+---
+id: "e47e9e11-98ab-4cef-a2ab-af8312d2fcfd"
+type: "task"
+title: "Count a best ball league in the rooting report"
+slug: "count-a-best-ball-league-in-the"
+description: "DECIDED (operator, 2026-12-26): best ball is a setting beside the format (league.bestBall), not a fourth format.\nDECIDED (operator, 2026-12-26): each player counts at the league's full weight, and at equal scores players who start in an ordinary league come first.\n\nREAD FIRST. docs/best-ball.md, \"The rooting report\" and \"What Sleeper sends before, during and after a week\". settingsLeftOut (src/sleeper/rooting.mjs) leaves these leagues out as 'best-ball'. A manager's `starters` there are a placeholder until the week settles, so they must not be read, in any week. More points from a rostered player never lower a best ball score, so rooting for the whole roster is right. Whether one player's points count is not known in advance.\n\nRULES\n- In a best ball league each side is every player in the week's matchup `players` who can fill one of the league's starting slots (the helper from \"Let a player fill every slot\"), less anyone in that roster's reserve or taxi list. The starters list is ignored even when the week is settled.\n- Each counts at the league's full weight, plus for mine and minus for the opponent's.\n- buildRootingReport stays pure and knows no platform. A counted league may carry `bestBall: true`, and then so do its entry in `leagues` and each of its entries in a player's `leagues`. Other leagues carry no such key, so their output is exactly as before.\n- Equal scores: a player who starts in at least one ordinary league comes before one who is only on best ball rosters. Then the order there is today.\n- Kept: no opponent is 'no-opponent', read from the pairing and never from the flag; 'no-team', 'not-started', 'wrong-season' and weight 0 come first as today. An empty roster is 'no-lineup'; check its sentence is still true there, or give the case its own code.\n- findManagerLeagues: a best ball league can be counted. Remove 'best-ball' from LEFT_OUT_REASONS and search the repo for other readers of the code.\n- No player is fetched twice, and titleRace works as before.\n\nTESTS. A player on my bench in a best ball league counts for me; one who can fill no slot does not; reserve and taxi are left out; a player I roster in best ball and face in an ordinary league nets out; a placeholder starters list of all \"0\" changes nothing; a best ball league with no opponent; the tie order; an ordinary account's report is byte for byte the same.\n\nDOCS. docs/sleeper-data.md's case table (tests/rooting-readme.test.mjs checks it) and docs/architecture.md. The README's left-out table loses its best ball row here, and the next task adds the explanation. CHANGELOG: name the removed code and the new `bestBall` field, because the website reads both.\n\nInvented names, IDs and scores only. CHANGELOG.md: add to the \"## Unreleased\" section, making it at the top if there is none. Do not bump the version. Run the whole npm test. Commit. Do not push."
+acceptanceCriteria:
+  - "Every rostered player who can fill a slot counts, on both sides, and Sleeper's starters list is not read for a best ball league"
+  - "The report marks which leagues and which entries are best ball"
+  - "A best ball league with no opponent is left out as no-opponent"
+  - "An account with no best ball league gets exactly the report it got before"
+  - "npm test passes"
+priority: "high"
+source: "docs/best-ball.md, 2026-12-26"
+blockedBy:
+  - "babb3aad-9bf1-4f39-b178-f2c8f81f81e2"
+  - "38aa4f64-f9bc-4eb4-9bba-b0f5cef6536b"
+---

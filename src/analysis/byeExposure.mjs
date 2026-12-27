@@ -14,6 +14,7 @@
  * into a name a model can read is src/promptContext.mjs's job, same as it is
  * for a roster (rosterView) or a released FAAB pool (faabMarketView).
  */
+import { startersFor } from './bestBallStarters.mjs';
 
 /** How many weeks ahead to report exposure for, when a caller does not say. */
 export const DEFAULT_WEEK_COUNT = 3;
@@ -121,11 +122,6 @@ export function byeWeekFor(byeWeeks, nflTeam, { source = 'the bye-week table' } 
   return byeWeeks.get(nflTeam);
 }
 
-/** A roster's real starters — an empty slot in an incomplete lineup is a null starter id. */
-function starterIdsFor(team) {
-  return (team.starterIds ?? []).filter(Boolean);
-}
-
 /**
  * Per surviving team, how many rostered starters are on a bye in each of the
  * next few weeks.
@@ -135,6 +131,11 @@ function starterIdsFor(team) {
  * a forward-looking risk report about weeks that have not been played yet,
  * not a record of one that already was, so there is no per-week starter list
  * to read.
+ *
+ * In a best ball league today's starters are a placeholder, so `bestBall`'s are
+ * read instead. Each entry says which weeks those were worked out from
+ * (`scoredWeeks`), or `startersUnavailable` with the reason and no `weeks`: an
+ * unknown exposure is never a 0.
  *
  * Restricted to `ledger.survivors` when a ledger is supplied, the same
  * convention src/analysis/danger.mjs#weekDanger and
@@ -148,6 +149,7 @@ function starterIdsFor(team) {
  * @param weekCount  how many weeks ahead to report; defaults to DEFAULT_WEEK_COUNT
  * @param ledger     the elimination ledger; omit it to treat every team as alive
  * @param source     named in the error if a starter's NFL team is not in byeWeeks
+ * @param bestBall   bestBallStarters' result in a best ball league, else null
  */
 export function upcomingByeExposure({
   teams = [],
@@ -157,6 +159,7 @@ export function upcomingByeExposure({
   weekCount = DEFAULT_WEEK_COUNT,
   ledger = null,
   source,
+  bestBall = null,
 } = {}) {
   const survivorIds = ledger ? new Set((ledger.survivors ?? []).map((entry) => entry.rosterId)) : null;
   const weeks = Array.from({ length: weekCount }, (_, index) => fromWeek + index).filter(
@@ -166,7 +169,9 @@ export function upcomingByeExposure({
   return teams
     .filter((team) => !survivorIds || survivorIds.has(team.rosterId))
     .map((team) => {
-      const starters = starterIdsFor(team).map((id) => {
+      const lineup = startersFor(team, bestBall);
+      if (lineup.unavailable) return { rosterId: team.rosterId, team: team.name, startersUnavailable: lineup.unavailable };
+      const starters = lineup.starterIds.map((id) => {
         const nflTeam = players[id]?.team ?? null;
         return { id, byeWeek: byeWeekFor(byeWeeks, nflTeam, { source }) };
       });
@@ -174,6 +179,7 @@ export function upcomingByeExposure({
       return {
         rosterId: team.rosterId,
         team: team.name,
+        ...(bestBall ? { scoredWeeks: bestBall.weeks } : {}),
         weeks: weeks.map((week) => {
           const onBye = starters.filter((entry) => entry.byeWeek === week);
           return {

@@ -20,11 +20,11 @@ const PLAYERS = {
   3: { name: 'Cato Wren', position: 'WR', team: 'MIA' },
 };
 
-// The README's league table, row for row: [name, your starters, your opponent's starters].
+// The README's league table, row for row: [name, yours, your opponent's, best ball].
 const EXAMPLE = [
-  ['Quill Cup', ['1', '3'], ['2']],
-  ['Ink Bowl', ['1'], ['3']],
-  ['Margin League', ['2'], ['1', '3']],
+  ['Quill Cup', ['1', '3'], ['2'], false],
+  ['Ink Bowl', ['1'], ['3'], false],
+  ['Margin League', ['2'], ['1', '3'], true],
 ];
 
 function exampleReport() {
@@ -34,13 +34,14 @@ function exampleReport() {
     week: 12,
     builtAt: '2026-12-20T17:00:00.000Z',
     players: PLAYERS,
-    leagues: EXAMPLE.map(([name, mine, opponent]) => ({
+    leagues: EXAMPLE.map(([name, mine, opponent, bestBall]) => ({
       leagueId: name,
       name,
       weight: weights.get(name),
       team: 'Quill Drivers',
       opponent: 'Ron Rockets',
       titleRace: null,
+      bestBall,
       starters: { mine, opponent },
     })),
   });
@@ -95,21 +96,22 @@ test("the README's worked example sums to what buildRootingReport returns", () =
 });
 
 test("the README's sample terminal output is what the command prints for the worked example", () => {
-  // The worked example's leagues with invented IDs, a best ball league the command could not count,
+  // The worked example's leagues with invented IDs, a drafting league the command could not count,
   // and a reader in Chicago, as the command builds them (src/cli.mjs#commandRooting).
   const ids = { 'Quill Cup': '111', 'Ink Bowl': '222', 'Margin League': '333' };
   const weights = weightsFromOrder(EXAMPLE.map(([name]) => ids[name]));
-  const leagues = EXAMPLE.map(([name, mine, opponent]) => ({
+  const leagues = EXAMPLE.map(([name, mine, opponent, bestBall]) => ({
     leagueId: ids[name],
     name,
     weight: weights.get(ids[name]),
     team: 'Quill Drivers',
     opponent: 'Ron Rockets',
     titleRace: null,
+    bestBall,
     starters: { mine, opponent },
   }));
   const built = buildRootingReport({ season: '2026', week: 12, builtAt: '2026-11-22T17:05:00.000Z', players: PLAYERS, leagues });
-  const report = withLeaguesLeftOut(built, [{ leagueId: '444', name: 'Best Ball Bash', code: 'best-ball', reason: leftOutReason('best-ball') }]);
+  const report = withLeaguesLeftOut(built, [{ leagueId: '444', name: 'Draft Day Soon', code: 'not-started', reason: leftOutReason('not-started') }]);
   const repeat = rootingRepeatCommand({ cli: 'fantasy-pressbox', username: 'quillfan', week: 12, leagues });
   const printed = describeRootingReport(report, { who: 'QuillFan', repeat, timeZone: 'America/Chicago' });
 
@@ -137,7 +139,7 @@ test('docs/sleeper-data.md names every left-out case, and the README gives its r
   for (const code of [...Object.keys(LEFT_OUT_REASONS), 'not-listed']) {
     assert.ok(SLEEPER_DOC.includes(`\`${code}\``), `docs/sleeper-data.md never names ${code}`);
   }
-  for (const phrase of ['Not started', 'Best ball', 'No opponent', 'No team', 'Empty lineup', 'Weight 0', 'Not in `--leagues`', 'Could not be read', 'Another season']) {
+  for (const phrase of ['Not started', 'No opponent', 'No team', 'Empty lineup', 'No usable players', 'Weight 0', 'Not in `--leagues`', 'Could not be read', 'Another season']) {
     assert.ok(README.includes(`| ${phrase}`), `README's left-out table has no "${phrase}" row`);
   }
 });

@@ -24,11 +24,20 @@ let an earlier fact outweigh a later one where they disagree:
 1. **Fit, first for a side that is contending** (read from its `standing`,
    and its `draftPosition.playoffLine` where it has one). Does the trade
    change its projected starters (`lineupEffect`)? A side whose
+<!-- if: not bestBall -->
    `lineupEffect` carries a `depthMove` changed no starter: call the trade a
    depth move, and grade it on what that depth covers — how often the
    starters it `backsUp` have missed games — never on the market total it
    took back. A contender that adds three players and
    starts none of them has not improved its lineup, however large the total.
+<!-- end if -->
+<!-- if: bestBall -->
+   projected starters stay the same can still score more: this is a best ball
+   league (`bestBall`), so nobody chooses a lineup and any player it received
+   can count in any week. `lineupEffect.depthThatCanScore` names the ones
+   outside the projected lineup. Grade them as points the side may get, by
+   what they have scored, and never say such a trade changed nothing.
+<!-- end if -->
 <!-- format: dynasty -->
 2. **Availability and age stage, against the side taking them on.** The side
    that receives the players further along their `ageCurve`, or the ones who
@@ -43,8 +52,14 @@ let an earlier fact outweigh a later one where they disagree:
 for: `win-now` (this season's title) or `rebuild` (the seasons ahead).
 `balanced` declares neither. Follow it where the facts above are close: under
 `win-now`, this season's lineup and availability count for more; under
+<!-- if: not bestBall -->
 `rebuild`, age stage, picks and draft position do. It never turns a depth move
 into a lineup upgrade, and never makes a tank signal a cost.
+<!-- end if -->
+<!-- if: bestBall -->
+`rebuild`, age stage, picks and draft position do. It never makes a tank
+signal a cost.
+<!-- end if -->
 <!-- end format -->
 <!-- format: redraft, guillotine -->
 2. **Availability, against the side taking it on.** The side that receives
@@ -71,12 +86,20 @@ into a lineup upgrade, and never makes a tank signal a cost.
   `marketValues`, there is no market at all — follow that instruction
   instead.
 - **Fit.** `lineupEffect` says whether the trade changes the side's projected
+<!-- if: not bestBall -->
   starters (`startersChanged`), who `entered` the lineup and who `left` it. Its
   `depthMove`, when present, is a trade that changed no starter: each player
   received, the starters at his position he `backsUp`, and their
   `availability` where it was read (the same facts as a moved player's, read
   the same way). A starter with no `availability` there has none on file:
   say nothing about how often he has played. `roster` shows each side's
+<!-- end if -->
+<!-- if: bestBall -->
+  starters (`startersChanged`), who `entered` the lineup and who `left` it. Its
+  `depthThatCanScore` lists the players received who are outside that lineup.
+  A projected starter is only a player likely to count: nobody here is played
+  or sat, and depth scores in the weeks it is good enough to. `roster` shows each side's
+<!-- end if -->
   projected starters and depth before and after the trade, as of the week it
   was made. `startsAfter` says whether a
   player received would start; `startedBefore` whether one given up did. Both
@@ -88,7 +111,12 @@ into a lineup upgrade, and never makes a tank signal a cost.
   `valueBasis` says projections are not used, say nothing about this week's
   outlook. A
   player who fills an `EMPTY` slot is a different move from the same player
+<!-- if: not bestBall -->
   sitting on a bench. `roster.startingLineupPoints` is the projected starting
+<!-- end if -->
+<!-- if: bestBall -->
+  joining a deep position. `roster.startingLineupPoints` is the projected starting
+<!-- end if -->
   lineup's points a week on that same basis, `before` and `after` the trade,
   and the `change`: quote it as the projected lineup, never as points the team
   will score.

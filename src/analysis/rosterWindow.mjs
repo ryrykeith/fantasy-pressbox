@@ -23,7 +23,11 @@
  * week 1 is therefore binned by his age now, not his age then; for a season
  * to date that is a difference of at most a year and it keeps one consistent
  * yardstick across the whole table.
+ *
+ * A best ball league has no lineup today, only a placeholder. Its starters are
+ * worked out from the scored weeks instead (src/analysis/bestBallStarters.mjs).
  */
+import { bestBallStartersBasis, startersFor } from './bestBallStarters.mjs';
 import { reportedPoints } from './week.mjs';
 
 /** Upper-exclusive band edges: under 25, 25 through 28, 29 and over. */
@@ -102,9 +106,19 @@ export function ageBandsFor(edges = DEFAULT_AGE_BAND_EDGES) {
  *                     fielded starters and their points. Only starters' points count: they are
  *                     the points that went on the team's score.
  * @param ageBandEdges upper-exclusive edges for the production split
- * @returns `{ ageBandEdges, bands, weeksCovered, teams }`, teams in the order given
+ * @param bestBall     bestBallStarters' result over the same weeks in a best ball league, else null
+ * @returns `{ ageBandEdges, bands, weeksCovered, teams }`, teams in the order given. A best ball
+ *          league also gets `startersBasis`: what its starters are, or `{ unavailable }`. A team
+ *          whose starters are not known has `starters.unavailable` with the reason and no ages,
+ *          and null `starters` under each position.
  */
-export function buildRosterWindow({ teams = [], players = {}, weeks = [], ageBandEdges = DEFAULT_AGE_BAND_EDGES } = {}) {
+export function buildRosterWindow({
+  teams = [],
+  players = {},
+  weeks = [],
+  ageBandEdges = DEFAULT_AGE_BAND_EDGES,
+  bestBall = null,
+} = {}) {
   const bands = ageBandsFor(ageBandEdges);
   const ageOf = (id) => {
     const age = players[id]?.age;
@@ -116,9 +130,10 @@ export function buildRosterWindow({ teams = [], players = {}, weeks = [], ageBan
     ageBandEdges: [...ageBandEdges],
     bands: bands.map((band) => band.label),
     weeksCovered: weeks.map((entry) => entry.week).sort((a, b) => a - b),
+    ...(bestBall ? { startersBasis: bestBallStartersBasis(bestBall.weeks) } : {}),
     teams: teams.map((team) => {
-      // A null starter id is an empty slot, not a player.
-      const starterIds = new Set((team.starterIds || []).filter((id) => id !== null));
+      const lineup = startersFor(team, bestBall);
+      const starterIds = new Set(lineup.starterIds ?? []);
 
       // Production: each stored week's starters, binned by age, for the
       // roster that fielded them that week (a player traded away keeps
@@ -165,7 +180,7 @@ export function buildRosterWindow({ teams = [], players = {}, weeks = [], ageBan
         weight += points;
       }
       const starters = {
-        ...summarizeAges(lineupAges),
+        ...(lineup.unavailable ? { unavailable: lineup.unavailable } : summarizeAges(lineupAges)),
         pointsWeightedMeanAge: weight > 0 ? round1(weighted / weight) : null,
       };
 
@@ -184,7 +199,7 @@ export function buildRosterWindow({ teams = [], players = {}, weeks = [], ageBan
           .sort(([a], [b]) => a.localeCompare(b))
           .map(([position, { all, starting }]) => [
             position,
-            { ...summarizeAges(all), starters: summarizeAges(starting) },
+            { ...summarizeAges(all), starters: lineup.unavailable ? null : summarizeAges(starting) },
           ]),
       );
 

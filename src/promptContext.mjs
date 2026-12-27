@@ -32,6 +32,7 @@ import {
   startingLineupPoints,
   tankSignalsUnavailable,
 } from './tradeDraftPosition.mjs';
+import { bestBallStartersBasis } from './analysis/bestBallStarters.mjs';
 import { lineupEffect } from './tradeFit.mjs';
 import { FUTURE_STOCK_TASK, futureStockUnavailable, futureStockView, refuseFutureStock } from './futureStock.mjs';
 import { ordinal } from './leagueAge.mjs';
@@ -229,6 +230,55 @@ function upcomingStarters(side, teamsOnBye, { underway = false } = {}) {
   });
 }
 
+/** e.g. "RB Sam Example (BUF) [Questionable] averages 14.2 over 5 games": a best ball player likely to count. */
+const describeLikely = (entry) =>
+  `${starterLabel(entry)} averages ${entry.pointsPerGame} over ${entry.games} game${entry.games === 1 ? '' : 's'}`;
+
+/** The players with points in a best ball side's best lineup so far, or null when nobody has any. */
+function countingNow(side) {
+  const scored = (side.starters ?? []).filter((entry) => !isEmptySlot(entry) && entry.points);
+  return scored.length ? scored.map((entry) => `${starterLabel(entry)} ${entry.points} so far`) : null;
+}
+
+/**
+ * `context.bestBall`: the one place an edition says that lineups set themselves.
+ * A preview's also says what its lists of players are, a transaction edition's
+ * what the players outside a projected lineup are worth, and one with bye
+ * exposure whose byes it counts.
+ */
+function bestBallView({ task = null, byeExposure = null, likelyLineups = null, underway = false } = {}) {
+  const scoredWeeks = byeExposure?.find((entry) => entry.scoredWeeks)?.scoredWeeks;
+  return {
+    note:
+      'Lineups set themselves in this league. Nobody chooses one: after the games, the highest-scoring legal lineup ' +
+      "on each roster is that team's score.",
+    ...(TRANSACTION_TASKS.includes(task)
+      ? {
+          depth:
+            'A projected starter is only a player likely to count. Everyone else on a roster is depth that can score: ' +
+            'any of them counts in a week he outscores someone in the lineup.',
+        }
+      : {}),
+    ...(scoredWeeks ? { byeExposure: bestBallStartersBasis(scoredWeeks) } : {}),
+    ...(likelyLineups?.weeks.length
+      ? {
+          likelyToCount:
+            `Each team's best legal lineup by points per game this season, from ${describeWeeks(likelyLineups.weeks)}. ` +
+            'A game is a week he scored in: a week at 0 points is left out of his average. It says what these ' +
+            'players have averaged, not that they will count.',
+        }
+      : {}),
+    ...(underway
+      ? {
+          countingNow:
+            'The players with points who are in the best lineup so far; `pointsSoFar` is what that lineup adds up to. ' +
+            'Neither is final: any player can still drop out of it, even one whose game is over, when a teammate ' +
+            'outscores him.',
+        }
+      : {}),
+  };
+}
+
 function describeBench(entry) {
   const where = entry.nflTeam ? ` (${entry.nflTeam})` : '';
   return `${entry.position ?? '?'} ${entry.name}${where} ${entry.points}`;
@@ -243,9 +293,10 @@ function describeBench(entry) {
  * rule `survivalStandingsView` applies to a compact standing and `teamWeekView`
  * applies to a single week, applied here to the season. `pointsFor` and
  * `potentialPoints` stay: a team's own scoring is a fact in any format, and in
- * a format with no games it is the only one there is.
+ * a format with no games it is the only one there is. A best ball league gets no
+ * `potentialPoints`: set beside `pointsFor`, it can only judge a lineup.
  */
-function rosterView(team, players, { headToHead = true, taxiSlots = 0 } = {}) {
+function rosterView(team, players, { headToHead = true, taxiSlots = 0, bestBall = false } = {}) {
   const describe = (id) => describePlayer(id, players[id]);
   const taxi = new Set(team.taxiIds || []);
   const reserve = new Set(team.reserveIds || []);
@@ -261,7 +312,7 @@ function rosterView(team, players, { headToHead = true, taxiSlots = 0 } = {}) {
     pointsFor: team.seasonPointsFor,
     // Absent, not null, where the provider reports none (ESPN): the
     // `seasonPotentialPoints` unavailable entry says why.
-    ...(team.seasonPotentialPoints === null ? {} : { potentialPoints: team.seasonPotentialPoints }),
+    ...(team.seasonPotentialPoints === null || bestBall ? {} : { potentialPoints: team.seasonPotentialPoints }),
     // A past week's roster (src/asOfWeek.mjs) is that week's matchup data,
     // which does not say who was on the taxi squad, nor on some providers who
     // was on injured reserve. A list it cannot give is null, and is left out
@@ -285,6 +336,8 @@ function teamWeekView(side, { includeRecord = true } = {}) {
     team: side.team,
     manager: side.manager,
     points: side.points,
+    // Why `points` is null: a best ball lineup that cannot be worked out.
+    ...(side.pointsUnavailable ? { pointsUnavailable: side.pointsUnavailable } : {}),
     ...(includeRecord
       ? { record: formatRecord(side.record) }
       : {}),
@@ -435,11 +488,12 @@ function describePositionalValue(scoring) {
  */
 const MATCHUP_ONLY_AWARDS = ['biggest_blowout', 'closest_game', 'highest_losing_score'];
 
-function awardsView(awards, headToHead) {
-  if (headToHead) return awards;
-  return Object.fromEntries(
-    Object.entries(awards).filter(([key]) => !MATCHUP_ONLY_AWARDS.includes(key)),
-  );
+/** Awards for how a manager set a lineup, which nobody does in a best ball league. */
+const LINEUP_ONLY_AWARDS = ['manager_of_week', 'lineup_malpractice', 'bench_pain'];
+
+function awardsView(awards, { headToHead, bestBall }) {
+  const left = [...(headToHead ? [] : MATCHUP_ONLY_AWARDS), ...(bestBall ? LINEUP_ONLY_AWARDS : [])];
+  return Object.fromEntries(Object.entries(awards).filter(([key]) => !left.includes(key)));
 }
 
 /**
@@ -465,7 +519,8 @@ function rankingChoiceView(rankings, formatType) {
   return { rankingPreset: preset, rankingWeights: weights };
 }
 
-function editorialView(config, format, task, length) {
+function editorialView(config, league, task, length) {
+  const { format } = league;
   const formatType = format?.type;
   return {
     tone: config.editorial.tone,
@@ -498,7 +553,10 @@ function editorialView(config, format, task, length) {
     ...(task === FUTURE_STOCK_TASK ? { rankingWeights: resolveFutureStockWeights(config.rankings) } : {}),
     movementGuidance: config.rankings.weekly,
     bannedPhrases: config.editorial.banned_phrases ?? [],
-    awards: awardsView(config.editorial.awards ?? {}, hasMatchups(format)),
+    awards: awardsView(config.editorial.awards ?? {}, {
+      headToHead: hasMatchups(format),
+      bestBall: league.bestBall === true,
+    }),
   };
 }
 
@@ -689,11 +747,16 @@ function byeExposureView(byeExposure, players) {
   const describe = (id) => describePlayer(id, players[id]);
   return byeExposure.map((entry) => ({
     team: entry.team,
-    weeks: entry.weeks.map((weekEntry) => ({
-      week: weekEntry.week,
-      startersOnBye: weekEntry.startersOnBye,
-      players: weekEntry.playerIds.map(describe),
-    })),
+    // A best ball team whose starters are not known has no count, never a 0.
+    ...(entry.startersUnavailable
+      ? { unavailable: entry.startersUnavailable }
+      : {
+          weeks: entry.weeks.map((weekEntry) => ({
+            week: weekEntry.week,
+            startersOnBye: weekEntry.startersOnBye,
+            players: weekEntry.playerIds.map(describe),
+          })),
+        }),
   }));
 }
 
@@ -720,8 +783,8 @@ function teamStandingView(team, seeds, headToHead) {
   };
 }
 
-/** Current seeds where the league seeds by wins then points for, else null (the seed is not known). */
-const seedsFor = (league, teams) => (seedsByWinsThenPointsFor(league) ? currentSeeds(teams) : null);
+/** Current seeds where the league seeds by wins then points for, else null (not known, or no playoffs to seed). */
+const seedsFor = (league, teams) => (!league.noPlayoffs && seedsByWinsThenPointsFor(league) ? currentSeeds(teams) : null);
 
 /**
  * What a starter was ranked on. Ranked on points per rostered game (no
@@ -860,14 +923,18 @@ const weekPointsLine = (w) => {
   return w.onBye ? 'on bye, no points' : 'no points reported';
 };
 
-/** Each moved player's week-by-week points and the roster that banked them. */
-const playerHistoryView = (history, describe) =>
-  history.map((item) => ({
+/**
+ * Each moved player's week-by-week points and the roster that banked them.
+ * Nobody starts or benches anyone in a best ball league: a player counted, or
+ * he did not.
+ */
+const playerHistoryView = (history, describe, { bestBall = false } = {}) => {
+  const [inLineup, outOfIt] = bestBall ? ['counted', 'did not count'] : ['started', 'benched'];
+  return history.map((item) => ({
     player: describe(item.id),
-    weeks: item.weeks.map(
-      (w) => `week ${w.week}: ${w.team}, ${weekPointsLine(w)}${w.started ? ', started' : ', benched'}`,
-    ),
+    weeks: item.weeks.map((w) => `week ${w.week}: ${w.team}, ${weekPointsLine(w)}, ${w.started ? inLineup : outOfIt}`),
   }));
+};
 
 /**
  * What `playerHistory` leaves out, for the model to read: a week on disk that
@@ -875,7 +942,7 @@ const playerHistoryView = (history, describe) =>
  * line for it was not "scoreless" in it. Null when the history covers every
  * week on disk.
  */
-const playerHistoryNote = (transaction) => {
+const playerHistoryNote = (transaction, { bestBall = false } = {}) => {
   const left = transaction.historyLeftOut ?? [];
   if (left.length === 0) return null;
   const covers =
@@ -884,7 +951,7 @@ const playerHistoryNote = (transaction) => {
       : `it covers weeks through ${transaction.historyThrough}`;
   const list = left.length === 1 ? `week ${left[0]} is` : `weeks ${left.join(', ')} are`;
   return (
-    `${list} not played yet, so ${covers}. Never write that a player scored 0 or was benched in a week ` +
+    `${list} not played yet, so ${covers}. Never write that a player scored 0 or ${bestBall ? 'did not count' : 'was benched'} in a week ` +
     'that is not listed: it has not been played.'
   );
 };
@@ -928,8 +995,8 @@ function pickupsView(transactions, { league = null, teams, players, headToHead }
           ...(side.faab ? { faab: side.faab } : {}),
           ...(side.market ? { market: side.market } : {}),
           roster: sideRosterView(side),
-          playerHistory: playerHistoryView(transaction.playerHistory, describe),
-          ...(playerHistoryNote(transaction) ? { playerHistoryNote: playerHistoryNote(transaction) } : {}),
+          playerHistory: playerHistoryView(transaction.playerHistory, describe, league ?? {}),
+          ...(playerHistoryNote(transaction) ? { playerHistoryNote: playerHistoryNote(transaction, league ?? {}) } : {}),
           scoring: transaction.scoring,
         };
       }),
@@ -1244,15 +1311,17 @@ function tradesView(
   };
   // Which projected starters the trade changes; where it changes none, the
   // depth it added and the starters that depth backs up, with how often they
-  // have played (src/tradeFit.mjs).
+  // have played (src/tradeFit.mjs). In a best ball league, the received players
+  // outside the projected lineup, who can score all the same.
   const lineupEffectView = (side) => {
-    const effect = lineupEffect(side.roster, players);
+    const effect = lineupEffect(side.roster, players, { bestBall: league?.bestBall === true });
     if (!effect) return null;
     const view = {
       startersChanged: effect.startersChanged,
       entered: effect.entered.map(describe),
       left: effect.left.map(describe),
     };
+    if (effect.depthReceived) return { ...view, depthThatCanScore: effect.depthReceived.map(describe) };
     if (!effect.depthMove) return view;
     return {
       ...view,
@@ -1369,8 +1438,8 @@ function tradesView(
           ...lineupAndDraft(side),
         };
       }),
-      playerHistory: playerHistoryView(trade.playerHistory, describe),
-      ...(playerHistoryNote(trade) ? { playerHistoryNote: playerHistoryNote(trade) } : {}),
+      playerHistory: playerHistoryView(trade.playerHistory, describe, league ?? {}),
+      ...(playerHistoryNote(trade) ? { playerHistoryNote: playerHistoryNote(trade, league ?? {}) } : {}),
       scoring: trade.scoring,
     }));
 }
@@ -1813,6 +1882,9 @@ function writtenAfterTheFactView({ week, builtAfterWeek = null, forwardLooking =
  * @param {object|null} input.weekUnderway `{ scoresReadAt }` for a current-week
  *        preview whose week already has points: `upcomingAnalysis` then gives
  *        them as points so far. Null before kickoff; never read for a past week.
+ * @param {object|null} input.likelyLineups src/analysis/likelyToCount.mjs's result
+ *        for a current-week preview of a best ball league (`league.bestBall`);
+ *        null for any other league, and for a past week.
  * @param {Set<string>} input.teamsOnBye the NFL teams with no game in `week`
  *        (src/pipeline.mjs#nflTeamsOnBye); only read with `upcomingAnalysis`.
  * @param {'short'|'full'} input.length `short` only when the edition's prompt
@@ -1832,6 +1904,7 @@ export function buildContext({
   weekAnalysis = null,
   upcomingAnalysis = null,
   weekUnderway = null,
+  likelyLineups = null,
   teamsOnBye = new Set(),
   bracket = null,
   priorWeekAnalysis = null,
@@ -1905,21 +1978,36 @@ export function buildContext({
       // rank first also decides who is favoured in a preview and who explains
       // a recap. Empty for a league that scores ordinarily.
       positionalValue: describePositionalValue(league.format?.scoring),
-      playoffTeams: league.playoffTeams,
+      playoffTeams: league.noPlayoffs ? null : league.playoffTeams,
       playoffWeekStart: league.playoffWeekStart,
+      ...(league.noPlayoffs ? { noPlayoffs: true } : {}),
       // Only where records are printed and count it: absent in any other league.
       ...(league.medianGame && headToHead ? { medianGame: MEDIAN_GAME_IN_WORDS } : {}),
       // How long the league itself has run, apart from this publication.
       // An unknown one also gets a `leagueHistory` entry in `unavailable`.
       ...(leagueHistory ? { history: leagueHistoryView(leagueHistory) } : {}),
     },
-    editorial: editorialView(config, league.format, task, length),
+    editorial: editorialView(config, league, task, length),
     week,
     // A past week's edition (src/asOfWeek.mjs) is written as of its week, and
     // the "Written after the fact" section of system.md, kept only when this
     // field is here, tells the model so. Absent for the current week.
     ...(asOf ? { writtenAfterTheFact: writtenAfterTheFactView(asOf) } : {}),
+    // Lineups set themselves here: every prompt's best ball sections are kept
+    // on this field. A preview replaces it with one that explains its players.
+    ...(league.bestBall === true ? { bestBall: bestBallView({ task, byeExposure }) } : {}),
   };
+
+  // Moves the league does not allow now. The sections of system.md that hang on
+  // these fields stop every edition from suggesting one.
+  if (league.tradesOff) {
+    context.tradesOff = { note: 'Trades are switched off in this league now. A trade in this context was already made.' };
+  }
+  if (league.pickupsOff) {
+    context.pickupsOff = {
+      note: 'Waiver claims and free-agent pickups are switched off in this league now. One in this context was already made.',
+    };
+  }
 
   const ranking = RANKING_TASKS.includes(task);
   const eliminates = hasEliminations(league.format, capabilities);
@@ -1933,7 +2021,7 @@ export function buildContext({
   // below instead, which is the only place it belongs.
   if (ranking) {
     context.teams = (eliminates ? survivingTeams(teams, eliminationLedger) : teams).map((team) =>
-      rosterView(team, players, { headToHead, taxiSlots: league.taxiSlots }),
+      rosterView(team, players, { headToHead, taxiSlots: league.taxiSlots, bestBall: league.bestBall === true }),
     );
   }
 
@@ -1954,8 +2042,9 @@ export function buildContext({
     context.eliminationHistory = eliminationHistoryView(eliminationLedger);
     // Null before the season's first capture (no ledger has run yet) or in a
     // league with no waiver budget configured at all — either way, absent
-    // rather than a market report with nothing in it.
-    if (faabMarket) context.faabMarket = faabMarketView(faabMarket, players);
+    // rather than a market report with nothing in it. Absent too with pickups
+    // off: nobody can spend a budget or claim a chopped team's players.
+    if (faabMarket && !league.pickupsOff) context.faabMarket = faabMarketView(faabMarket, players);
     // The chop line and the bye-week cliff. For a forward-looking edition
     // (survival preview) these describe who is in danger in the week about to
     // be played; for a backward-looking one (chop recap, survival rankings)
@@ -2053,13 +2142,20 @@ export function buildContext({
   // hiding them would have it deny a game its readers watched, so it gets them
   // as points so far: never a result, a margin, a leader or an award.
   const teamsWithoutLineup = [];
+  const lineupsUnknown = [];
+  const teamsWithNobodyLikely = [];
   if (upcomingAnalysis && headToHead) {
     const underway = task === 'preview' && !asOf && weekUnderway !== null;
+    // Until a best ball week settles, Sleeper's starters are a placeholder, and
+    // after it they are the answer to the week: a preview never prints them.
+    const bestBall = task === 'preview' && league.bestBall === true;
+    if (bestBall) context.bestBall = bestBallView({ likelyLineups, underway });
     if (underway) {
       context.weekUnderway = {
         scoresReadAt: weekUnderway.scoresReadAt ?? null,
         note:
-          `Week ${week} has begun. \`pointsSoFar\` and the points on a starter's line are partial, ` +
+          `Week ${week} has begun. \`pointsSoFar\` and the points ` +
+          `${bestBall ? 'in `countingNow`' : "on a starter's line"} are partial, ` +
           'as they stood when the scores were read. No game has a result.',
       };
     }
@@ -2068,24 +2164,38 @@ export function buildContext({
     const playoff = task === 'preview' && bracket && !bracket.unavailable ? bracket : null;
     const bracketGameOf = (matchupId) =>
       playoff?.games.find((entry) => entry.matchupId !== null && entry.matchupId === matchupId) ?? null;
+    /** The players a side may be written about with: its lineup, or in a best ball league who is likely to count. */
+    const playersOf = (side) => {
+      if (side.pointsUnavailable && (underway || !bestBall)) {
+        lineupsUnknown.push(`${side.team}: ${side.pointsUnavailable}`);
+      }
+      if (!bestBall) {
+        const starters = upcomingStarters(side, teamsOnBye, { underway });
+        if (!starters && !side.pointsUnavailable) teamsWithoutLineup.push(side.team);
+        return starters ? { starters } : {};
+      }
+      const likely = likelyLineups?.lineups.get(side.rosterId) ?? [];
+      const counting = underway ? countingNow(side) : null;
+      if (!likely.length) teamsWithNobodyLikely.push(side.team);
+      return {
+        ...(likely.length ? { likelyToCount: likely.map(describeLikely) } : {}),
+        ...(counting ? { countingNow: counting } : {}),
+      };
+    };
     context.upcomingMatchups = upcomingAnalysis.games.map((game) => {
       const inBracket = bracketGameOf(game.matchupId);
       const seedOf = (rosterId) => inBracket?.teams.find((side) => side?.rosterId === rosterId)?.seed ?? null;
       return {
         matchupId: game.matchupId,
         ...(inBracket ? bracketGameView(inBracket, playoff) : {}),
-        teams: game.teams.map((side) => {
-          const starters = upcomingStarters(side, teamsOnBye, { underway });
-          if (!starters) teamsWithoutLineup.push(side.team);
-          return {
-            team: side.team,
-            manager: side.manager,
-            record: formatRecord(side.record),
-            ...(seedOf(side.rosterId) !== null ? { seed: seedOf(side.rosterId) } : {}),
-            ...(underway ? { pointsSoFar: side.points } : {}),
-            ...(starters ? { starters } : {}),
-          };
-        }),
+        teams: game.teams.map((side) => ({
+          team: side.team,
+          manager: side.manager,
+          record: formatRecord(side.record),
+          ...(seedOf(side.rosterId) !== null ? { seed: seedOf(side.rosterId) } : {}),
+          ...(underway && side.points !== null ? { pointsSoFar: side.points } : {}),
+          ...playersOf(side),
+        })),
         ...rivalryOf(game.teams),
       };
     });
@@ -2125,6 +2235,14 @@ export function buildContext({
       awardFacts: weekAnalysis.awards,
     };
     if (results) context.bracket = recapBracketView(results);
+    // Best ball only (src/analysis/week.mjs): the week is not settled.
+    if (weekAnalysis.notFinal) {
+      context.weekNotFinal = {
+        note:
+          `Week ${weekAnalysis.week} is not settled. Every score, lineup, rank and award in \`thisWeek\` is as it stood ` +
+          "when this was built, each team's best lineup so far, and can still change.",
+      };
+    }
   }
 
   if (priorWeekAnalysis) {
@@ -2273,7 +2391,7 @@ export function buildContext({
   if (task === FUTURE_STOCK_TASK && rosterWindow && pickCapital && holdsFuturePicks && !eliminates) {
     futureStock = futureStockView({ teams, rosterWindow, pickCapital, draftOrder, board: prospectBoard });
     context.teams = teams.map((team) => ({
-      ...rosterView(team, players, { headToHead, taxiSlots: league.taxiSlots }),
+      ...rosterView(team, players, { headToHead, taxiSlots: league.taxiSlots, bestBall: league.bestBall === true }),
       ...futureStock.byRosterId.get(team.rosterId),
     }));
     context.rosterWindow = futureStock.window;
@@ -2352,6 +2470,9 @@ export function buildContext({
     transactionsUnavailable,
     futureDraftCapitalUnavailable,
     teamsWithoutLineup,
+    lineupsUnknown,
+    teamsWithNobodyLikely,
+    likelyLineups,
     bracket: task === 'preview' || task === 'recap' ? bracket : null,
     league,
     players,
@@ -2417,6 +2538,9 @@ function describeMissingContext({
   transactionsUnavailable = false,
   futureDraftCapitalUnavailable = null,
   teamsWithoutLineup = [],
+  lineupsUnknown = [],
+  teamsWithNobodyLikely = [],
+  likelyLineups = null,
   bracket = null,
   league = null,
   players = {},
@@ -2558,15 +2682,42 @@ function describeMissingContext({
       instruction:
         'Do not describe how any team performed last week and do not cite any score' +
         `${context.weekUnderway ? " except this week's points so far" : ''}. ` +
-        "Base the previews on each team's `starters`, records and league format only.",
+        `Base the previews on each team's ${context.bestBall ? '`likelyToCount` (where it has one)' : '`starters`'}, ` +
+        'records and league format only.',
     });
   }
 
-  // A manager who has not set a lineup yet: there is nobody to name.
-  if (teamsWithoutLineup.length) {
+  if (teamsWithNobodyLikely.length) {
+    const past = Boolean(context.writtenAfterTheFact);
+    const everyTeam = past || !likelyLineups?.weeks.length;
+    missing.push({
+      field: 'likelyToCount',
+      why: past
+        ? 'Lineups set themselves in this league, so the lineups on file for this week are its result. None is given.'
+        : everyTeam
+          ? 'No earlier week of this season has been scored and saved, so no player has an average to go by.'
+          : `Nobody on these teams both has points this season and can play this week: ${teamsWithNobodyLikely.join(', ')}.`,
+      instruction:
+        `Name none of the players on ${everyTeam ? 'any team' : 'these teams'}` +
+        `${context.weekUnderway ? ', except one in `countingNow`,' : ''} and do not guess who will count. ` +
+        'Preview their games from the records and what the context says about the teams.',
+    });
+  }
+
+  if (context.bestBall && lineupsUnknown.length) {
+    missing.push({
+      field: 'pointsSoFar',
+      why: lineupsUnknown.join(' '),
+      instruction: "Say that these teams' points so far are not known. Do not estimate them and do not call them 0.",
+    });
+  } else if (teamsWithoutLineup.length || lineupsUnknown.length) {
+    // A manager who has not set a lineup yet: there is nobody to name.
     missing.push({
       field: 'startingLineups',
-      why: `No starting lineup is set for: ${teamsWithoutLineup.join(', ')}.`,
+      why: [
+        ...(teamsWithoutLineup.length ? [`No starting lineup is set for: ${teamsWithoutLineup.join(', ')}.`] : []),
+        ...lineupsUnknown,
+      ].join(' '),
       instruction:
         'Name none of the players on these teams and do not guess who will start. ' +
         'Preview their side of the game from their record and what the context says about the team.',
@@ -2603,7 +2754,9 @@ function describeMissingContext({
   if (ELIMINATION_ONLY_TASKS.includes(task) && !context.faabMarket) {
     missing.push({
       field: 'faabMarket',
-      why: 'No waiver-market figures were available for this week.',
+      why: context.pickupsOff
+        ? 'Pickups are switched off in this league, so nobody can spend a budget or claim a player a chop released.'
+        : 'No waiver-market figures were available for this week.',
       instruction:
         'Do not discuss FAAB balances, budgets, bids or who can afford whom. Do not say what ' +
         'any team has left to spend.',
@@ -2725,6 +2878,7 @@ function describeMissingContext({
           plan: fiveYearPlan,
           draftProjection: context.draftProjection ?? null,
           marketUnavailable: pickMarketUnavailable ?? marketUnavailable,
+          tradesOff: Boolean(context.tradesOff),
         }),
       );
     }
@@ -2949,7 +3103,18 @@ function describeProviderGaps({ context, league, players, capabilities, provider
     });
   }
 
-  if (!seedsByWinsThenPointsFor(league)) {
+  // A guillotine league has no playoffs either way: its last team standing wins.
+  if (league.noPlayoffs && !hasEliminations(context.league.format)) {
+    missing.push({
+      field: 'playoffField',
+      why:
+        'This league has no playoffs: every week is an ordinary week, so there is no playoff field, seed, bracket ' +
+        'or title game. How it decides a champion is not known.',
+      instruction:
+        'Do not mention a playoff race, a playoff line, a seed, a clinched place, an elimination from the playoffs ' +
+        'or a title game, and name no champion. Where the task asks about the playoffs, leave that part out.',
+    });
+  } else if (!seedsByWinsThenPointsFor(league)) {
     const rule = SEEDING_IN_WORDS[league.playoffSeeding];
     missing.push({
       field: 'playoffField',
@@ -3140,6 +3305,7 @@ export function buildPrompt({ task, context, assets }) {
   if (task === 'trade-report' && !context.trades?.length) {
     throw new Error(
       'Cannot build a trade-report: no completed trade is in the context for this week. ' +
+        (context.tradesOff ? 'This league has trades switched off. ' : '') +
         'Choose a week with a trade, or skip the edition.',
     );
   }
@@ -3162,6 +3328,7 @@ export function buildPrompt({ task, context, assets }) {
   if (task === 'waiver-report' && !context.pickups?.length) {
     throw new Error(
       'Cannot build a waiver-report: no completed waiver or free-agent move is in the context for this week. ' +
+        (context.pickupsOff ? 'This league has pickups switched off. ' : '') +
         'Choose a week with a pickup, or skip the edition.',
     );
   }

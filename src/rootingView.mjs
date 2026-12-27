@@ -4,10 +4,13 @@
  * players the same way because they all start from rootingView.
  *
  * rootingView gives each counted league a letter in order of importance (A is
- * the heaviest), puts the players started on both sides first, and groups the
+ * the heaviest), puts the players on both sides first, and groups the
  * rest by how much to root: 'Most' at the heaviest counted weight or more,
  * 'Some' at half of it or more, else 'A little'. The report itself is not
  * changed.
+ *
+ * In a best ball league (`bestBall: true`) nobody starts anyone, so its words
+ * are about rosters, and ROOTING_BEST_BALL_NOTE is said once when one is counted.
  *
  * renderRootingHtml writes one self-contained document: inline CSS, no script,
  * no font, image or link, and a Content-Security-Policy that allows only its
@@ -22,6 +25,9 @@ import { shownText } from './lib/safeInput.mjs';
 
 /** Group labels, strongest first. */
 export const ROOTING_GROUPS = Object.freeze(['Most', 'Some', 'A little']);
+
+/** Said once, under the leagues, when at least one counted league is best ball. */
+export const ROOTING_BEST_BALL_NOTE = 'Best ball: his points count only if he makes the best lineup.';
 
 /** The letter for the league at `index`: A … Z, then AA, AB … */
 export function leagueLetter(index) {
@@ -140,15 +146,29 @@ const playerNameHtml = (row) => nameHtml(row.name, `Player ${row.playerId}`);
 
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
-const sideWords = (side) => (side === 'mine' ? 'starts for you' : 'starts for your opponent');
+/** What being on one side means: a start, or in a best ball league a place on the roster. */
+const SIDE_WORDS = Object.freeze({
+  mine: { lineup: 'starts for you', bestBall: 'on your roster' },
+  opponent: { lineup: 'starts for your opponent', bestBall: "on your opponent's roster" },
+});
 
-/** A league chip: filled when the player starts for you, outlined for the opponent. */
+const sideWords = ({ side, bestBall }) => SIDE_WORDS[side === 'mine' ? 'mine' : 'opponent'][bestBall ? 'bestBall' : 'lineup'];
+
+/** What a side's chip means across the counted leagues, for the key. */
+function chipMeaning(side, leagues) {
+  const { lineup, bestBall } = SIDE_WORDS[side];
+  if (!leagues.some((league) => league.bestBall)) return lineup;
+  if (leagues.every((league) => league.bestBall)) return bestBall;
+  return `${lineup}, or in best ball is ${bestBall}`;
+}
+
+/** A league chip: filled when the player is yours, outlined when he is your opponent's. */
 function chipHtml(entry, leagueById) {
   const league = leagueById.get(entry.leagueId) ?? entry;
   const kind = entry.side === 'mine' ? 'mine' : 'theirs';
   return (
     `<span class="chip ${kind}"><span aria-hidden="true">${escapeHtml(entry.letter ?? '?')}</span>` +
-    `<span class="sr"> ${leagueNameHtml(league)}: ${sideWords(entry.side)}</span></span>`
+    `<span class="sr"> ${leagueNameHtml(league)}: ${escapeHtml(sideWords(entry))}</span></span>`
   );
 }
 
@@ -202,7 +222,8 @@ function keyHtml(leagues) {
     .map((league) => {
       const team = nameHtml(league.team, 'your team');
       const opponent = nameHtml(league.opponent, 'your opponent');
-      const race = league.titleRace === false ? ' <span class="race">out of the title race</span>' : '';
+      const marks = [league.bestBall ? 'best ball' : null, league.titleRace === false ? 'out of the title race' : null].filter(Boolean);
+      const race = marks.length ? ` <span class="race">${marks.join(', ')}</span>` : '';
       return (
         `<li class="league"><span class="chip key" aria-hidden="true">${escapeHtml(league.letter)}</span>` +
         `<span class="league-name">${leagueNameHtml(league)}</span>` +
@@ -210,11 +231,13 @@ function keyHtml(leagues) {
       );
     })
     .join('');
+  const bestBallNote = leagues.some((league) => league.bestBall) ? `<p class="note">${escapeHtml(ROOTING_BEST_BALL_NOTE)}</p>` : '';
   return (
     `<section class="key"><ul>${lines}</ul>` +
     '<p class="note">Most important first. ' +
-    '<span class="chip mine" aria-hidden="true">A</span> filled: starts for you. ' +
-    '<span class="chip theirs" aria-hidden="true">A</span> outlined: starts for your opponent.</p></section>'
+    `<span class="chip mine" aria-hidden="true">A</span> filled: ${escapeHtml(chipMeaning('mine', leagues))}. ` +
+    `<span class="chip theirs" aria-hidden="true">A</span> outlined: ${escapeHtml(chipMeaning('opponent', leagues))}.</p>` +
+    `${bestBallNote}</section>`
   );
 }
 

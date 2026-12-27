@@ -81,10 +81,11 @@ No field name or shape has changed. These say when a field is null, and what ord
 - `movement` is also null for a team the last ranking left out. `weeksSpanned` is null in a first edition.
 - `prediction.margin` is null when the named winner does not have the higher score.
 - A tied game has `tie: true`, `winnerRosterId: null`, `margin: 0`, and a `pick.correct` of null. When a score is not known, all four are null.
-- `topScorers` lists every starter level on the most points. It is empty when none is known.
+- `topScorers` lists every starter level on the most points. It is empty when none is known, and when one team's best ball score is not known.
 - `projectedLineup` is null when either lineup starts a player with no projection. `record` is null in a guillotine league.
 - Each `watch` stands alone: a name that cannot be used leaves the other team's in place.
 - A rankings reply with no opening post has team cards and no cover.
+- In a best ball league, `starters` in `cardFacts` holds the players the prompt listed as likely to count, in the same shape, and is null when it listed none. Nobody sets a lineup there, so do not call a `watch` player a starter.
 
 ### Notes
 
@@ -95,7 +96,7 @@ Each is `{ code, post, field, reason }`. `post` is null when the note is about t
 | `missing_label` | A labelled part or the body is not there, or `WATCH` leaves out a team | Yes, that field is null. No cover when the whole opening is missing |
 | `over_length` | A part is over its limit; the text is never cut | Yes, full text |
 | `invalid_value` | A grade, rank or predicted score cannot be used | Yes, that field is null |
-| `unknown_player` | A WATCH name is not one of that team's starters | Yes, that team's `watch` is null |
+| `unknown_player` | A WATCH name is not one of the players listed for that team | Yes, that team's `watch` is null |
 | `unknown_team` | No team, game or trade matches, or an earlier post already has that card | No. If it is about an entry in the JSON block, the cards stay |
 | `ambiguous_team` | Two teams share the name | No. If it is about an entry in the JSON block, the other cards stay |
 | `unsupported_trade` | Three or more teams, or contents unknown | No |

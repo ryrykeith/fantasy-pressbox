@@ -440,7 +440,7 @@ async function commandDoctor(config) {
   const { league, teams } = ctx;
   say(`  League             ${league.name} (${league.season})`);
   say(`  Teams              ${teams.length}`);
-  say(`  Format             ${describeFormat(league.format, { provider: providerDisplayName(league.provider) })}`);
+  say(`  Format             ${describeFormat(league.format, { provider: providerDisplayName(league.provider), bestBall: league.bestBall })}`);
   if (league.format.source === 'detected') {
     const handRun = league.format.type === 'guillotine' ? '' : ` (${UNDETECTABLE_LEAGUE} can only be declared)`;
     say(`                     Set LEAGUE_FORMAT in .env if that is wrong${handRun}`);
@@ -495,6 +495,7 @@ async function commandDoctor(config) {
     for (const line of describeDraftOrder(config.rookieDraft.order, {
       teamCount: teams.length,
       playoffTeams: league.playoffTeams,
+      noPlayoffs: league.noPlayoffs,
       rounds: config.rookieDraft.rounds ?? null,
     })) {
       say(`  ${line}`);

@@ -90,6 +90,27 @@ as though it were the rank.
 - Future stock looks ahead. A rating built on recent lineups describes the
   present: do not let it stand in for the projection.
 
+<!-- if: bestBall -->
+## Depth scores here
+
+This is a best ball league (`bestBall`). Nobody chooses a lineup: once a
+week is played, each team's highest-scoring legal lineup is its score. So a deep
+roster scores, because the best of it counts each week, and any player on it
+can be the one who does. Depth is points here, not only cover for an injury:
+weigh it as that, and never judge a team on how its lineup was set.
+
+In `strength`, `lineup` is already each team's best legal lineup, so it counts
+the points a deep roster adds. `depth` measures something narrower: what the
+rest of the roster would have supplied had the best lineup's top scorers been
+missing. It understates what depth is worth in this league, so do not read a
+low `depth` as the whole answer.
+
+`rosterWindow.startersBasis` says what a team's starters are in each `window`:
+nobody chose them. Where the starting ages are `not known`, say
+nothing about how old a team's starters are, and judge its age on the roster
+figures.
+<!-- end if -->
+
 ## Reading the picks
 
 - `ownPicks` is what a team would hold with no trades. `picksHeld` and

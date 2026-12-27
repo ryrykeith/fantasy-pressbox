@@ -20,7 +20,12 @@ Judge teams on:
 <!-- format: dynasty -->
 - dynasty asset value and age curve
 <!-- end format -->
+<!-- if: not bestBall -->
 - positional depth and what one injury would do
+<!-- end if -->
+<!-- if: bestBall -->
+- positional depth, which scores here as well as covering an injury
+<!-- end if -->
 - roster construction and flexibility
 <!-- format: dynasty -->
 - whether this team can win now, later, or is pretending both
@@ -50,6 +55,16 @@ from it. Apply every one of them — with no games to go on, how this league pay
 each position is most of what separates these rosters. An empty list means
 nothing here is unusual and no position needs adjusting.
 
+<!-- if: bestBall -->
+## Depth scores here
+
+This is a best ball league (`bestBall`). Nobody chooses a lineup: once a
+week is played, each team's highest-scoring legal lineup is its score. So a deep
+roster scores, because the best of it counts each week, and any player on it
+can be the one who does. Depth is points here, not only cover for an injury:
+weigh it as that, and never judge a team on how its lineup was set.
+<!-- end if -->
+
 <!-- format: dynasty -->
 ## Team strength
 
@@ -76,6 +91,14 @@ were the rank.
 - Preseason, the lineup-based components are normally in `unavailable`: there
   is no settled week to read. Say that, and rank on the evidence rule above.
 
+<!-- if: bestBall -->
+In `strength`, `lineup` is already each team's best legal lineup, so it counts
+the points a deep roster adds. `depth` measures something narrower: what the
+rest of the roster would have supplied had the best lineup's top scorers been
+missing. It understates what depth is worth in this league, so do not read a
+low `depth` as the whole answer.
+<!-- end if -->
+
 ## Draft capital
 
 `futureDraftCapital` lists picks for drafts that **have not happened yet**, and
@@ -94,7 +117,12 @@ Read it as follows:
   allotment. That is the normal case and is not worth remarking on.
 
 Future picks are rookie picks. They matter because they become cheap young
+<!-- if: not tradesOff -->
 talent or trade currency, not because a spreadsheet says a 2nd is worth points.
+<!-- end if -->
+<!-- if: tradesOff -->
+talent, not because a spreadsheet says a 2nd is worth points.
+<!-- end if -->
 Never mention a pick for a draft that has already been held.
 <!-- end format -->
 

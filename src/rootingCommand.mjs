@@ -10,7 +10,7 @@
  * Pure: no `node:` imports, no clock, no network.
  */
 import { shownText } from './lib/safeInput.mjs';
-import { rootingBuiltAtText, rootingView } from './rootingView.mjs';
+import { ROOTING_BEST_BALL_NOTE, rootingBuiltAtText, rootingView } from './rootingView.mjs';
 
 /** A name from Sleeper as it may be printed, or `fallback` when it has none. */
 export const shownName = (name, fallback) => {
@@ -117,7 +117,7 @@ const playerName = (row) => shownName(row.name, `Player ${row.playerId}`);
 /** "QB KC": the position, then the NFL team; '-' when the position is unknown, FA with no team. */
 const playerDetail = (row) => `${shownName(row.position, '-')} ${shownName(row.team, 'FA')}`;
 
-/** The letters of the leagues where a player starts on one side: "A, C". */
+/** The letters of the leagues where a player is on one side: "A, C". */
 const lettersOn = (row, side) =>
   row.leagues
     .filter((entry) => entry.side === side)
@@ -153,10 +153,11 @@ function playerColumns(allRows) {
 
 /**
  * The report as plain text, grouped as the page is (rootingView): the leagues
- * counted, each with its letter, weight and matchup; the players on both
- * sides; Root for and Root against by group; Neutral; the leagues left out
- * and why; when it was built; then the command that repeats it. One line per
- * player, leagues only by letter, no score and no colour codes.
+ * counted, each with its letter, weight and matchup, and one note when any is
+ * best ball (ROOTING_BEST_BALL_NOTE); the players on both sides; Root for and
+ * Root against by group; Neutral; the leagues left out and why; when it was
+ * built; then the command that repeats it. One line per player, leagues only by
+ * letter, no score and no colour codes.
  *
  * @param {object} report        buildRootingReport's output, `leftOut` already holding every league
  * @param {object} [options]
@@ -178,8 +179,10 @@ export function describeRootingReport(report, { who = null, repeat = null, notes
     const team = shownName(league.team, 'your team');
     const opponent = shownName(league.opponent, 'your opponent');
     const race = league.titleRace === false ? ', out of the title race' : '';
-    lines.push(`  ${league.letter.padEnd(2)} ${leagueName(league)} (weight ${weightText(league.weight)}): ${team} vs ${opponent}${race}`);
+    const bestBall = league.bestBall ? ', best ball' : '';
+    lines.push(`  ${league.letter.padEnd(2)} ${leagueName(league)} (weight ${weightText(league.weight)}${bestBall}): ${team} vs ${opponent}${race}`);
   }
+  if (view.leagues.some((league) => league.bestBall)) lines.push(`  ${ROOTING_BEST_BALL_NOTE}`);
 
   const groupedRows = (groups) => groups.flatMap((group) => group.players);
   const line = playerColumns([...view.bothSides, ...groupedRows(view.for), ...groupedRows(view.against), ...view.neutral]);

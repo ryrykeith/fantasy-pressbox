@@ -119,7 +119,7 @@ test('rooting runs in an empty folder with no .env, creates nothing there, and c
 test('the report lists root for, against and neutral, the leagues counted and left out, and when it was built', () => {
   const { stdout, status, stderr } = run(['--username', 'quillfan']);
   assert.equal(status, 0, stderr);
-  // Sleeper's order: Quill Cup 2, Ink Bowl 1.
+  // Sleeper's order: Quill Cup 3, Ink Bowl 2, Best Ball Bash 1.
   assert.match(stdout, /No terminal to ask in, so the leagues count in the order Sleeper returned them/);
   assert.deepEqual(players(stdout), [
     ['for', 'Bram Ostler'],
@@ -132,17 +132,16 @@ test('the report lists root for, against and neutral, the leagues counted and le
   const at = order.map((heading) => stdout.indexOf(`\n${heading}`));
   assert.deepEqual([...at].sort((a, b) => a - b), at, 'sections in order');
   assert.ok(at.every((index) => index >= 0));
-  assert.match(stdout, /^Leagues counted \(2\), most important first\n {2}A {2}Quill Cup \(weight 2\): Quill Drivers vs Ron Rockets\n {2}B {2}Ink Bowl \(weight 1\): Quill Drivers vs Ron Rockets$/m);
+  assert.match(stdout, /^Leagues counted \(3\), most important first\n {2}A {2}Quill Cup \(weight 3\): Quill Drivers vs Ron Rockets\n {2}B {2}Ink Bowl \(weight 2\): Quill Drivers vs Ron Rockets\n {2}C {2}Best Ball Bash \(weight 1, best ball\): Quill Drivers vs Ron Rockets\n {2}Best ball: his points count only if he makes the best lineup\.$/m);
   assert.match(stdout, /^On both sides \(2\)\n {2}Avery Quill +QB KC +root for +yours A +theirs B\n {2}Cato Wren +WR MIA +root against +yours B +theirs A$/m);
-  assert.match(stdout, /^Root for \(2\)\n {2}Most \(1\)\n {4}Bram Ostler +RB DET +yours A\n {2}Some \(1\)\n {4}Avery Quill +QB KC +yours A +theirs B$/m);
-  assert.match(stdout, /^Root against \(2\)\n {2}Most \(1\)\n {4}Dace Holloway +TE SF +theirs A$/m);
+  assert.match(stdout, /^Root for \(2\)\n {2}Most \(1\)\n {4}Bram Ostler +RB DET +yours A, C\n {2}A little \(1\)\n {4}Avery Quill +QB KC +yours A +theirs B$/m);
+  assert.match(stdout, /^Root against \(2\)\n {2}Most \(1\)\n {4}Dace Holloway +TE SF +theirs A, C$/m);
   assert.match(stdout, /^Neutral \(0\)\n {2}nobody$/m);
-  assert.match(stdout, /^Leagues left out \(2\)$/m);
-  assert.match(stdout, /^ {2}Best Ball Bash: It is a best ball league/m);
+  assert.match(stdout, /^Leagues left out \(1\)$/m);
   assert.match(stdout, /^ {2}Draft Day Soon: The league has not finished its draft/m);
   // The reader's own time zone (TZ in run()), as a person writes a time.
   assert.match(stdout, /^Built [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d\d [AP]M C[SD]T\.\nLineups can change until kickoff, so run it again before the games\.$/m);
-  assert.match(stdout, new RegExp(`rooting --username quillfan --week 12 --leagues ${LEAGUE_CUP}:2,${LEAGUE_BOWL}:1$`, 'm'));
+  assert.match(stdout, new RegExp(`rooting --username quillfan --week 12 --leagues ${LEAGUE_CUP}:3,${LEAGUE_BOWL}:2,${LEAGUE_BEST_BALL}:1$`, 'm'));
 });
 
 test('every league the person has appears as counted or as left out with its reason', () => {
@@ -222,7 +221,7 @@ test('--html saves one page, prints its path and the repeat command, and not the
   assert.equal((result.stdout.match(/think before sharing it/g) ?? []).length, 1);
   assert.match(result.stdout, /The page shows your Sleeper username and your league and team names/);
   assert.doesNotMatch(result.stdout, /Root for|Root against|Leagues left out|yours A/);
-  assert.match(result.stdout, new RegExp(`rooting --username quillfan --week 12 --leagues ${LEAGUE_CUP}:2,${LEAGUE_BOWL}:1 --html$`, 'm'));
+  assert.match(result.stdout, new RegExp(`rooting --username quillfan --week 12 --leagues ${LEAGUE_CUP}:3,${LEAGUE_BOWL}:2,${LEAGUE_BEST_BALL}:1 --html$`, 'm'));
 
   // The page's players and verdicts are the terminal report's for the same input.
   const page = readFileSync(path, 'utf8');

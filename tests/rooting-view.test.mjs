@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { buildRootingReport } from '../src/rooting.mjs';
-import { leagueLetter, renderRootingHtml, rootingBuiltAtText, rootingGroup, rootingView } from '../src/rootingView.mjs';
+import { describeRootingReport } from '../src/rootingCommand.mjs';
+import { ROOTING_BEST_BALL_NOTE, leagueLetter, renderRootingHtml,rootingBuiltAtText, rootingGroup, rootingView } from '../src/rootingView.mjs';
 import * as core from '../src/core/index.mjs';
 
 // Every league, team, player and account name here is invented.
@@ -284,6 +285,84 @@ test('the page holds no script and no address outside itself', () => {
     html,
     /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">/,
   );
+});
+
+// ---------------------------------------------------------------------------
+// Best ball: nobody starts anyone, and points may not count
+
+const reportOf = (leagues) => buildRootingReport({ season: '2026', week: 16, builtAt: BUILT_AT, players: PLAYERS, leagues });
+const terminalOf = (report) => describeRootingReport(report, { who: 'quillfan', timeZone: 'America/Chicago' });
+const times = (text, part) => text.split(part).length - 1;
+const ORDINARY = league('o', 'Quill Cup', 2, ['p1', 'p2'], ['p3']);
+// p1 is yours in both leagues, p2 yours in one and theirs in the other, p4 and p5 only in best ball.
+const BEST_BALL = league('b', 'Fern Bash', 1, ['p1', 'p4'], ['p2', 'p5'], { bestBall: true });
+
+test('the terminal marks a best ball league, says once that points may not count, and never says anyone starts', () => {
+  const text = terminalOf(reportOf([ORDINARY, BEST_BALL]));
+  assert.ok(
+    text.includes(
+      '  A  Quill Cup (weight 2): Quill Cup Team vs Quill Cup Rival\n' +
+        '  B  Fern Bash (weight 1, best ball): Fern Bash Team vs Fern Bash Rival\n' +
+        '  Best ball: his points count only if he makes the best lineup.\n\nOn both sides (1)\n',
+    ),
+    text,
+  );
+  assert.equal(times(text, ROOTING_BEST_BALL_NOTE), 1);
+  assert.match(text, /^ {4}Avery Quill +QB KC +yours A, B$/m);
+  assert.match(text, /^ {2}Bram Ostler +RB DET +root for +yours A +theirs B$/m);
+  assert.doesNotMatch(text, /\bstart|\bwill (play|score)/i);
+  for (const line of text.split('\n')) assert.ok(line.length <= 100, line);
+});
+
+test('the page says roster for a best ball chip and starts for an ordinary one, with the note once', () => {
+  const html = pageOf(reportOf([ORDINARY, BEST_BALL]));
+  const row = (name) => html.match(new RegExp(`<li class="player"><span class="name">${name}</span>.*?</li>`))[0];
+  const chip = (kind, letter, words) => `<span class="chip ${kind}"><span aria-hidden="true">${letter}</span><span class="sr"> ${words}</span></span>`;
+  assert.ok(row('Avery Quill').includes(chip('mine', 'A', 'Quill Cup: starts for you') + chip('mine', 'B', 'Fern Bash: on your roster')));
+  assert.ok(row('Bram Ostler').includes(chip('mine', 'A', 'Quill Cup: starts for you') + chip('theirs', 'B', 'Fern Bash: on your opponent&#39;s roster')));
+  assert.ok(row('Cato Wren').includes(chip('theirs', 'A', 'Quill Cup: starts for your opponent')));
+  assert.doesNotMatch(html, /Fern Bash: starts/);
+  assert.match(html, /Fern Bash Team vs Fern Bash Rival<\/span> <span class="race">best ball<\/span>/);
+  assert.equal(times(html, '<span class="race">'), 1);
+  assert.match(html, /filled: starts for you, or in best ball is on your roster\./);
+  assert.match(html, /outlined: starts for your opponent, or in best ball is on your opponent&#39;s roster\./);
+  assert.equal(times(html, ROOTING_BEST_BALL_NOTE), 1);
+});
+
+test('with only best ball leagues nothing says a player starts, and the title race mark sits beside best ball', () => {
+  const report = reportOf([{ ...BEST_BALL, titleRace: false }, league('c', 'Slate Bash', 1, ['p3'], [], { bestBall: true })]);
+  const html = pageOf(report);
+  assert.doesNotMatch(html, /\bstarts\b/);
+  assert.match(html, /filled: on your roster\./);
+  assert.match(html, /outlined: on your opponent&#39;s roster\./);
+  assert.match(html, /<span class="race">best ball, out of the title race<\/span>/);
+  const text = terminalOf(report);
+  assert.doesNotMatch(text, /\bstarts\b/);
+  assert.match(text, /\(weight 1, best ball\): .*, out of the title race$/m);
+  for (const shown of [html, text]) assert.equal(times(shown, ROOTING_BEST_BALL_NOTE), 1, 'once for two leagues');
+});
+
+test('without a counted best ball league the terminal and the page say what they always did', () => {
+  // An ignored best ball league is left out, so it brings no note.
+  for (const leagues of [[ORDINARY], [ORDINARY, { ...BEST_BALL, weight: 0 }]]) {
+    const report = reportOf(leagues);
+    const text = terminalOf(report);
+    assert.ok(
+      text.startsWith(
+        'Rooting report for quillfan: 2026 week 16\n\nLeagues counted (1), most important first\n' +
+          '  A  Quill Cup (weight 2): Quill Cup Team vs Quill Cup Rival\n\nRoot for (2)\n',
+      ),
+      text,
+    );
+    const html = pageOf(report);
+    assert.ok(
+      html.includes(
+        '<p class="note">Most important first. <span class="chip mine" aria-hidden="true">A</span> filled: starts for you. ' +
+          '<span class="chip theirs" aria-hidden="true">A</span> outlined: starts for your opponent.</p></section>',
+      ),
+    );
+    for (const shown of [html, text]) assert.doesNotMatch(shown, /best ball|roster/i);
+  }
 });
 
 test('core exports rootingView and renderRootingHtml', () => {

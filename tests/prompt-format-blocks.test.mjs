@@ -91,6 +91,17 @@ test('an "if" block is kept, without its markers, only when the context has its 
   assert.equal(renderContextBlocks(AFTER_THE_FACT, null), 'Before.\n\nAfter.');
 });
 
+test('an "if" block may negate a field and join several, all of which must hold', () => {
+  const kept = (condition, context) => renderContextBlocks(`<!-- if: ${condition} -->\nx\n<!-- end if -->`, context) === 'x';
+  assert.deepEqual([kept('not bestBall', {}), kept('not bestBall', null), kept('not bestBall', { bestBall: {} })], [true, true, false]);
+  const both = 'weekUnderway and not bestBall';
+  assert.deepEqual(
+    [{ weekUnderway: {} }, { weekUnderway: {}, bestBall: {} }, {}].map((context) => kept(both, context)),
+    [true, false, false],
+  );
+  assert.throws(() => kept('weekUnderway and not bestBal', {}), /unknown context field "bestBal"/);
+});
+
 test('an "if" block on an unknown field, or unclosed, nested or stray, is refused', () => {
   assert.throws(() => renderContextBlocks('<!-- if: writenAfter -->\nx\n<!-- end if -->', {}, 'x.md'), (error) => {
     assert.match(error.message, /x\.md/);

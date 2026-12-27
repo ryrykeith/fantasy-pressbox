@@ -43,6 +43,7 @@ export function refuseFutureStock({ formatType }) {
 
 /** "3 (mean 27.3, median 27, 24-31)" — one age summary as a line. */
 function ageLine(summary) {
+  if (summary?.unavailable) return `not known: ${summary.unavailable}`;
   if (!summary || summary.count === 0) return 'none';
   const unknown = summary.unknownAge ? `, ${summary.unknownAge} with no age on record` : '';
   if (summary.meanAge === null) return `${summary.count}, no ages on record`;
@@ -60,7 +61,8 @@ function windowView(row) {
     byPosition: Object.fromEntries(
       Object.entries(row.positions).map(([position, summary]) => [
         position,
-        `roster ${ageLine(summary)}; starting ${ageLine(summary.starters)}`,
+        // Null when a best ball team's starters are not known: `startingLineupAge` says why.
+        `roster ${ageLine(summary)}${summary.starters ? `; starting ${ageLine(summary.starters)}` : ''}`,
       ]),
     ),
     starterPoints: row.production.totalPoints,
@@ -156,6 +158,7 @@ export function futureStockView({ teams, rosterWindow, pickCapital, draftOrder =
     window: {
       ageBands: rosterWindow.bands,
       weeksCovered: rosterWindow.weeksCovered,
+      ...(rosterWindow.startersBasis ? { startersBasis: rosterWindow.startersBasis } : {}),
       basis:
         "Ages are each player's age today. `starterPointsByAgeBand` splits the points each team's starters " +
         'scored in `weeksCovered` by the age of the player who scored them; bench points are not counted, ' +
