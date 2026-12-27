@@ -484,6 +484,7 @@ async function commandDoctor(config) {
     for (const line of describeDraftOrder(config.rookieDraft.order, {
       teamCount: teams.length,
       playoffTeams: league.playoffTeams,
+      noPlayoffs: league.noPlayoffs,
       rounds: config.rookieDraft.rounds ?? null,
     })) {
       say(`  ${line}`);

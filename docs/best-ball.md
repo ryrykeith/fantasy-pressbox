@@ -122,7 +122,8 @@ Run on the checked league with the code at `e7aa5db`:
   printed as each team's starters and its total as the points so far.
 - **Records rebuilt from saved weeks are empty.** `playoff_week_start: 0` is
   read as "playoffs began in week 0", so 0 of 15 weeks count. This affects any
-  league without playoffs, not only best ball.
+  league without playoffs, not only best ball. (Closed: `noPlayoffs`,
+  `docs/sleeper-data.md`, "Playoff brackets".)
 - **The rooting report leaves the league out**, on purpose and says so. Whether
   a reader's complaint is about this, or about a league the flag missed, is
   **not known**.

@@ -51,6 +51,7 @@ function roundOfWeek(league, week) {
  * in the order an operator would want to hear about it.
  */
 function whyNoBracketWeek({ brackets, league, week }) {
+  if (league?.noPlayoffs) return 'This league has no playoffs, so it has no bracket.';
   const start = league?.playoffWeekStart;
   if (!Number.isInteger(start)) return 'The league does not report the week its playoffs start.';
   if (!Number.isInteger(week) || week < start) return `Week ${week} is before the playoffs, which start in week ${start}.`;

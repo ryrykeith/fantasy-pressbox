@@ -8,7 +8,7 @@
 import { futurePickOwnership, isFuturePick } from './league/draftCapital.mjs';
 import { DEFAULT_PROVIDER, openProvider, providerDisplayName, providerInstance, providerOf } from './providers.mjs';
 import { projectDraftOrder, projectedDraftSeason } from './analysis/draftOrder.mjs';
-import { isProjectableDraftOrder } from './rookieDraft.mjs';
+import { isProjectableDraftOrder, noPlayoffsDraftOrderReason } from './rookieDraft.mjs';
 import { analyzeWeek, withLegalBenchPain } from './analysis/week.mjs';
 import { buildEliminationLedger } from './analysis/elimination.mjs';
 import { buildDangerBoard } from './analysis/danger.mjs';
@@ -1110,7 +1110,8 @@ export function readByeExposure({
  * The projected rookie draft order (src/analysis/draftOrder.mjs) for the draft
  * this season's standings decide, or null when there is none to project: a
  * format without future picks, no projectable rule declared in
- * config/rookie-draft.yml, or a league that does not report its playoff field.
+ * config/rookie-draft.yml, a league that does not report its playoff field, or
+ * a rule that splits teams on playoffs the league does not play.
  * Null rather than a refusal, because every week's snapshot calls this and an
  * undeclared rule must not stop a recap; an edition that needs the order
  * calls requireDraftOrderRule itself and refuses there.
@@ -1119,7 +1120,8 @@ export function readDraftOrder({ league, teams, config = null, tradedPicks = [] 
   const rule = config?.rookieDraft?.order ?? null;
   if (!holdsFutureDraftCapital(league)) return null;
   if (!isProjectableDraftOrder(rule)) return null;
-  if (!Number.isInteger(league.playoffTeams) || league.playoffTeams < 1) return null;
+  if (noPlayoffsDraftOrderReason(rule, league)) return null;
+  if (!league.noPlayoffs && (!Number.isInteger(league.playoffTeams) || league.playoffTeams < 1)) return null;
   const picks = futurePickOwnership({
     tradedPicks,
     rosterIds: teams.map((team) => team.rosterId),
@@ -1282,7 +1284,8 @@ export function isSettledSnapshot(snapshot, league) {
  * transactions come from the raw bundle saved beside it, read as WeekData. The
  * projected draft order may be computed now: a snapshot written before the
  * order was recorded has none, and computing it from today's standings is what
- * every edition did before this rule. A bench pain award saved before it
+ * every edition did before this rule. The same goes for an order saved with a
+ * playoff line for a league that has no playoffs. A bench pain award saved before it
  * checked positions is worked out again from the week's own records
  * (week.mjs#withLegalBenchPain). Nothing is written, and `kept` says so.
  */
@@ -1298,7 +1301,8 @@ async function readSettledWeek({ provider, store, assets, league, teams, players
     teams,
     players,
   });
-  const draftOrder = snapshot.draftOrder ?? readDraftOrder({ league, teams, config, tradedPicks });
+  const savedOrder = league.noPlayoffs && !snapshot.draftOrder?.noPlayoffs ? null : snapshot.draftOrder;
+  const draftOrder = savedOrder ?? readDraftOrder({ league, teams, config, tradedPicks });
   return {
     // A multi-week week's snapshot has no analysis, only the marker.
     analysis: withLegalBenchPain(snapshot.analysis, league.startingSlots) ?? null,

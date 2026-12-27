@@ -205,6 +205,25 @@ round-1 winner; one round-2 row fed by the two round-1 losers; and two
 round-3 rows. The winners bracket's byes went to seeds 1 and 2, the losers
 bracket's to the two lowest seeds.
 
+**A league with no playoffs** sends `playoff_week_start` 0. Observed on one
+league: both bracket endpoints answered `null`, every team was paired through
+week 18, and `playoff_teams` was still 6. `normalizeLeague` tells three cases
+apart:
+
+| `playoff_week_start` | `playoffWeekStart` | `noPlayoffs` |
+|---|---|---|
+| a week | that week | `false` |
+| `0` | `null` | `true`: the league plays none |
+| missing | `null` | `false`: not known |
+
+With `noPlayoffs`, records count every week, no bracket is requested, and no
+seed or playoff field is given. `playoffTeams` still holds what Sleeper sends
+and means nothing. A rookie draft order that splits teams on the playoffs is
+refused with that reason; one that orders every team together still works. The
+tank watch needs a declared start week, since there is no playoff start to
+halve the season by. Such a league's season is taken to be over when Sleeper's
+`status` is `complete`.
+
 Two things are **not known**, and nothing in the code assumes either:
 
 - **`p`** appears on rows but is not in Sleeper's documentation. In both

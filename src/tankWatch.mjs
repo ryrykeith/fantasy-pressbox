@@ -12,7 +12,7 @@
  */
 import { draftOrderMovement, pickLabel, roundOrderInWords } from './analysis/draftOrder.mjs';
 import { formatRecord } from './analysis/standings.mjs';
-import { DRAFT_ORDER_CONFIG_FILE, draftOrderInWords, requireDraftOrderRule } from './rookieDraft.mjs';
+import { DRAFT_ORDER_CONFIG_FILE, draftOrderInWords, noPlayoffsDraftOrderReason, requireDraftOrderRule } from './rookieDraft.mjs';
 import { prospectBoardUnavailable } from './prospectBoard.mjs';
 
 /** The edition's task name, and the command that builds it. */
@@ -56,6 +56,12 @@ export function parseTankWatchStartWeek(value, { source = TANK_WATCH_START_WEEK_
  */
 export function resolveTankWatchStartWeek({ declared, league }) {
   if (declared) return { week: declared, source: 'declared' };
+  if (league?.noPlayoffs) {
+    throw new Error(
+      'This league has no playoffs, so there is no playoff start to work out the middle of the season from. ' +
+        `Set ${TANK_WATCH_START_WEEK_KEY} to the first week a tank watch should cover.`,
+    );
+  }
   const playoffWeekStart = league?.playoffWeekStart;
   if (!Number.isInteger(playoffWeekStart) || playoffWeekStart < 2) {
     throw new Error(
@@ -83,17 +89,20 @@ const NOT_DYNASTY_BECAUSE = {
  *
  * @param formatType the league's format, or null when not yet known
  * @param rule       config.rookieDraft.order
+ * @param league     the opened league, or null before it is open
  * @param week       the completed week the edition is about, or null
  * @param startWeek  from resolveTankWatchStartWeek, or null
  * @param early      the operator asked to run it before the start week
  */
-export function refuseTankWatch({ formatType, rule, week = null, startWeek = null, early = false }) {
+export function refuseTankWatch({ formatType, rule, league = null, week = null, startWeek = null, early = false }) {
   if (formatType && formatType !== 'dynasty') {
     const because = NOT_DYNASTY_BECAUSE[formatType] ?? `this is a ${formatType} league, with no rookie draft.`;
     throw new Error(`\`${TANK_WATCH_TASK}\` is a dynasty edition: ${because}`);
   }
 
   requireDraftOrderRule(rule);
+  const noPlayoffsReason = noPlayoffsDraftOrderReason(rule, league);
+  if (noPlayoffsReason) throw new Error(noPlayoffsReason);
 
   if (week !== null && startWeek && week < startWeek.week && !early) {
     const where =

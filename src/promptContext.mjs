@@ -704,8 +704,8 @@ function teamStandingView(team, seeds, headToHead) {
   };
 }
 
-/** Current seeds where the league seeds by wins then points for, else null (the seed is not known). */
-const seedsFor = (league, teams) => (seedsByWinsThenPointsFor(league) ? currentSeeds(teams) : null);
+/** Current seeds where the league seeds by wins then points for, else null (not known, or no playoffs to seed). */
+const seedsFor = (league, teams) => (!league.noPlayoffs && seedsByWinsThenPointsFor(league) ? currentSeeds(teams) : null);
 
 /**
  * What a starter was ranked on. Ranked on points per rostered game (no
@@ -1884,8 +1884,9 @@ export function buildContext({
       // rank first also decides who is favoured in a preview and who explains
       // a recap. Empty for a league that scores ordinarily.
       positionalValue: describePositionalValue(league.format?.scoring),
-      playoffTeams: league.playoffTeams,
+      playoffTeams: league.noPlayoffs ? null : league.playoffTeams,
       playoffWeekStart: league.playoffWeekStart,
+      ...(league.noPlayoffs ? { noPlayoffs: true } : {}),
       // Only where records are printed and count it: absent in any other league.
       ...(league.medianGame && headToHead ? { medianGame: MEDIAN_GAME_IN_WORDS } : {}),
       // How long the league itself has run, apart from this publication.
@@ -2924,7 +2925,18 @@ function describeProviderGaps({ context, league, players, capabilities, provider
     });
   }
 
-  if (!seedsByWinsThenPointsFor(league)) {
+  // A guillotine league has no playoffs either way: its last team standing wins.
+  if (league.noPlayoffs && !hasEliminations(context.league.format)) {
+    missing.push({
+      field: 'playoffField',
+      why:
+        'This league has no playoffs: every week is an ordinary week, so there is no playoff field, seed, bracket ' +
+        'or title game. How it decides a champion is not known.',
+      instruction:
+        'Do not mention a playoff race, a playoff line, a seed, a clinched place, an elimination from the playoffs ' +
+        'or a title game, and name no champion. Where the task asks about the playoffs, leave that part out.',
+    });
+  } else if (!seedsByWinsThenPointsFor(league)) {
     const rule = SEEDING_IN_WORDS[league.playoffSeeding];
     missing.push({
       field: 'playoffField',

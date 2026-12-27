@@ -59,6 +59,7 @@ test('the fixture league normalizes to the shared League shape', () => {
     reserveSlots: 1,
     playoffTeams: 6,
     playoffWeekStart: 14,
+    noPlayoffs: false,
     medianGame: false,
     bestBall: false,
     playoffSeeding: 'head_to_head_record',

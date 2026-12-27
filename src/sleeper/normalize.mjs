@@ -258,7 +258,12 @@ export function normalizeLeague(league, { declaredFormatType = null } = {}) {
     taxiSlots: settings.taxi_slots ?? 0,
     reserveSlots: settings.reserve_slots ?? 0,
     playoffTeams: settings.playoff_teams ?? null,
-    playoffWeekStart: settings.playoff_week_start ?? null,
+    // Sleeper sends 0 for a league that plays no playoffs, which is not a week
+    // (docs/sleeper-data.md, "Playoff brackets"). Null is then "none" when
+    // `noPlayoffs` is true, and "not known" when it is false. `playoffTeams`
+    // is as Sleeper sends it either way: it means nothing with no playoffs.
+    playoffWeekStart: settings.playoff_week_start || null,
+    noPlayoffs: settings.playoff_week_start === 0,
     // 0 is one week per playoff round, the only kind the bracket is read for
     // (src/analysis/bracket.mjs); Sleeper's other values are not modelled.
     playoffRoundType: settings.playoff_round_type ?? null,

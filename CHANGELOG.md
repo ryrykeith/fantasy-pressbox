@@ -5,6 +5,16 @@ also tagged `v<version>` with a GitHub release.
 
 ## Unreleased
 
+- **Fixed**: a Sleeper league with no playoffs is read as having none. Its
+  playoffs were taken to start before week 1, so an edition built for a past
+  week had no records.
+  - Records count every week, no bracket is looked up, and editions are told not
+    to write about seeds or a playoff race.
+  - The tank watch and the rookie draft order say the league has no playoffs. A
+    draft order that puts every team in one group still works. One that splits
+    teams on the playoffs cannot be projected.
+  - The tank watch needs a declared start week (`start_week` in
+    `config/rookie-draft.yml`) in such a league.
 - **Fixed**: a team with a tie now shows it in every record. Standings, recap
   games and preview matchups printed wins and losses only, so a 5-1-1 team read
   5-1. Standings also count a tie as half a win when ordering teams, as playoff

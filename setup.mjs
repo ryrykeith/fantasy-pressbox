@@ -522,7 +522,7 @@ async function askLeagueFolder(leagueName) {
 
 /** The rookie draft settings for a dynasty league: the text to write, or null to leave the file alone. */
 async function askRookieDraft({ draftPath, league, leagueName }) {
-  const sizes = { teamCount: league.teamCount, playoffTeams: league.playoffTeams };
+  const sizes = { teamCount: league.teamCount, playoffTeams: league.playoffTeams, noPlayoffs: league.noPlayoffs };
   let current = null;
   if (existsSync(draftPath)) {
     try {

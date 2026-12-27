@@ -664,6 +664,9 @@ export async function prepareEdition({
   const { week, source } = await resolveWeek({ client, league, config, requested: requestedWeek, offset });
   const isTransactionEdition = TRANSACTION_TASKS.includes(task);
   if (isTankWatch) {
+    // Before a start week is worked out: no start week helps a rule that
+    // splits on playoffs the league does not play.
+    if (league.noPlayoffs) refuseTankWatch({ formatType: league.format.type, rule: config.rookieDraft.order, league });
     refuseTankWatch({
       formatType: league.format.type,
       rule: config.rookieDraft.order,

@@ -1045,7 +1045,8 @@ only.
 
 `captureWeek` writes the projection into the week's snapshot as `draftOrder`.
 It is absent when the format has no future picks, when no projectable rule
-is declared, or when the league does not report its playoff field. An
+is declared, when the league does not report its playoff field, or when the
+rule splits teams on playoffs the league does not play (`noPlayoffs`). An
 undeclared rule never fails an unrelated edition. `draftOrderMovement`
 compares the projection with an earlier week's saved one, so movement is read
 from history rather than recomputed from today's standings. The saved
@@ -1060,7 +1061,8 @@ snapshot's `teams`.
 (through `requireDraftOrderRule`), and a week before the start week unless
 `--early` is passed. The start week is `tank_watch.start_week` in
 `config/rookie-draft.yml`, or the regular season's midpoint
-(`resolveTankWatchStartWeek`). `prepareEdition` (`src/edition.mjs`) runs the gate twice: before the provider is
+(`resolveTankWatchStartWeek`). A league with no playoffs has no midpoint, so it
+needs the start week declared. `prepareEdition` (`src/edition.mjs`) runs the gate twice: before the provider is
 contacted, with the declared format, and again with the resolved format and
 week. `buildPrompt` refuses as well, as a second line of defence.
 
