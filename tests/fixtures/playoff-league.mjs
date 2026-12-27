@@ -224,6 +224,7 @@ const WEEK_14_MATCHUPS = TEAMS.map((team, index) => ({
  * it does not serve is an error, so a test cannot reach the network.
  * `asked` collects every URL. `winnersBracket` and `losersBracket` replace
  * the brackets served (bracketsAfterRound1 gives them once week 15 is scored).
+ * `settings` adds league settings, and `recordOf(team)` replaces each record.
  */
 export function installFakeSleeper({
   week15Points = () => 0,
@@ -231,15 +232,20 @@ export function installFakeSleeper({
   winnersBracket = WINNERS_BRACKET,
   losersBracket = LOSERS_BRACKET,
   lastScoredLeg = LEAGUE.lastScoredWeek,
+  settings = {},
+  recordOf = (team) => team.record,
 } = {}) {
   const BASE = 'https://api.sleeper.app/v1';
   const league = `/league/${LEAGUE.id}`;
   const routes = {
     '/state/nfl': { season: '2026', season_type: 'regular', week: 15, leg: 15 },
     '/players/nfl': {},
-    [league]: { ...RAW_LEAGUE, settings: { ...RAW_LEAGUE.settings, last_scored_leg: lastScoredLeg } },
+    [league]: { ...RAW_LEAGUE, settings: { ...RAW_LEAGUE.settings, last_scored_leg: lastScoredLeg, ...settings } },
     [`${league}/users`]: RAW_USERS,
-    [`${league}/rosters`]: RAW_ROSTERS,
+    [`${league}/rosters`]: RAW_ROSTERS.map((roster, index) => ({
+      ...roster,
+      settings: { ...roster.settings, ...recordOf(TEAMS[index]) },
+    })),
     [`${league}/traded_picks`]: [],
     [`${league}/drafts`]: [],
     [`${league}/winners_bracket`]: winnersBracket,

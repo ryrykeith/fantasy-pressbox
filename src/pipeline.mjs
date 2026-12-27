@@ -29,7 +29,7 @@ import {
   normalizeMarketValues,
   snapshotIdSpace,
 } from './fantasycalc/client.mjs';
-import { capabilityGap, hasEliminations, hasFutureDraftCapital } from './format.mjs';
+import { capabilityGap, hasEliminations, hasFutureDraftCapital, hasMatchups } from './format.mjs';
 import {
   marketSavedDuring,
   namesAsOfWeek,
@@ -274,15 +274,27 @@ export function readSavedWeek({ store, assets, league, teams = [], players = {},
  *
  * → `{ week, recordsThrough, teams, players, transactions (null when the
  *   week's raw bundle is not on disk), otherNames, missingWeeks,
+ *   unscoredWeeks (the missing weeks that lack only a team's score),
  *   liveSnapshot (whether the week's own snapshot was captured at the time) }`
  */
 export function readLeagueAsOf({ store, assets, league, teams, players, week, forwardLooking = false }) {
   const recordsThroughWeek = forwardLooking ? week - 1 : week;
   const snapshot = store.loadSnapshot(league.season, week);
+  // A format with no matchups has no records to add a median result to.
+  const medianGame = Boolean(league.medianGame) && hasMatchups(league.format);
   const records = recordsThrough({
     snapshots: store.loadSnapshotsThrough(league.season, recordsThroughWeek),
     throughWeek: recordsThroughWeek,
     playoffWeekStart: league.playoffWeekStart,
+    medianGame,
+    weekScores: medianGame
+      ? new Map(
+          savedWeeks({ store, assets, league, throughWeek: recordsThroughWeek }).map(({ week: saved, rosters }) => [
+            saved,
+            rosters.map(({ rosterId, points }) => ({ rosterId, points })),
+          ]),
+        )
+      : null,
   });
   // Ages on the week's kickoff and, where the week's live snapshot recorded
   // them, the NFL teams players were on then; no injury tag of today's.
@@ -305,6 +317,7 @@ export function readLeagueAsOf({ store, assets, league, teams, players, week, fo
     transactions: weekData ? weekData.transactions : null,
     otherNames: otherNamesThrough({ history, week, teams: teamsThen }),
     missingWeeks: records.missingWeeks,
+    unscoredWeeks: records.unscoredWeeks,
     liveSnapshot: Boolean(snapshot) && !snapshot.backfilled,
   };
 }

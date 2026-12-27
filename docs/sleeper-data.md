@@ -56,6 +56,21 @@ Sleeper stores points as an integer plus a separate hundredths field:
 whole pairing rule. A null `matchup_id` means the team has no opponent that
 week; those are reported as unpaired rather than dropped.
 
+### The weekly median
+
+`league.settings.league_average_match` is `1` when each team also gets a win or
+a loss every regular-season week against the median of that week's scores.
+`normalizeLeague` reads it as `medianGame`, true only for `1`.
+
+Sleeper's own `wins`, `losses` and `ties` count both results, so a record
+totals two a week. **Checked 2026-12-26** on one 12-team league: adding a
+result against the week's median (the mean of the middle two scores) to each
+regular-season week's matchup result gave Sleeper's record for all 12 teams.
+
+Two cases are **not known**, and `recordsThrough` (`src/asOfWeek.mjs`) assumes
+an answer for each: a score equal to the median is a tie, and a team with no
+opponent still gets a median result.
+
 ### Lineups
 
 - `starters` — an array of player IDs, **positionally aligned with the

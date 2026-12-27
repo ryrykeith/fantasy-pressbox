@@ -1722,6 +1722,12 @@ function unpairedStatus(rosterId, playoff) {
   return { status: 'unknown' };
 }
 
+/** `league.medianGame`, for a league whose records also count a weekly result against the median. */
+const MEDIAN_GAME_IN_WORDS =
+  "Besides its matchup, each team gets a result against the league's median score every regular-season week: a win " +
+  'above it, a loss below it. A record counts two results a week, so its total is not the number of weeks or ' +
+  'matchups played, and a gap of two wins can be one week.';
+
 /**
  * `context.writtenAfterTheFact` for a past week's edition: its week, the last
  * week scored when it was built, and the moment it is written as of — the end
@@ -1880,6 +1886,8 @@ export function buildContext({
       positionalValue: describePositionalValue(league.format?.scoring),
       playoffTeams: league.playoffTeams,
       playoffWeekStart: league.playoffWeekStart,
+      // Only where records are printed and count it: absent in any other league.
+      ...(league.medianGame && headToHead ? { medianGame: MEDIAN_GAME_IN_WORDS } : {}),
       // How long the league itself has run, apart from this publication.
       // An unknown one also gets a `leagueHistory` entry in `unavailable`.
       ...(leagueHistory ? { history: leagueHistoryView(leagueHistory) } : {}),

@@ -34,6 +34,14 @@ also tagged `v<version>` with a GitHub release.
     first kickoff.
   - If your league folder has its own `prompts/weekly-preview.md`, copy the new
     "The week has already begun" section and the opening paragraph into it.
+- **Fixed: leagues that also play the weekly median** (Sleeper's extra result
+  each week against the league's median score).
+  - A past week's edition counts both results, so its records match the ones
+    Sleeper showed after that week.
+  - Playoff previews and recaps carry seeds. They were left out because two
+    results a week read as playoff games counted into the record.
+  - The prompt says that a record counts two results a week. Other leagues'
+    prompts are unchanged.
 
 ## 0.4.0
 

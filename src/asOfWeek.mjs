@@ -60,6 +60,43 @@ function regularSeasonThrough(throughWeek, playoffWeekStart) {
 const twoDecimals = (n) => Number(n.toFixed(2));
 
 /**
+ * Each roster's result against the median of one week's scores (the mean of
+ * the middle two for an even number of them): above it 'W', below it 'L',
+ * equal 'T'. Null when a score is missing, since the median is then not known.
+ *
+ * Sleeper does not document two cases, so both are assumptions: a score equal
+ * to the median is a tie here, and a team with no opponent that week still
+ * gets its result, its score counting toward the median like any other.
+ *
+ * Compared as whole hundredths, doubled, so the mean of two scores is exact.
+ */
+function medianResults(scores) {
+  if (!scores?.length || scores.some(({ points }) => typeof points !== 'number')) return null;
+  const hundredths = ({ points }) => Math.round(points * 100);
+  const sorted = scores.map(hundredths).sort((a, b) => a - b);
+  const doubledMedian = sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)];
+  return scores.map((score) => {
+    const against = 2 * hundredths(score) - doubledMedian;
+    return { rosterId: score.rosterId, result: against > 0 ? 'W' : against < 0 ? 'L' : 'T' };
+  });
+}
+
+/**
+ * Every roster's score as a snapshot's analysis holds them, for a week whose
+ * raw bundle is not on disk. Null when a team had no opponent: the analysis
+ * names it but does not keep its score.
+ */
+function analysisScores(analysis) {
+  return analysis.unpairedRosterIds?.length ? null : (analysis.teamWeeks ?? []);
+}
+
+function addResult(record, result) {
+  if (result === 'W') record.wins += 1;
+  else if (result === 'L') record.losses += 1;
+  else if (result === 'T') record.ties += 1;
+}
+
+/**
  * Each roster's record and points through `throughWeek`, counted from the
  * saved weeks' results.
  *
@@ -69,10 +106,24 @@ const twoDecimals = (n) => Number(n.toFixed(2));
  * saved as not played had no games and counts nothing. `potentialPoints` is
  * null for a roster with a week whose best lineup could not be known.
  *
+ * With `medianGame` (the league's flag) each counted week also gives every team
+ * a result against the week's median score; points are still counted once.
+ * `weekScores` is then each week's scores as the provider reported them,
+ * `Map<week, [{ rosterId, points }]>`: an analysis reads a missing score as 0
+ * and leaves out a team with no opponent, so it is used only for a week the
+ * map lacks. A week with a score missing cannot be counted either: it is in
+ * `missingWeeks`, and in `unscoredWeeks` to say why.
+ *
  * → `{ byRosterId: Map<rosterId, { record, pointsFor, pointsAgainst,
- *   potentialPoints }>, countedWeeks, missingWeeks }`
+ *   potentialPoints }>, countedWeeks, missingWeeks, unscoredWeeks }`
  */
-export function recordsThrough({ snapshots, throughWeek, playoffWeekStart = null }) {
+export function recordsThrough({
+  snapshots,
+  throughWeek,
+  playoffWeekStart = null,
+  medianGame = false,
+  weekScores = null,
+}) {
   const last = regularSeasonThrough(throughWeek, playoffWeekStart);
   const byWeek = new Map((snapshots ?? []).map((snapshot) => [snapshot.week, snapshot]));
   const byRosterId = new Map();
@@ -89,6 +140,7 @@ export function recordsThrough({ snapshots, throughWeek, playoffWeekStart = null
   };
   const countedWeeks = [];
   const missingWeeks = [];
+  const unscoredWeeks = [];
   for (let week = 1; week <= last; week += 1) {
     const snapshot = byWeek.get(week);
     if (!snapshot || (snapshot.played && !snapshot.analysis)) {
@@ -96,12 +148,19 @@ export function recordsThrough({ snapshots, throughWeek, playoffWeekStart = null
       continue;
     }
     if (!snapshot.played) continue;
+    const againstMedian = medianGame
+      ? medianResults(weekScores?.get(week) ?? analysisScores(snapshot.analysis))
+      : [];
+    if (!againstMedian) {
+      missingWeeks.push(week);
+      unscoredWeeks.push(week);
+      continue;
+    }
     countedWeeks.push(week);
+    for (const { rosterId, result } of againstMedian) addResult(entryFor(rosterId).record, result);
     for (const side of snapshot.analysis.teamWeeks ?? []) {
       const entry = entryFor(side.rosterId);
-      if (side.result === 'W') entry.record.wins += 1;
-      else if (side.result === 'L') entry.record.losses += 1;
-      else if (side.result === 'T') entry.record.ties += 1;
+      addResult(entry.record, side.result);
       entry.pointsFor += side.points ?? 0;
       entry.pointsAgainst += side.opponentPoints ?? 0;
       entry.potentialPoints =
@@ -115,7 +174,7 @@ export function recordsThrough({ snapshots, throughWeek, playoffWeekStart = null
     entry.pointsAgainst = twoDecimals(entry.pointsAgainst);
     if (entry.potentialPoints !== null) entry.potentialPoints = twoDecimals(entry.potentialPoints);
   }
-  return { byRosterId, countedWeeks, missingWeeks };
+  return { byRosterId, countedWeeks, missingWeeks, unscoredWeeks };
 }
 
 /**
