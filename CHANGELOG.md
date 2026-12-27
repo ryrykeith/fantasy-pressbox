@@ -3,10 +3,11 @@
 Every published version of `fantasy-pressbox`, newest first. Each release is
 also tagged `v<version>` with a GitHub release.
 
-## Unreleased
+## 0.5.0
 
-- **Changed: power rankings, previews, recaps and trade reports are now short by
-  default.** Add `--length full` for the longer posts, which are unchanged.
+- **Short editions by default**: power rankings, previews, recaps and trade
+  reports are now short. Add `--length full` for the longer posts, which are
+  unchanged.
   - `--length` is for that run only, and `catch-up` reads it too. An `imessage`
     edition is always full.
   - If your league folder has its own copy of an edition's prompt file, it still
@@ -23,30 +24,6 @@ also tagged `v<version>` with a GitHub release.
     each side got.
   - The playoff, rivalry, week-already-begun and grading rules are the same in
     both lengths.
-  - For people building on `fantasy-pressbox/core`: a short reply can be drawn as
-    image cards. `prepareEdition` also returns `cardFacts`, and the new
-    `replyCards(reply, { task, context, cardFacts })` gives one card per team,
-    game or side of a two-team trade, plus a cover for rankings and a deal card
-    for trades. The words are the reply's own, never cut. Scores and records come
-    from league data, and new ranks and predictions from the reply's JSON block.
-    Anything missing, too long or not matched comes back as a note. The shapes
-    are in `docs/plans/image-cards.md`.
-- **Fixed**: the rooting report prints when it was built and the reminder about
-  lineups on separate lines. As one line it could pass 100 columns.
-- **Fixed**: checking or recording a reply no longer slows to a crawl on one with
-  thousands of blank lines, spaces or unclosed code fences.
-- **Fixed**: a team with a tie now shows it in every record. Standings, recap
-  games and preview matchups printed wins and losses only, so a 5-1-1 team read
-  5-1. Standings also count a tie as half a win when ordering teams, as playoff
-  seeds already did.
-- **Fixed**: the bench pain award names only a swap the league's starting slots
-  allow. A one-QB league could be told a benched QB should have replaced a
-  running back.
-  - The award now goes to the swap that would have gained the most points, not
-    to the highest-scoring bench player, and says how many (`pointsGained`).
-  - An empty starting slot is called an empty slot, not "Unknown player 0".
-  - Weeks already saved are corrected as they are read. Their files are not
-    changed.
 - **Fixed**: a preview now carries each team's starting lineup, with injury
   tags, byes and empty slots marked. The prompt asked for the players who decide
   each game but never listed any, so the writer had to supply names itself.
@@ -54,9 +31,6 @@ also tagged `v<version>` with a GitHub release.
     build the preview. Build it again if lineups change before kickoff.
   - A team that has not set a lineup is named as such, and none of its players
     are mentioned.
-  - If your league folder has its own `prompts/weekly-preview.md`, take the new
-    text from the shipped one. Your copy still asks for names "from the
-    rosters", which the preview does not have.
 - **Fixed**: a preview built after the week's first game no longer says that no
   game has been played. It tells readers the week has started and gives each
   team's points so far.
@@ -66,9 +40,15 @@ also tagged `v<version>` with a GitHub release.
     the points so far.
   - The command says the week has begun. For a clean preview, run it before the
     first kickoff.
-  - If your league folder has its own `prompts/weekly-preview.md`, copy the new
-    "The week has already begun" section and the opening paragraph into it.
-- **Fixed: leagues that also play the weekly median** (Sleeper's extra result
+- **Fixed**: the bench pain award names only a swap the league's starting slots
+  allow. A one-QB league could be told a benched QB should have replaced a
+  running back.
+  - The award now goes to the swap that would have gained the most points, not
+    to the highest-scoring bench player, and says how many (`pointsGained`).
+  - An empty starting slot is called an empty slot, not "Unknown player 0".
+  - Weeks already saved are corrected as they are read. Their files are not
+    changed.
+- **Fixed**: leagues that also play the weekly median (Sleeper's extra result
   each week against the league's median score).
   - A past week's edition counts both results, so its records match the ones
     Sleeper showed after that week.
@@ -76,6 +56,35 @@ also tagged `v<version>` with a GitHub release.
     results a week read as playoff games counted into the record.
   - The prompt says that a record counts two results a week. Other leagues'
     prompts are unchanged.
+- **Fixed**: a team with a tie now shows it in every record. Standings, recap
+  games and preview matchups printed wins and losses only, so a 5-1-1 team read
+  5-1. Standings also count a tie as half a win when ordering teams, as playoff
+  seeds already did.
+- **Fixed**: checking or recording a reply no longer slows to a crawl on one with
+  thousands of blank lines, spaces or unclosed code fences.
+- **Fixed**: the rooting report prints when it was built and the reminder about
+  lineups on separate lines. As one line it could pass 100 columns.
+- **For people building on `fantasy-pressbox/core`**: a short reply can be
+  drawn as image cards. `prepareEdition` also returns `cardFacts`, and the new
+  `replyCards(reply, { task, context, cardFacts })` gives one card per team,
+  game or side of a two-team trade, plus a cover for rankings and a deal card
+  for trades. The words are the reply's own, never cut. Scores and records come
+  from league data, and new ranks and predictions from the reply's JSON block.
+  Anything missing, too long or not matched comes back as a note. The shapes
+  are in `docs/plans/image-cards.md`.
+
+**Changes for 0.4.0 users**
+
+- Power rankings, previews, recaps and trade reports are shorter unless you add
+  `--length full`.
+- All four of their shipped prompt files changed (`trade-report.md`,
+  `weekly-power-rankings.md`, `weekly-preview.md` and `weekly-recap.md`). No
+  shipped config file did.
+- If your league folder has its own copy of one, that edition keeps building
+  full and does not get the new text. Copy the shipped file again and redo your
+  edits. `weekly-preview.md` matters most: an old copy still asks for player
+  names "from the rosters", which the preview does not have.
+- Saved data is read as it is.
 
 ## 0.4.0
 
