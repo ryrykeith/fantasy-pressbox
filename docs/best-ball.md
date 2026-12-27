@@ -129,9 +129,11 @@ mentions best ball [9][10]. ESPN has published a guide to playing best ball
 not known. A library that reads both platforms writes `best_ball = FALSE` for
 every ESPN league [4]. Nothing to detect, so nothing is planned.
 
-## Recommended design
+## Design
 
 ### A setting beside the format, not a fourth format
+
+Decided by the operator, 2026-12-26.
 
 `league.bestBall`, true or false, next to `medianGame`. The format stays
 dynasty, redraft or guillotine. It is not a field of `league.format`, because
@@ -180,12 +182,13 @@ count, and the report says that.
   with one note: *best ball: his points count only if he makes the best lineup.*
 - No opponent is still `no-opponent`. The `best-ball` left-out reason goes.
 
-**How much one player should weigh is the operator's decision.** The checked
+**How much one player weighs.** Decided by the operator, 2026-12-26: the first
+choice below. The checked
 league has 17 usable players a team for 8 slots. At the league's full weight,
 17 names a side enter the report where another league adds 8 or 9, and a
 fourth-string back in the top league ranks beside a sure starter. The choices:
 
-1. **Full weight, sure starters first (recommended).** One rule to explain, and
+1. **Full weight, sure starters first (chosen).** One rule to explain, and
    the weight still means "how much this league matters". Among players with
    equal scores, those who start somewhere come first.
 2. **Half weight.** About half of a roster counts each week, so it is fair on

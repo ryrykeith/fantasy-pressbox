@@ -4,7 +4,7 @@ type: "change"
 title: "Best ball leagues"
 slug: "best-ball-leagues"
 summary: "Read that a Sleeper league is best ball, count it in the rooting report, and stop judging lineups nobody set."
-intent: "Research and design: docs/best-ball.md. Best ball is a setting beside the format (league.bestBall), not a fourth format: a best ball league is also dynasty, redraft or guillotine. The operator has not confirmed that yet, nor how much one rostered player weighs in the rooting report. Tasks 1 to 3 hold whatever the answers are. Each later task's first line says what it waits for."
+intent: "Research and design: docs/best-ball.md. Best ball is a setting beside the format (league.bestBall), not a fourth format: a best ball league is also dynasty, redraft or guillotine. The operator decided that on 2026-12-26, and that a rostered best ball player counts in the rooting report at the league's full weight. A task that waits for another branch says so in its first lines."
 acceptanceCriteria:
   - "doctor says when a league is best ball"
   - "The rooting report counts a best ball league and says a player's points may not count"
