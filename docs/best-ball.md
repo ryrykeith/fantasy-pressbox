@@ -107,8 +107,8 @@ points in every Sleeper league that rostered one.
 
 **Closed.** The solver now goes by `fantasy_positions`
 ([sleeper-data.md](sleeper-data.md#players)), and its answer is tested against
-every possible lineup on small made-up rosters. The 180 team weeks have not been
-read again since.
+every possible lineup on small made-up rosters. Read again with the fix, all 180
+team weeks match.
 
 ## What goes wrong today
 

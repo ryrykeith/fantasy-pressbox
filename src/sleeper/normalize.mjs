@@ -358,7 +358,7 @@ function positionsOf(player) {
 }
 
 /**
- * Sleeper's depth chart slot for a player:`{ position, order }` (SWR 2 is a
+ * Sleeper's depth chart slot for a player: `{ position, order }` (SWR 2 is a
  * slot receiver listed second), or null when Sleeper lists neither. It is the
  * chart as of the player file's download, not as of any past event.
  */
