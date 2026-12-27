@@ -384,6 +384,8 @@ export function normalizeLeague({ mSettings, mDraftDetail }, { leagueId, declare
     tradeDeadlineDate: deadline === undefined ? null : new Date(deadline).toISOString(),
     waiverType: faab ? 'faab' : 'rolling',
     waiverBudget: faab ? settings.acquisitionSettings.acquisitionBudget : null,
+    // Only Sleeper is read as running a guillotine league itself.
+    providerChops: null,
     format: resolveEspnFormat(settings, { declaredFormatType, startingSlots }),
   };
 }
@@ -435,6 +437,7 @@ export function normalizeTeams({ mTeam, mRoster, mSettings }) {
       seasonPointsAgainst: round2(overall.pointsAgainst),
       seasonPotentialPoints: null,
       waiverBudgetUsed: faab ? team.transactionCounter.acquisitionBudgetSpent : null,
+      choppedWeek: null,
       playerIds: lineup.playerIds,
       starterIds: lineup.starterIds,
       taxiIds: [],

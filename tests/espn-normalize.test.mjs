@@ -39,6 +39,7 @@ test('the fixture league normalizes to the shared League shape', () => {
   const { format, ...rest } = normalized;
   assert.deepEqual(rest, {
     provider: 'espn',
+    providerChops: null,
     id: PUBLIC_LEAGUE_ID,
     name: 'Fixture Pressbox League',
     season: '2026',
@@ -310,6 +311,7 @@ test('the fixture teams normalize to the shared Team shape', () => {
     seasonPointsAgainst: 576.07,
     seasonPotentialPoints: null,
     waiverBudgetUsed: 0,
+    choppedWeek: null,
     playerIds: ['9000001', '9000002', '9000003', '9000004', '9000005', '9000006', '9000007', '9000008', '9000009'],
     // Lined up with startingSlots: QB, RB, WR, TE, DEF, K, FLEX.
     starterIds: ['9000001', '9000002', '9000004', '9000005', '9000007', '9000006', '9000003'],
@@ -317,6 +319,11 @@ test('the fixture teams normalize to the shared Team shape', () => {
     reserveIds: [],
   });
   assert.equal(teams.find((t) => t.rosterId === 3).waiverBudgetUsed, 12);
+});
+
+test('an ESPN league and its teams never say the provider chops', () => {
+  assert.equal(league().providerChops, null);
+  assert.ok(normalizeTeams(views()).every((team) => team.choppedWeek === null));
 });
 
 test('a rolling-waiver league reports no budget used', () => {

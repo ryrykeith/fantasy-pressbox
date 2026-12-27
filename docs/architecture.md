@@ -68,10 +68,13 @@ next. A real environment variable still overrides the file.
 
 `init` makes the folder and runs `setup.mjs` in it. Setup asks for the league
 (confirmed against the provider at entry, through `lookupLeague`), declares the format (Sleeper's reading is
-offered first, but guillotine can only be chosen), shows the scoring profile
-back, then asks what that format needs: a dynasty league's rookie draft order
-from common presets, its later-round order and tank watch start week; a
-guillotine league gets the empty `guillotine.yml` ledger. Every answer is read
+offered first; it is guillotine when Sleeper runs the league as Chopped, and a
+guillotine league run by hand has to be chosen; when `.env` already declares
+something else for a Chopped league, that stays the default and setup says the
+two differ), shows the scoring profile back, then asks what that format needs:
+a dynasty league's rookie draft order from common presets, its later-round
+order and tank watch start week; a guillotine league gets the empty `guillotine.yml` ledger, which setup says is
+only for corrections when Sleeper reports the chops. Every answer is read
 by the parser `loadConfig` uses (`src/init.mjs`), the rookie draft file is read
 back through them before it is written, and the finished folder is loaded with
 `loadConfig` before setup reports success. It never writes a prospect board:
@@ -264,7 +267,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/fantasycalc/client.mjs` | FantasyCalc trade values: query from the league's format and scoring, fetch, normalize. FantasyCalc field names stop here, as Sleeper's stop at `src/sleeper/` |
 | `src/eliminationReport.mjs` | The elimination ledger as `doctor` prints it |
 | `src/scoringReport.mjs` | The scoring-profile lines `doctor` prints |
-| `src/inspect.mjs` | `inspectLeague` and `inspectLeagueFile`: one status report for `doctor` and the website. No `node:` imports |
+| `src/inspect.mjs` | `inspectLeague` and `inspectLeagueFile`: one status report for `doctor` and the website. `format.detected` can be `guillotine` (a league Sleeper runs as Chopped); with nothing declared, the weekly editions are then the survival ones. No `node:` imports |
 | `src/storeCore.mjs` | The store's methods (raw, snapshots, rankings, predictions, market values, tank watch, imported league, and each recorded edition's whole reply) over a back end, and `createMemoryStore`. No `node:` imports |
 | `src/leagueFile.mjs` | The league file: one versioned JSON file holding a league's history and settings, which the website and the CLI share ([The league file](#the-league-file)). Schema, validator, migration, the folder mapping both ways, and the stripping of people from saved ESPN pages. No `node:` imports |
 | `src/leagueFolder.mjs` | The disk half of `export-league` and `import-league`: reads a league folder's files (only those the mapping reads) and writes a league file's folder without overwriting anything |
@@ -427,11 +430,20 @@ to how it scores. The two are orthogonal and are modelled separately:
 ```
 
 Format has to be **declared as well as detected**. Sleeper reports enough to
-recognise dynasty (`settings.type == 2`, or a taxi squad) and redraft, but a
-guillotine league is run by manual commissioner action — the API still
-describes an ordinary head-to-head league. So a declaration always wins,
-detection is the fallback, and `source` records which happened so `doctor` can
-tell the user whether the tool was told or guessed.
+recognise dynasty (`settings.type == 2`, or a taxi squad), redraft, and the
+guillotine leagues it runs itself (Chopped: `settings.type == 3` with
+eliminations on). A guillotine league run by manual commissioner action, or a
+Chopped league with eliminations off, still looks like an ordinary head-to-head
+league (`UNDETECTABLE_LEAGUE`). So a declaration always wins, detection is the
+fallback, and `source` records which happened so `doctor` can tell the user
+whether the tool was told or guessed. When the declaration overrides a detected
+guillotine, `prepareEdition` logs one warning naming both
+(`describeOverriddenGuillotine`) and builds what was declared.
+
+A Chopped league covered before it was detected has weeks saved as `redraft`:
+no ledger, and no scores for a team that was not paired. Those snapshots are
+never rewritten. `snapshotInFormat` in `src/pipeline.mjs` reads such a week
+again from its raw bundle each time a guillotine league needs it.
 
 A misspelled declaration is refused at config load, listing the valid values.
 Silently defaulting would mean the wrong coverage with nothing to show for it.
@@ -441,9 +453,10 @@ detection from Sleeper is `detectFormatType` in `src/sleeper/normalize.mjs`.
 
 #### Formats that play no matchups
 
-Sleeper pairs every league into matchups, including the formats that never play
-one: a guillotine league scores each roster on its own and eliminates the lowest,
-but the API still reports pairings, and those pairings mean nothing.
+A guillotine league scores each roster on its own and eliminates the lowest. In
+one run by hand on an ordinary Sleeper league the API still reports pairings, and
+those pairings mean nothing. (In a league Sleeper runs as Chopped, every team has
+a `matchup_id` of its own, so nobody is paired.)
 
 They are **discarded, not ignored**. `hasMatchups(format)` in `src/format.mjs` is
 the single answer to whether the pairings are real, and two places act on it:
@@ -469,12 +482,15 @@ both editions are *about* a game, so a guillotine league leaves them with
 nothing to describe, not just fewer facts to describe it with. Rather than
 generate a thin, confused edition, both commands refuse outright.
 
-Two lines of defence, both keyed off `hasMatchups`/the declared format:
+Two lines of defence:
 
-- `refuseOrdinaryEditionInGuillotineLeague` in `src/edition.mjs` runs first, before any
-  Sleeper call or file write. It only needs `config.leagueFormat`: guillotine
-  can never be *detected* (see above), so a declaration is the only way it is
-  ever true, and checking it costs nothing.
+- `refuseOrdinaryEditionInGuillotineLeague` in `src/edition.mjs` runs twice in
+  `prepareEdition`, as `refuseTankWatch` does. A declared format
+  (`config.leagueFormat`) is refused before the provider is contacted. The
+  resolved `league.format.type` is checked once the league is open, before a
+  week is captured or a file written. With nothing declared, the first check
+  refuses nothing. `catch-up` has the league open when it plans its editions,
+  so it reads the resolved format too.
 - `buildPrompt` in `src/promptContext.mjs` checks again against the resolved
   `context.league.format`, in case some other caller reaches it directly and
   skips the CLI guard.
@@ -498,11 +514,11 @@ preview. `prompts/survival-preview.md` is registered in `TASK_PROMPTS` as
 
 It is guarded in both directions, mirroring the matchup guard exactly:
 `refuseSurvivalEditionWithoutEliminations` in `src/edition.mjs` refuses it before
-any work begins for a league that is not declared guillotine, and `buildPrompt`
-refuses again from the resolved format via `ELIMINATION_ONLY_TASKS`. The CLI
-guard can read the declaration alone for the same reason the matchup one can:
-guillotine is the only format anyone is chopped out of and it can never be
-detected, so an undeclared league is definitively not one.
+the provider is contacted for a league declared as another format, and once the
+league is open for one whose resolved format is not guillotine. `buildPrompt`
+refuses again from the resolved format via `ELIMINATION_ONLY_TASKS`. So an
+undeclared league that is not guillotine is read once before its refusal, and
+no week is captured or file written.
 
 Its facts are the ones the format actually turns on, and all of them come from
 analysis that already existed:
@@ -703,32 +719,45 @@ week. In a guillotine league it shrinks, and "who is still in this league" is
 the question every edition is built on — get it wrong and the publication
 reports on teams that are not in the league any more.
 
-Sleeper has no elimination field. Commissioners run the format by hand: each
-week they remove the chopped team's owner and force-drop its players to the
-waiver pool. So `buildEliminationLedger` in `src/analysis/elimination.mjs`
-works from two unreliable signals and one reliable declaration:
+In a league Sleeper runs as Chopped, each chopped roster carries its week
+("Chopped leagues" in `docs/sleeper-data.md`). In a league run by hand nothing
+is reported: each week the commissioner removes the chopped team's owner and
+force-drops its players to the waiver pool. So `buildEliminationLedger` in
+`src/analysis/elimination.mjs` settles each week by the first of these it has:
 
-| | Where it comes from | Why it can be wrong |
-|---|---|---|
-| **derived** | the lowest scorer among the teams still alive that week, *confirmed* by that roster now being ownerless or unable to field a lineup | both halves need a human to have done manual work promptly and correctly |
-| **declared** | `eliminations:` in `config/guillotine.yml`, a week → team map the operator maintains | nothing about it goes stale |
+| | Where it comes from | When it is used | Why it can be wrong |
+|---|---|---|---|
+| **declared** | `eliminations:` in `config/guillotine.yml`, a week → team map the operator maintains | always | nothing about it goes stale |
+| **reported** | the team's `choppedWeek`, the week Sleeper says it was chopped | only when the league's `providerChops` is `reported` | not posted until after the week's last game |
+| **derived** | the lowest scorer among the teams still alive that week, *confirmed* by that roster now being ownerless or unable to field a lineup | only when Sleeper reports no chops (`providerChops` `off` or null) | both halves need a human to have done manual work promptly and correctly |
 
-Three rules follow, and they are the whole design:
+Four rules follow, and they are the whole design:
 
-- **A declaration always wins.** It is the only signal that does not depend on
-  a commissioner's timing. `doctor` prints the ledger it produced and, when
-  there is no declared one, says plainly that every week in it was a
-  derivation.
-- **A derivation that contradicts a declaration is reported, never swallowed.**
-  The two disagreeing means one of them is wrong, and nothing in the numbers
-  says which. The warning names both teams and the week.
+- **A declaration always wins.** `doctor` prints the ledger it produced and,
+  when there is no declared one and Sleeper reports no chops, says plainly that
+  every week in it was a derivation.
+- **Where Sleeper reports chops, none is worked out from scores.** A played week
+  it has not posted is `unresolved`. A team chopped after the ledger's last week
+  is alive in it, with no warning, so a past week reads as it did then. Teams
+  sharing a `choppedWeek` all go out that week: the week's record has the first
+  as `eliminated` and the rest as `alsoEliminated`.
+- **A disagreement is reported, never swallowed.** It means one of the two is
+  wrong, and nothing in the numbers says which. The warning names both teams and
+  the week.
+  - The file against Sleeper: the file wins for that week. Sleeper's team stays
+    alive unless the file has it in another week. A team the file puts in one
+    week is not chopped in the different week Sleeper gives it.
+  - Sleeper against the scores: Sleeper's team is used. A tie for lowest that
+    includes it is not a disagreement, because Sleeper breaks ties on season
+    points.
+  - The file against the scores: the file wins, as before.
 - **A week nothing settles is `unresolved`, with its candidate named.** That is
   the state of every guillotine league every Monday, and it is not an error. An
   edition that says "we do not know yet who was chopped" is recoverable; one
   that names the wrong team is not, because in this format the error compounds
   — every later week is then judged against the wrong field.
 
-A tie for lowest is also `unresolved`: the lowest scorer is not a fact when two
+Where Sleeper reports no chops, a tie for lowest is also `unresolved`: the lowest scorer is not a fact when two
 teams share the score. Before any week has been played the chop signature is
 not read at all, because every roster is empty in the preseason and reading it
 then would eliminate the entire league in week 1.

@@ -24,6 +24,24 @@ also tagged `v<version>` with a GitHub release.
     each side got.
   - The playoff, rivalry, week-already-begun and grading rules are the same in
     both lengths.
+- **Leagues Sleeper runs as Chopped are covered as guillotine**, with no
+  `LEAGUE_FORMAT` to set. They were read as redraft.
+  - Each chop comes from Sleeper, not from the lowest score and an emptied
+    roster. Ties and corrected scores are settled the way Sleeper settled them,
+    and a week Sleeper has not posted yet stays open.
+  - A week in `config/guillotine.yml` still wins. If Sleeper names a different
+    team, a warning names both. So does a chop that was not the lowest score.
+  - `LEAGUE_FORMAT` still wins too. If it says redraft or dynasty, each edition
+    prints a warning that names both and is written as you set it.
+  - `doctor` says when Sleeper runs the league as Chopped, and `init` offers
+    guillotine as the default for one. If your `.env` already sets another
+    `LEAGUE_FORMAT`, that stays the default and setup says the two differ.
+  - A guillotine league your commissioner runs by hand still needs
+    `LEAGUE_FORMAT=guillotine`, and works as before. So does a Chopped league
+    with eliminations turned off, which `doctor` and `init` point out.
+  - With no `LEAGUE_FORMAT` set, asking for a guillotine edition in a league that
+    is not guillotine now reads the league before refusing. Nothing is saved.
+  - Sleeper's Playoff Chopped leagues have not been checked.
 - **Fixed**: a preview now carries each team's starting lineup, with injury
   tags, byes and empty slots marked. The prompt asked for the players who decide
   each game but never listed any, so the writer had to supply names itself.
@@ -78,13 +96,18 @@ also tagged `v<version>` with a GitHub release.
 - Power rankings, previews, recaps and trade reports are shorter unless you add
   `--length full`.
 - All four of their shipped prompt files changed (`trade-report.md`,
-  `weekly-power-rankings.md`, `weekly-preview.md` and `weekly-recap.md`). No
-  shipped config file did.
+  `weekly-power-rankings.md`, `weekly-preview.md` and `weekly-recap.md`).
 - If your league folder has its own copy of one, that edition keeps building
   full and does not get the new text. Copy the shipped file again and redo your
   edits. `weekly-preview.md` matters most: an old copy still asks for player
   names "from the rosters", which the preview does not have.
-- Saved data is read as it is.
+- A league Sleeper runs as Chopped, with no `LEAGUE_FORMAT` set, now gets the
+  survival editions, and `preview`, `recap`, `rankings` and `preseason-rankings`
+  are refused. To keep the old editions, set `LEAGUE_FORMAT=redraft`.
+- The only shipped config file that changed is `config/guillotine.yml`, and only
+  its comments. A copy already in your league folder works the same.
+- Saved data is read as it is. Weeks of a Chopped league saved as redraft are
+  read as guillotine weeks from their raw data, and the files are not changed.
 
 ## 0.4.0
 

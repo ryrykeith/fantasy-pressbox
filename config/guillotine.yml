@@ -1,6 +1,6 @@
 # ============================================================================
-# Guillotine settings — only used when LEAGUE_FORMAT is `guillotine` (a typo
-# is still refused in any league).
+# Guillotine settings — only used in a guillotine league, declared with
+# LEAGUE_FORMAT or detected from Sleeper (a typo is still refused in any league).
 #
 # In a guillotine league there are no matchups. Every team scores on its own
 # each week and the LOWEST scorer is eliminated permanently, until one is left.
@@ -8,17 +8,20 @@
 
 # The elimination ledger: which week chopped which team.
 #
-# WHY THIS FILE EXISTS
-# Sleeper has no elimination field, and no plans for one — commissioners run
-# the format by hand, removing the chopped team's owner and force-dropping its
-# players to the waiver wire. Fantasy Pressbox can work out who was chopped by
-# reading the week's scores and then checking whether that roster has since
-# been emptied, but both halves of that depend on a human having done manual
-# work promptly and correctly. A commissioner who is a day late leaves the tool
-# looking at a league that contradicts itself.
+# DO YOU NEED TO FILL THIS IN?
 #
-# Writing the weeks down here removes all of that doubt. A declared week always
-# wins over a derived one, and this is the path `doctor` will nudge you toward.
+# Sleeper runs your league (it calls these leagues Chopped): no. Sleeper reports
+# the week each team was chopped, and Fantasy Pressbox reads it from there.
+# Leave this empty, and write a week down only to correct one.
+#
+# Your commissioner runs it by hand, or it is a Chopped league with eliminations
+# turned off: yes, every week. Sleeper has no record of those chops. Fantasy
+# Pressbox can work one out from the week's scores and a roster that has since
+# been emptied, but that depends on the commissioner having done the work
+# promptly and correctly.
+#
+# A week written here always wins. If Sleeper or the scores name another team,
+# `doctor` prints a warning naming both.
 #
 # HOW TO WRITE IT
 # One line per week: the week number, then the team as Sleeper shows it. A
@@ -30,8 +33,9 @@
 #     3: 7                  # roster id, for a team that has been renamed
 #
 # A week you have not filled in yet is simply absent — leave it out rather than
-# guessing. An absent week is reported as "not resolved"; a wrong one quietly
-# poisons every week after it, because the survivors are wrong from then on.
+# guessing. At worst an absent week is reported as "not resolved"; a wrong one
+# quietly poisons every week after it, because the survivors are wrong from then
+# on.
 #
 # Run `fantasy-pressbox doctor` after editing to see the ledger it produced.
 eliminations:

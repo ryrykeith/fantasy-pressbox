@@ -290,9 +290,9 @@ number of teams, so you know immediately if you grabbed the wrong number.
 **2. What the publication should call your league.** Sleeper's name is offered.
 
 **3. What kind of league it is.** Dynasty, redraft or guillotine. Setup offers
-what Sleeper reports, but Sleeper cannot tell a guillotine league (also called
-chopped or elimination) from an ordinary one, so if yours is one, choose it
-here. [What your league format changes](#what-your-league-format-changes)
+what Sleeper reports, including guillotine for a league Sleeper runs itself,
+which it calls Chopped. If your commissioner chops teams by hand in an ordinary
+Sleeper league, Sleeper does not know, so choose guillotine here. [What your league format changes](#what-your-league-format-changes)
 explains what each choice does.
 
 **4. Whether the scoring is right.** Setup shows the scoring Sleeper reports:
@@ -304,7 +304,8 @@ fixing in Sleeper.
 is ordered (choose from the common rules, or write your own later), whether
 later rounds are linear or snake, and optionally when the tank watch opens.
 These go in `config/rookie-draft.yml` in the league folder. A guillotine league
-gets an empty `config/guillotine.yml` to record each week's elimination in.
+gets an empty `config/guillotine.yml`. If your commissioner does the chopping,
+record each week's elimination in it. If Sleeper does, it can stay empty.
 
 **6. Whether you want the posts written for you.** Choose "paste it myself"
 to use Fantasy Pressbox for free. You can change this later.
@@ -446,7 +447,7 @@ how teams are judged. It is saved as `LEAGUE_FORMAT` in `.env`.
 
 | | Dynasty | Redraft | Guillotine |
 |---|---|---|---|
-| **Detected from Sleeper?** | Yes | Yes | **No — must be declared** |
+| **Detected from Sleeper?** | Yes | Yes | **Only if Sleeper runs it (Chopped)** — otherwise declare it |
 | **Weekly editions** | `preview`, `recap`, `rankings` | `preview`, `recap`, `rankings` | `survival-preview`, `chop-recap`, `survival-rankings` |
 | **Rankings judge** | This season and the long term: starting lineup, dynasty value, depth, quarterback, future picks | This season only: starting lineup, depth, contender status | Not being last: weekly floor, bye-week exposure, remaining FAAB |
 | **Extra editions** | `tank-watch`, `future-stock`, `five-year-plan` | — | — |
@@ -454,15 +455,28 @@ how teams are judged. It is saved as `LEAGUE_FORMAT` in `.env`.
 | **League config** | `rookie-draft.yml`, a prospect board | — | `guillotine.yml` |
 | **Any format** | `rivalries.yml` (optional) | `rivalries.yml` (optional) | `rivalries.yml` (optional) |
 
-**Why guillotine has to be declared.** In a guillotine league the lowest
-scorer each week is eliminated, and the commissioner does that by hand:
-removing the chopped team's owner and dropping its players to waivers.
-Sleeper's data still describes an ordinary head-to-head league, with matchups
-that mean nothing. So Fantasy Pressbox only treats a league as guillotine when
-you say so.
+**Does a guillotine league have to be declared?** In a guillotine league the
+lowest scorer each week is eliminated. It depends who does the eliminating:
 
-Once it knows, it throws Sleeper's meaningless pairings away rather than
-printing them. `preview`, `recap` and `rankings` refuse to run and name the
+- **Sleeper runs it.** Sleeper calls these leagues Chopped. Fantasy Pressbox
+  detects the format and reads each week's chop from Sleeper, so there is
+  nothing to declare and nothing to write down. If `LEAGUE_FORMAT` says
+  something else, your setting wins and each edition warns that the two differ.
+- **Your commissioner runs it**, on an ordinary Sleeper league, by removing the
+  chopped team's owner and dropping its players to waivers. Sleeper still
+  describes a head-to-head league, with matchups that mean nothing. Set
+  `LEAGUE_FORMAT=guillotine`, and write each chop in
+  [`config/guillotine.yml`](#configguillotineyml--who-has-been-chopped).
+
+**A Chopped league with eliminations turned off** counts as the second kind.
+Sleeper calls it Chopped but removes nobody, so it is read as redraft until you
+declare it. `doctor` tells you when your league is like this.
+
+**Sleeper's Playoff Chopped leagues have not been checked.** We don't know
+whether they are detected or whether their chops are read correctly.
+
+In a guillotine league, any pairings in Sleeper's data are thrown away rather
+than printed. `preview`, `recap` and `rankings` refuse to run and name the
 edition that replaces them. `doctor` prints the format the tool is using and
 whether it was declared or detected.
 
@@ -993,8 +1007,10 @@ Every available setting is documented in `.env.example`, which ships with the
 package.
 
 **`LEAGUE_FORMAT`** is `dynasty`, `redraft` or `guillotine`. Setup always
-fills it in. Left empty, the tool works it out from Sleeper, which can tell
-dynasty from redraft but never guillotine — see
+fills it in. Left empty, the tool works it out from Sleeper: dynasty, redraft,
+or guillotine if Sleeper runs the league as Chopped. A guillotine league your
+commissioner runs by hand, or a Chopped league with eliminations turned off,
+has to be set here. What you set always wins. See
 [What your league format changes](#what-your-league-format-changes).
 
 **`LEAGUE_FIRST_SEASON`** is the year of the league's first season. Every
@@ -1271,19 +1287,22 @@ eliminations:
   2: "Faab Hoarders"
 ```
 
-You have to write this down because Sleeper will not tell anyone. There is no
-elimination field — your commissioner runs the format by hand, removing the
-chopped team's owner and dumping its players on the waiver wire. Fantasy
-Pressbox *can* work out who went by reading the week's scores and then checking
-whether that roster has since been emptied, and it does exactly that when you
-have not filled a week in. But both halves of that depend on your commissioner
-having done the manual work, on time. A commissioner who is a day late leaves
-the tool looking at a league that contradicts itself.
+**If Sleeper runs your league (Chopped), leave it empty.** Each chop is read from
+Sleeper. A week Sleeper has not posted yet is reported as **not resolved**. Write
+a week down only to correct one.
 
-So: a week you have written down is settled. A week you have not is reported as
-**not resolved**, naming the team that scored lowest, rather than guessed at. If
-the two ever disagree, `doctor` says so and names both — it will not quietly
-pick one.
+**If your commissioner runs it, write every week down.** The same goes for a
+Chopped league with eliminations turned off. Sleeper has no record of these
+chops. For a week you leave out, Fantasy Pressbox takes the lowest scorer, but
+only once that roster has lost its owner or its players. That depends on your
+commissioner having done the work, on time. Until then the week is **not
+resolved**, naming the team that scored lowest.
+
+**When the file and Sleeper differ, the file wins** for that week. The team
+Sleeper named stays in the league unless the file has it in another week.
+`doctor` prints a warning that names both teams. It does the same when the file,
+or Sleeper, names a team that was not that week's lowest scorer. One of the two
+is wrong, so check the week in Sleeper, then correct or delete the line.
 
 Run `fantasy-pressbox doctor` after editing to see the ledger it read.
 
