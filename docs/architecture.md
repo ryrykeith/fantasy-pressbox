@@ -316,8 +316,8 @@ The shapes a provider hands back:
   `bestBall` is true when lineups set themselves after the games
   (`docs/best-ball.md`). It is a field of the league and not of `format`: a
   best ball league is also dynasty, redraft or guillotine, and every prompt
-  prints `format` whole. `doctor` names it on its Format line, and a
-  `preview`'s context says it in words (`bestBall`). ESPN's is false.
+  prints `format` whole. `doctor` names it on its Format line, and
+  every edition's context says it in words (`bestBall`). ESPN's is false.
 - **Team**: a roster joined with its manager, from `normalizeTeams`. On ESPN
   `manager` is absent unless the member's `displayName` is sent.
 - **Player**: the normalized player dictionary, built once per run from the

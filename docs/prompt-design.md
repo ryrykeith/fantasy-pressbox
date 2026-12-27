@@ -246,6 +246,16 @@ prompt changes.
 - `WATCH:` names players from `likelyToCount`, and `cardFacts` checks it against
   the same list.
 
+Every other edition of a best ball league carries `bestBall` with the note
+alone. Its sections in `system.md`, the recaps and the ranking prompts hang on it
+([`editorial-model.md`](editorial-model.md#best-ball)). A recap goes by the rule
+its week was played under, a current ranking by the league's rule now.
+
+**The week is not final.** An edition built on a best ball week that Sleeper has
+not settled carries `weekNotFinal: { note }`. The recap and the chop recap then
+say that scores and lineups can still change, and call nothing won, awarded or
+chopped for good.
+
 ## The output contract
 
 ### Post separation

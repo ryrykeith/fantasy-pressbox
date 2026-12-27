@@ -77,36 +77,47 @@ function withoutWeekJudgements(context) {
   return { ...context, ...(context.previousWeek ? { previousWeek: strip(context.previousWeek) } : {}), ...(context.thisWeek ? { thisWeek: strip(context.thisWeek) } : {}) };
 }
 
-// The preview has its own rules: tests/best-ball-preview.test.mjs.
-test('best ball leaves the lineup judgements out of a ranking and changes nothing else yet', async () => {
+// The words of each prompt are in tests/best-ball-editions.test.mjs and tests/best-ball-preview.test.mjs.
+test('best ball leaves the lineup judgements out of a ranking\'s data, says so, and changes nothing else', async () => {
   const realFetch = globalThis.fetch;
-  const build = async (task, settings) => {
-    installFakeSleeper({ settings });
+  const build = async (task, settings, { store = createMemoryStore(), ...served } = {}) => {
+    installFakeSleeper({ settings, ...served });
     const root = leagueFolder(`SLEEPER_LEAGUE_ID=${LEAGUE.id}\nLEAGUE_FORMAT=redraft\nLEAGUE_FIRST_SEASON=2026\n`);
     const config = loadConfig({ workspaceRoot: root, envPath: join(root, '.env') });
-    const { context, prompt } = await prepareEdition({
+    const { context } = await prepareEdition({
       task,
       week: PLAYOFF_WEEK_START,
       settings: { ...config, playerCache: createMemoryPlayerCache() },
-      store: createMemoryStore(),
+      store,
       assets: loadDiskAssets({ promptsDir: config.promptsDir }),
       log: { say() {}, warn() {} },
     });
-    return {
-      context: { ...context, generatedAt: 'NOW' },
-      // The words around the data, which is compared above.
-      prompt: prompt.replaceAll(context.generatedAt, 'NOW').replace(/\n```json\n\{[\s\S]*?\n```/, ''),
-    };
+    // Through JSON, as the prompt carries it: an undefined field is no field.
+    return JSON.parse(JSON.stringify({ ...context, generatedAt: 'NOW' }));
   };
   try {
-    const bestBall = await build('rankings', { best_ball: 1 });
-    const ordinary = await build('rankings', {});
-    assert.equal(bestBall.prompt, ordinary.prompt);
-    // Through JSON, as the prompt carries it: an undefined field is no field.
-    assert.deepEqual(
-      JSON.parse(JSON.stringify(bestBall.context)),
-      JSON.parse(JSON.stringify(withoutWeekJudgements(ordinary.context))),
-    );
+    const { bestBall, weekNotFinal, ...context } = await build('rankings', { best_ball: 1 });
+    assert.match(bestBall.note, /Lineups set themselves/);
+    // Sleeper has scored week 14 here, not 15.
+    assert.match(weekNotFinal.note, /Week 15 is not settled/);
+
+    const ordinary = withoutWeekJudgements(await build('rankings', {}));
+    for (const award of ['manager_of_week', 'lineup_malpractice', 'bench_pain']) delete ordinary.editorial.awards[award];
+    for (const team of ordinary.teams) delete team.potentialPoints;
+    assert.deepEqual(context, ordinary);
+
+    // The league switches after week 15 is settled. A recap keeps the rule its
+    // week was played under, and a current ranking takes the new one.
+    const settled = { store: createMemoryStore(), lastScoredLeg: 15, week15Points: (id) => 100 + id };
+    assert.ok(!('weekNotFinal' in (await build('recap', { best_ball: 1 }, settled))));
+    assert.ok('bestBall' in (await build('recap', {}, settled)));
+    assert.ok(!('bestBall' in (await build('rankings', {}, settled))));
+
+    const other = { ...settled, store: createMemoryStore() };
+    assert.ok(!('bestBall' in (await build('recap', {}, other))));
+    const ranking = await build('rankings', { best_ball: 1 }, other);
+    assert.ok('bestBall' in ranking);
+    assert.deepEqual(ranking.thisWeek, withoutWeekJudgements(ranking).thisWeek);
   } finally {
     globalThis.fetch = realFetch;
   }

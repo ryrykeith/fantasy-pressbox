@@ -54,7 +54,7 @@ import { buildFiveYearPlan } from './analysis/fiveYearPlan.mjs';
 import { bracketResults, bracketWeek } from './analysis/bracket.mjs';
 import { movedPlayerIds } from './analysis/availability.mjs';
 import { likelyToCount } from './analysis/likelyToCount.mjs';
-import { wasBestBall } from './analysis/week.mjs';
+import { wasBestBall, withoutLineupJudgements } from './analysis/week.mjs';
 import { unreadableStatsWarning } from './analysis/starterValue.mjs';
 import { backedUpStarterIds } from './tradeFit.mjs';
 import { normalizeFutureDraftCapital } from './league/draftCapital.mjs';
@@ -730,7 +730,7 @@ export async function prepareEdition({
   let weekUnderway = null;
   // A best ball preview's likelyToCount result; null in any other, and for a past week.
   let likelyLineups = null;
-  // The league as the edition shows it: a past week's preview keeps the lineup rule that week was played under.
+  // The league as the edition shows it: one about a week already played keeps the lineup rule that week was played under.
   let shownLeague = league;
   let bracket = null;
   let priorWeekAnalysis = null;
@@ -1099,6 +1099,13 @@ export async function prepareEdition({
       }
       // A backfilled snapshot's injury tags are the ones at its capture, not the week's.
       weekAnalysis = shownAnalysis(captured.analysis, { live: asOf?.liveSnapshot ?? true });
+      // A recap judges its own week. A current ranking judges teams as they go
+      // on from here, so it goes by the league's rule now.
+      if (asOf || task === 'recap' || task === 'chop-recap') {
+        shownLeague = { ...league, bestBall: wasBestBall(store.loadSnapshot(league.season, week), league.bestBall) };
+      } else if (league.bestBall) {
+        weekAnalysis = withoutLineupJudgements(weekAnalysis);
+      }
       if (task === 'recap') {
         bracket = recapBracket({ league, teams: teamsShown(), week, captured });
         if (bracket?.unavailable) warn(`The playoff bracket is left out of this recap: ${bracket.unavailable}`);

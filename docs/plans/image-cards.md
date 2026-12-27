@@ -81,7 +81,7 @@ No field name or shape has changed. These say when a field is null, and what ord
 - `movement` is also null for a team the last ranking left out. `weeksSpanned` is null in a first edition.
 - `prediction.margin` is null when the named winner does not have the higher score.
 - A tied game has `tie: true`, `winnerRosterId: null`, `margin: 0`, and a `pick.correct` of null. When a score is not known, all four are null.
-- `topScorers` lists every starter level on the most points. It is empty when none is known.
+- `topScorers` lists every starter level on the most points. It is empty when none is known, and when one team's best ball score is not known.
 - `projectedLineup` is null when either lineup starts a player with no projection. `record` is null in a guillotine league.
 - Each `watch` stands alone: a name that cannot be used leaves the other team's in place.
 - A rankings reply with no opening post has team cards and no cover.

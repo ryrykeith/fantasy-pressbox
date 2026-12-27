@@ -339,7 +339,8 @@ function recapFacts({
           recordIncludesGame:
             played && recordIncludesGame({ league, week, teams, team: byRosterId.get(side.rosterId), history, asOf }),
         })),
-        topScorers: played ? topScorers(game) : [],
+        // With one side's lineup not known (best ball), the other's top scorer is not the game's.
+        topScorers: played && game.teams.every((side) => side.points !== null) ? topScorers(game) : [],
         pick: pickFor(game.teams, winnerRosterId),
       };
     }),

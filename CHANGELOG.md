@@ -5,6 +5,22 @@ also tagged `v<version>` with a GitHub release.
 
 ## Unreleased
 
+- **Fixed**: recaps, chop recaps and rankings of a best ball league know that
+  lineups set themselves.
+  - No recap asks for, or allows, a joke about a lineup. The draft, trades,
+    pickups and how players scored are fair game. A big score that did not count
+    is luck or depth.
+  - The awards for managing a lineup are not offered, even if your
+    `editorial.yml` switches them on.
+  - Every ranking counts depth as points, because the best of a deep roster
+    scores each week. The strength rating is not changed.
+  - A recap built before Sleeper has settled the week says that scores and
+    lineups can still change.
+  - On a recap's image cards, `topScorers` is empty when one team's score is not
+    known. No field changed.
+  - Other leagues' prompts are the same as before. If your league folder has its
+    own copy of `system.md`, a recap or a ranking prompt, copy the shipped file
+    again and redo your changes.
 - **Fixed**: a preview of a best ball league no longer names a lineup nobody set.
   Sleeper sends a placeholder until the week is scored, and the preview printed
   it as each team's starters.
@@ -53,8 +69,9 @@ also tagged `v<version>` with a GitHub release.
     slots to fit one more in.
   - Weeks already saved as final keep their numbers.
 - **Added**: `doctor` says when a Sleeper league is best ball, beside its
-  format: "Redraft, best ball (detected from Sleeper)". Editions other
-  than the preview still treat these leagues as if managers set lineups.
+  format: "Redraft, best ball (detected from Sleeper)". The trade and waiver
+  reports, tank watch, future stock and five-year plan do not fully allow for it
+  yet.
 - **Added**: the rooting report counts best ball leagues, which it used to leave
   out. Nobody sets a lineup there, so every player on your roster who can fill a
   starting slot counts for you, and every one on your opponent's counts against

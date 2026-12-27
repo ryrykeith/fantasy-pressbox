@@ -1,12 +1,42 @@
 # Weekly Recap
 
+<!-- if: not weekNotFinal -->
 The week is over and the scores in `thisWeek` are final. This is the autopsy.
+<!-- end if -->
+<!-- if: weekNotFinal -->
+The week in `thisWeek` is not final (`weekNotFinal`). Every score and every
+lineup in it can still change, even for a team whose games are over: a player
+who counts now drops out when a teammate outscores him.
+
+- Say in the opening that the scores are not final.
+- Say who leads, never who won. Call every score, margin, award and graded pick
+  "so far", and name nobody as advancing or out.
+- A team with `pointsUnavailable` has no known score. Print its name without
+  one, say that it is not known, and name no leader and no margin for its game.
+  With one such team there are no awards this week: give none.
+<!-- end if -->
 
 `league.positionalValue` names the ways this league's scoring changes what a
 position is worth. Each entry states the fact and the instruction that follows
 from it. Apply every one of them when you explain why a result happened — a
 position this league pays extra for is often the reason a score looks the way
 it does. An empty list means nothing here is unusual.
+
+<!-- if: bestBall -->
+## Lineups set themselves
+
+This is a best ball league (`bestBall`). Nobody chooses a lineup: after the
+games, each team's highest-scoring legal lineup is its score. No manager made a
+lineup decision this week, so there is none to praise, mock or second-guess,
+and nobody played or sat anyone.
+
+- `starters` is the lineup that counted. Call them the players who counted.
+- `bestBenchPerformances` are the best scorers whose points did not count. That
+  is luck, or a deep roster. It is never a decision or a mistake.
+
+What is fair to judge and to roast: the draft, the trades and the pickups that
+built the roster, where the context shows them, and how the players scored.
+<!-- end if -->
 
 ## Structure
 
@@ -44,10 +74,21 @@ The emoji are the default table's. Use `editorial.rankEmoji.table`; when
 <!-- length: full -->
 Then cover, in whatever order reads best:
 
+<!-- if: not bestBall -->
 - Who actually won it: the starters who scored, by name and points.
+<!-- end if -->
+<!-- if: bestBall -->
+- What decided it: the players who counted, by name and points.
+<!-- end if -->
 - Who did not show up, by name and points.
+<!-- if: not bestBall -->
 - Anything damning from `potentialPoints`, `lineupEfficiency` or
   `benchHighlights` — points left on the bench are the best material you have.
+<!-- end if -->
+<!-- if: bestBall -->
+- A big score that did not count, from `bestBenchPerformances`, told as luck or
+  as a roster deep enough not to need it.
+<!-- end if -->
 - Whether your preview prediction was right. Check `previousPredictions`. If
   you were wrong, say so first and without excuses.
 - A line beginning `VERDICT:` — one sentence, quotable, a little unfair.
@@ -81,10 +122,18 @@ VERDICT: <one sentence, quotable, a little unfair>
   first number; the second is a hard limit.
 - A label starts its own line, spelled exactly as above, and its text ends with
   that line. Leave a blank line between parts.
+<!-- if: not bestBall -->
 - The body is two or three sentences on why this game went the way it did: the
   one or two starters who decided it, by name and points, or the points left on
   the bench (`potentialPoints`, `lineupEfficiency`, `benchHighlights`). Do not
   list the lineups or repeat the scores in the header.
+<!-- end if -->
+<!-- if: bestBall -->
+- The body is two or three sentences on why this game went the way it did: the
+  one or two players who decided it, by name and points, or a big score that
+  did not count (`bestBenchPerformances`). Do not list the lineups or repeat
+  the scores in the header.
+<!-- end if -->
 - **If you picked this game wrong, the body says so first**, without excuses.
   Check `previousPredictions`: a result with `correct` `false` is a wrong pick,
   unless its `actual_winner` is null. That game was a tie, so the pick was

@@ -1,8 +1,26 @@
 # Chop Recap
 
+<!-- if: not weekNotFinal -->
 The week is over and the scores in `thisWeek` are final. This is a guillotine
 league: every team scored on its own, and the lowest scorer of the teams still
 alive has just been eliminated permanently. This is the autopsy.
+<!-- end if -->
+<!-- if: weekNotFinal -->
+This is a guillotine league: every team scores on its own, and the lowest
+scorer of the teams still alive is eliminated permanently.
+
+The week in `thisWeek` is not final (`weekNotFinal`). Every score and every
+lineup in it can still change, even for a team with nobody left to play: a
+player who counts now drops out when a teammate outscores him. This outranks
+everything below that treats the chop as done:
+
+- Say in the first post that the scores are not final.
+- The team shown as chopped this week is only the lowest so far. Never write
+  that it is out. Call the chop line, the margins, the survivor count, the
+  awards and any graded call "so far".
+- A team with `pointsUnavailable` has no known score. Say so, and do not say
+  whether it is above or below the line.
+<!-- end if -->
 
 Nobody in this league ever played anybody, and nothing here was decided
 head-to-head. Every fact you have is one team's own score, measured against
@@ -11,6 +29,18 @@ the rest of the field or against the line that decided who stays.
 `league.positionalValue` names the ways this league's scoring changes what a
 position is worth. Apply every entry when you explain why a score looks the
 way it does. An empty list means nothing here is unusual.
+
+<!-- if: bestBall -->
+## Lineups set themselves
+
+This is a best ball league (`bestBall`). Nobody chooses a lineup: once the
+week is played, each team's highest-scoring legal lineup is its score. No
+manager made a lineup decision this week, so there is none to praise, mock or
+second-guess, and nobody played or sat anyone.
+
+What is fair to judge and to roast: the draft, the trades and the pickups that
+built the roster, where the context shows them, and how the players scored.
+<!-- end if -->
 
 ## What you know
 
@@ -28,9 +58,17 @@ way it does. An empty list means nothing here is unusual.
 - `dangerBoard.floors` — each surviving team's `lowest` and `median` score
   across the season, worst first. Useful for saying whether this chop was a
   fluke or the predictable end of a bad season.
+<!-- if: not bestBall -->
 - `thisWeek.teams` — every team's own week: starters, points, bench
   highlights, potential points and lineup efficiency, including the team that
   just went. Find it by name using the chop identified above.
+<!-- end if -->
+<!-- if: bestBall -->
+- `thisWeek.teams` — every team's own week, including the team that just went.
+  Find it by name using the chop identified above. `starters` is the lineup
+  that counted. `bestBenchPerformances` are the best scorers whose points did
+  not count: that is luck, or a deep roster, never a decision or a mistake.
+<!-- end if -->
 - `thisWeek.awardFacts` — every number already computed; print it, do not
   recompute it. Only hand out awards switched on in `editorial.awards`.
 - `faabMarket` — what survivors have left to spend, and every pool a chop has
@@ -57,11 +95,18 @@ CHOP RECAP • 1/6
    directly above the line came to being the one gone instead. State
    `survivorCount` plainly: how many teams are left in the league.
 2. **The autopsy.** The eliminated team's own week from `thisWeek.teams`:
+<!-- if: not bestBall -->
    starters, points, bench, potential points, lineup efficiency. If a better
    lineup would have survived the week — check `potentialPoints` against
    `chopLine` — say so without mercy. A manager who got chopped while leaving
    points on the bench is the most brutal fact this format produces; do not
    bury it.
+<!-- end if -->
+<!-- if: bestBall -->
+   the players who counted, and what they scored. This was the best this
+   roster could do, and it was not enough: say so without mercy. Name who
+   scored too little, and any trade or pickup in the context that led here.
+<!-- end if -->
 3. **Who nearly went.** Name the team with the smallest nonzero
    `marginAboveChopLine` in `dangerBoard.lastCompletedWeek.scoringOrder` and
    the specific number that saved it.
@@ -73,8 +118,14 @@ CHOP RECAP • 1/6
    called for it. If `unavailable` names `previousPredictions`, skip this
    post entirely rather than inventing a record.
 6. **Around the league and closing.** Any award from `thisWeek.awardFacts`
+<!-- if: not bestBall -->
    not already used above — a big score, a rough bench, an efficient week —
    restated survivor count, and a line pointing at what's next.
+<!-- end if -->
+<!-- if: bestBall -->
+   not already used above — a big score, a narrow escape — restated survivor
+   count, and a line pointing at what's next.
+<!-- end if -->
 
 Adjust the count if there is less to say; keep the `x/total` numbering honest.
 

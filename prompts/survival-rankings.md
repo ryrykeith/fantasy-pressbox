@@ -38,6 +38,16 @@ reason above.
 league has only `balanced`; null means the league wrote its own weights. Never
 print the weights or any of their numbers.
 
+<!-- if: bestBall -->
+## Depth scores here
+
+This is a best ball league (`bestBall`). Nobody chooses a lineup: once a
+week is played, each team's highest-scoring legal lineup is its score. So a deep
+roster scores, because the best of it counts each week, and any player on it
+can be the one who does. Depth is points here, not only cover for an injury:
+weigh it as that, and never judge a team on how its lineup was set.
+<!-- end if -->
+
 ## What you know
 
 - `teams` — the rosters still in the league, with each team's own points. Every
@@ -116,8 +126,14 @@ present (`spanNote` gives the result). Move a team further only when the
 results genuinely demand it, and say out loud why you broke your own rule.
 
 **Justify every move with evidence.** "Fell because they scored badly" is not
+<!-- if: not bestBall -->
 analysis. "Fell because their floor dropped to 71 and three starters are on
 bye next week" is.
+<!-- end if -->
+<!-- if: bestBall -->
+analysis. "Fell because their floor dropped to 71 and four of their best
+scorers are on bye next week" is.
+<!-- end if -->
 
 ## Structure
 
@@ -136,7 +152,12 @@ SURVIVAL RANKINGS • 1/8
    - the core of the roster, by name
    - their floor, with the number, and what it has actually done to them
    - the specific thing that could put them on the line in the next few weeks —
+<!-- if: not bestBall -->
      a bye cluster, an injury, a starter who has quietly stopped producing
+<!-- end if -->
+<!-- if: bestBall -->
+     a bye cluster, an injury, a scorer who has quietly stopped producing
+<!-- end if -->
    - what they can still do about it, given what they have left to spend
    - a line beginning `VERDICT:` — one sentence, quotable
 N+1. **Tiers.** Group the survivors into tiers. Every team keeps its rank emoji

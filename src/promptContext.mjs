@@ -239,8 +239,11 @@ function countingNow(side) {
   return scored.length ? scored.map((entry) => `${starterLabel(entry)} ${entry.points} so far`) : null;
 }
 
-/** `context.bestBall`: the one place a preview says that lineups set themselves, and what its lists of players are. */
-function bestBallView({ likelyLineups, underway }) {
+/**
+ * `context.bestBall`: the one place an edition says that lineups set themselves.
+ * A preview's also says what its lists of players are.
+ */
+function bestBallView({ likelyLineups = null, underway = false } = {}) {
   return {
     note:
       'Lineups set themselves in this league. Nobody chooses one: after the games, the highest-scoring legal lineup ' +
@@ -278,9 +281,10 @@ function describeBench(entry) {
  * rule `survivalStandingsView` applies to a compact standing and `teamWeekView`
  * applies to a single week, applied here to the season. `pointsFor` and
  * `potentialPoints` stay: a team's own scoring is a fact in any format, and in
- * a format with no games it is the only one there is.
+ * a format with no games it is the only one there is. A best ball league gets no
+ * `potentialPoints`: set beside `pointsFor`, it can only judge a lineup.
  */
-function rosterView(team, players, { headToHead = true, taxiSlots = 0 } = {}) {
+function rosterView(team, players, { headToHead = true, taxiSlots = 0, bestBall = false } = {}) {
   const describe = (id) => describePlayer(id, players[id]);
   const taxi = new Set(team.taxiIds || []);
   const reserve = new Set(team.reserveIds || []);
@@ -296,7 +300,7 @@ function rosterView(team, players, { headToHead = true, taxiSlots = 0 } = {}) {
     pointsFor: team.seasonPointsFor,
     // Absent, not null, where the provider reports none (ESPN): the
     // `seasonPotentialPoints` unavailable entry says why.
-    ...(team.seasonPotentialPoints === null ? {} : { potentialPoints: team.seasonPotentialPoints }),
+    ...(team.seasonPotentialPoints === null || bestBall ? {} : { potentialPoints: team.seasonPotentialPoints }),
     // A past week's roster (src/asOfWeek.mjs) is that week's matchup data,
     // which does not say who was on the taxi squad, nor on some providers who
     // was on injured reserve. A list it cannot give is null, and is left out
@@ -472,11 +476,12 @@ function describePositionalValue(scoring) {
  */
 const MATCHUP_ONLY_AWARDS = ['biggest_blowout', 'closest_game', 'highest_losing_score'];
 
-function awardsView(awards, headToHead) {
-  if (headToHead) return awards;
-  return Object.fromEntries(
-    Object.entries(awards).filter(([key]) => !MATCHUP_ONLY_AWARDS.includes(key)),
-  );
+/** Awards for how a manager set a lineup, which nobody does in a best ball league. */
+const LINEUP_ONLY_AWARDS = ['manager_of_week', 'lineup_malpractice', 'bench_pain'];
+
+function awardsView(awards, { headToHead, bestBall }) {
+  const left = [...(headToHead ? [] : MATCHUP_ONLY_AWARDS), ...(bestBall ? LINEUP_ONLY_AWARDS : [])];
+  return Object.fromEntries(Object.entries(awards).filter(([key]) => !left.includes(key)));
 }
 
 /**
@@ -502,7 +507,8 @@ function rankingChoiceView(rankings, formatType) {
   return { rankingPreset: preset, rankingWeights: weights };
 }
 
-function editorialView(config, format, task, length) {
+function editorialView(config, league, task, length) {
+  const { format } = league;
   const formatType = format?.type;
   return {
     tone: config.editorial.tone,
@@ -535,7 +541,10 @@ function editorialView(config, format, task, length) {
     ...(task === FUTURE_STOCK_TASK ? { rankingWeights: resolveFutureStockWeights(config.rankings) } : {}),
     movementGuidance: config.rankings.weekly,
     bannedPhrases: config.editorial.banned_phrases ?? [],
-    awards: awardsView(config.editorial.awards ?? {}, hasMatchups(format)),
+    awards: awardsView(config.editorial.awards ?? {}, {
+      headToHead: hasMatchups(format),
+      bestBall: league.bestBall === true,
+    }),
   };
 }
 
@@ -1955,12 +1964,15 @@ export function buildContext({
       // An unknown one also gets a `leagueHistory` entry in `unavailable`.
       ...(leagueHistory ? { history: leagueHistoryView(leagueHistory) } : {}),
     },
-    editorial: editorialView(config, league.format, task, length),
+    editorial: editorialView(config, league, task, length),
     week,
     // A past week's edition (src/asOfWeek.mjs) is written as of its week, and
     // the "Written after the fact" section of system.md, kept only when this
     // field is here, tells the model so. Absent for the current week.
     ...(asOf ? { writtenAfterTheFact: writtenAfterTheFactView(asOf) } : {}),
+    // Lineups set themselves here: every prompt's best ball sections are kept
+    // on this field. A preview replaces it with one that explains its players.
+    ...(league.bestBall === true ? { bestBall: bestBallView() } : {}),
   };
 
   const ranking = RANKING_TASKS.includes(task);
@@ -1975,7 +1987,7 @@ export function buildContext({
   // below instead, which is the only place it belongs.
   if (ranking) {
     context.teams = (eliminates ? survivingTeams(teams, eliminationLedger) : teams).map((team) =>
-      rosterView(team, players, { headToHead, taxiSlots: league.taxiSlots }),
+      rosterView(team, players, { headToHead, taxiSlots: league.taxiSlots, bestBall: league.bestBall === true }),
     );
   }
 
@@ -2188,6 +2200,14 @@ export function buildContext({
       awardFacts: weekAnalysis.awards,
     };
     if (results) context.bracket = recapBracketView(results);
+    // Best ball only (src/analysis/week.mjs): the week is not settled.
+    if (weekAnalysis.notFinal) {
+      context.weekNotFinal = {
+        note:
+          `Week ${weekAnalysis.week} is not settled. Every score, lineup, rank and award in \`thisWeek\` is as it stood ` +
+          "when this was built, each team's best lineup so far, and can still change.",
+      };
+    }
   }
 
   if (priorWeekAnalysis) {
@@ -2336,7 +2356,7 @@ export function buildContext({
   if (task === FUTURE_STOCK_TASK && rosterWindow && pickCapital && holdsFuturePicks && !eliminates) {
     futureStock = futureStockView({ teams, rosterWindow, pickCapital, draftOrder, board: prospectBoard });
     context.teams = teams.map((team) => ({
-      ...rosterView(team, players, { headToHead, taxiSlots: league.taxiSlots }),
+      ...rosterView(team, players, { headToHead, taxiSlots: league.taxiSlots, bestBall: league.bestBall === true }),
       ...futureStock.byRosterId.get(team.rosterId),
     }));
     context.rosterWindow = futureStock.window;
