@@ -1,6 +1,6 @@
 # Short replies as image cards: final contract
 
-The contract between core and the website. Status: planned, not built. All names and players here are invented.
+The contract between core and the website. Status: accepted by the website on 2026-12-26 and planned, not built. The website is building against these shapes, so any change to a field name or shape goes to it before release. All names and players here are invented.
 
 ## What changed from the proposal
 

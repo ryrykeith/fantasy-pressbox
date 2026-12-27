@@ -7,6 +7,7 @@ description: "READ FIRST. The contract is docs/plans/image-cards.md; follow it e
 acceptanceCriteria:
   - "README says short is the default and how to ask for full"
   - "Every sample in docs/plans/image-cards.md matches what replyCards returns for the fixtures"
+  - "docs/plans/image-cards.md lists every field name or shape that changed from the contract the website accepted on 2026-12-26, or says none did"
   - "npm test passes"
 priority: "medium"
 source: "website feature request, image cards, 2026-12-26"
