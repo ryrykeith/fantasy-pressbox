@@ -91,6 +91,18 @@ function quotesValue(post, valueNumbers) {
 }
 
 /**
+ * The credit line an edition's posts owe: a function from a post's text to the
+ * line, or to null when the post quotes no market value. Whether the post
+ * already prints the line makes no difference.
+ */
+export function marketCreditFor(context) {
+  const line = context?.marketCredit?.line ?? null;
+  if (!line) return () => null;
+  const valueNumbers = marketValueNumbers(context);
+  return (post) => (quotesValue(post, valueNumbers) ? line : null);
+}
+
+/**
  * @param {string} text
  * @param {object} [options]
  * @param {number} [options.maxChars]
@@ -100,13 +112,14 @@ function quotesValue(post, valueNumbers) {
  */
 export function checkPosts(text, { maxChars = 900, context = null } = {}) {
   const creditLine = context?.marketCredit?.line ?? null;
-  const valueNumbers = creditLine ? marketValueNumbers(context) : new Set();
+  const creditFor = marketCreditFor(context);
   const posts = splitPosts(text);
   const checked = posts.map((post, index) => {
     // Sleeper counts characters, and emoji outside the basic plane count as
     // more than one UTF-16 code unit, so measure the way a chat box would.
     const length = [...post].length;
-    const missingCredit = Boolean(creditLine) && quotesValue(post, valueNumbers) && !post.includes(creditLine);
+    const owed = creditFor(post);
+    const missingCredit = owed !== null && !post.includes(owed);
     return {
       index: index + 1,
       length,

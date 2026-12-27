@@ -44,7 +44,14 @@ also tagged `v<version>` with a GitHub release.
     shown only when they are that team's starters, and its prediction comes from
     the JSON block. A recap's scores, winner, top scorers and our pick come from
     `cardFacts`.
-  - Trade reports return `unsupported` for now.
+  - Trade reports give a deal card and one card per side for each two-team trade.
+    What each side got, its record, rank and projected lineup come from
+    `cardFacts`. The letter grades are read from the reply, and the gap between
+    them says who won and by how much.
+  - A trade card whose text quotes a FantasyCalc value carries the credit line,
+    even when the writer left it out.
+  - A trade between three or more teams, or one whose contents are not known,
+    gets a note and no cards.
 - **Fixed**: checking or recording a reply no longer slows to a crawl on one with
   thousands of blank lines, spaces or unclosed code fences.
 - **Fixed**: a team with a tie now shows it in every record. Standings, recap

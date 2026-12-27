@@ -3,8 +3,9 @@
  * (docs/plans/image-cards.md is the contract).
  *
  * The words come from the reply and are never cut or corrected. Every number
- * comes from `cardFacts` or the reply's JSON block, never from its prose. What
- * could not be read is null, with a note saying so.
+ * comes from `cardFacts` or the reply's JSON block, never from its prose; a
+ * trade's letter grade is the one value read from it. What could not be read is
+ * null, with a note saying so.
  *
  * The reply is a stranger's text. Nothing here takes more than linear time on
  * it, names from it are looked up in Maps and never used as object keys, and a
@@ -16,16 +17,18 @@
  */
 import { catchUpLabel } from './promptContext.mjs';
 import { withMovement } from './rankingGrades.mjs';
-import { findJsonBlock, looksCollapsed, splitPosts } from './validate.mjs';
+import { findJsonBlock, looksCollapsed, marketCreditFor, splitPosts } from './validate.mjs';
 
-/** The editions this reads so far. */
-const READERS = { rankings: rankingsCards, preview: previewCards, recap: recapCards };
+/** The editions that have cards. */
+const READERS = { rankings: rankingsCards, preview: previewCards, recap: recapCards, 'trade-report': tradeCards };
 
 /** The most characters each part may run to, counted as checkPosts counts. */
 const LIMITS = {
   rankings: { headline: 70, body: 200, verdict: 60 },
   preview: { body: 170 },
   recap: { headline: 30, body: 280, verdict: 60 },
+  deal: { headline: 30, decidedBy: 100, body: 130, wouldChange: 90 },
+  side: { reason: 150, body: 200, verdict: 60 },
 };
 
 /** The labels a game's post carries, which a picks, awards or byes post does not. */
@@ -51,7 +54,7 @@ export function replyCards(reply, { task, context, cardFacts } = {}) {
   if (looksCollapsed(posts.map((post) => post.text))) {
     note('collapsed', null, null, 'The reply has no blank lines, as when it is highlighted and copied. Use the copy button.');
   }
-  const cards = READERS[task]({ posts, block, cardFacts, note });
+  const cards = READERS[task]({ posts, block, context, cardFacts, note });
   return { status: cards.length ? 'ready' : 'none', label, cards, notes };
 }
 
@@ -114,9 +117,9 @@ function readParts(lines, labels) {
   return { ...parts, body: body.join('\n').trim() || null };
 }
 
-/** Notes a part that is missing or over its limit. */
+/** Notes a part that is missing or over its limit. `decidedBy` is the field of the DECIDED BY label. */
 function checkPart(field, text, limit, post, note) {
-  const name = field === 'body' ? 'The body' : field.toUpperCase();
+  const name = field === 'body' ? 'The body' : field.replace(/[A-Z]/g, ' $&').toUpperCase();
   if (text === null) {
     note('missing_label', post, field, `${name} is missing.`);
     return;
@@ -268,7 +271,7 @@ function isAfterName(text, name) {
 /** "POWER RANKINGS • 2/13", "WEEK 7 RECAP": the edition's own header, by its words or its counter. */
 const isEditionHeader = (line) => {
   const text = line.trim();
-  return text.length <= 100 && (/\b(?:rankings|preview|recap)\b/i.test(text) || /(?:^|\D)\d{1,3} ?\/ ?\d{1,3}$/.test(text));
+  return text.length <= 100 && (/\b(?:rankings|preview|recap|trade report)\b/i.test(text) || /(?:^|\D)\d{1,3} ?\/ ?\d{1,3}$/.test(text));
 };
 
 /**
@@ -283,6 +286,17 @@ function postTeam(lines, finder) {
     if (hasWords(line) && !isEditionHeader(line)) break;
   }
   return { status: 'unknown' };
+}
+
+/**
+ * The last published ranking as a card may quote it: its week, and each team's
+ * rank. One written after the fact was never read by the league, so it gives
+ * neither.
+ */
+function quotedRanking({ lastRanking }) {
+  const ranking = lastRanking?.quotable ? lastRanking : null;
+  const ranks = new Map((ranking?.order ?? []).map(({ rosterId, rank }) => [rosterId, rank]));
+  return { rankedWeek: ranking?.week ?? null, rankOf: (rosterId) => ranks.get(rosterId) ?? null };
 }
 
 /* -------------------------------------------------------------- rankings */
@@ -500,9 +514,7 @@ function gameCards({ task, posts, cardFacts, finder, note }, makeCard) {
 function previewCards({ posts, block, cardFacts, note }) {
   const finder = teamFinder(cardFacts.teams);
   const predictions = predictionsByGame(block, cardFacts.games, finder, note);
-  // A ranking written after the fact was never read by the league, so it gives no rank and no week.
-  const ranking = cardFacts.lastRanking?.quotable ? cardFacts.lastRanking : null;
-  const ranks = new Map((ranking?.order ?? []).map(({ rosterId, rank }) => [rosterId, rank]));
+  const { rankedWeek, rankOf } = quotedRanking(cardFacts);
 
   return gameCards({ task: 'preview', posts, cardFacts, finder, note }, (game, post, rest) => {
     const { body, watch } = readParts(rest, GAME_LABELS.preview);
@@ -515,12 +527,12 @@ function previewCards({ posts, block, cardFacts, note }) {
       bracket: game.bracket,
       rivalry: game.rivalry,
       underway: cardFacts.underway,
-      rankedWeek: ranking?.week ?? null,
+      rankedWeek,
       teams: game.teams.map((side, index) => ({
         rosterId: side.rosterId,
         team: side.team,
         record: side.record,
-        rank: ranks.get(side.rosterId) ?? null,
+        rank: rankOf(side.rosterId),
         seed: side.seed,
         pointsPerGame: side.pointsPerGame,
         lastWeek: side.lastWeek,
@@ -654,4 +666,223 @@ function recapCards({ posts, cardFacts, note }) {
       pick: game.pick,
     };
   });
+}
+
+/* ----------------------------------------------------------------- trades */
+
+const DEAL_LABELS = ['headline', 'decided by', 'would change'];
+const SIDE_LABELS = ['grade', 'reason', 'verdict'];
+
+/** The grades, best first. One place along the list is one step. */
+const GRADES = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D+', 'D', 'D-', 'F'];
+
+/**
+ * A deal card and a card for each side, for every two-team trade.
+ *
+ * The deal's result comes from the grades in the side posts, which follow it,
+ * so every post is matched and every grade read before a card is made.
+ */
+function tradeCards({ posts, context, cardFacts, note }) {
+  const finder = teamFinder(cardFacts.teams);
+  const creditFor = marketCreditFor(context);
+  const ranking = quotedRanking(cardFacts);
+  const trades = new Map(cardFacts.trades.map((trade) => [trade.trade, trade]));
+
+  const unsupported = new Set();
+  const noteUnsupported = ({ trade, contentsUnknown }, post) => {
+    if (unsupported.has(trade)) return;
+    unsupported.add(trade);
+    const why = contentsUnknown ? 'has contents that are not known' : 'is not between two teams';
+    note('unsupported_trade', post, 'trade', `Trade ${trade} ${why}, so it has no cards.`);
+  };
+
+  const matched = [];
+  const covered = new Set();
+  const grades = new Map();
+  for (const { post, text, lines } of posts) {
+    const { number, isDeal, hasParts, rosterIds, ambiguous, rest } = readTradePost(lines, finder);
+    const trade = trades.get(number);
+    if (trade && !hasTwoSides(trade)) {
+      noteUnsupported(trade, post);
+      continue;
+    }
+    // A line of chat before or after the report is not about a trade.
+    if (number === null && !hasParts) continue;
+    const problem = tradePostProblem({ number, isDeal, rosterIds, ambiguous }, trade);
+    if (problem) {
+      note(problem.code, post, 'team', problem.reason);
+      continue;
+    }
+    const key = isDeal ? dealKey(trade) : sideKey(trade, rosterIds[0]);
+    if (covered.has(key)) {
+      note('unknown_team', post, 'team', `An earlier post is already ${isDeal ? 'the deal' : "this team's"} in this trade.`);
+      continue;
+    }
+    covered.add(key);
+    const creditLine = creditFor(text);
+    // The card has the credit in a field of its own.
+    const own = creditLine ? rest.filter((line) => line.trim() !== creditLine) : rest;
+    if (!isDeal) grades.set(key, usableGrade(readParts(own, SIDE_LABELS).grade));
+    matched.push({ post, trade, rest: own, creditLine, side: isDeal ? null : trade.sides.find((side) => side.rosterId === rosterIds[0]) });
+  }
+
+  const gradeOf = (trade, side) => grades.get(sideKey(trade, side.rosterId)) ?? null;
+  const cards = matched.map((entry) => {
+    const { trade, side } = entry;
+    if (side) return tradeSideCard(entry, gradeOf(trade, side), ranking, note);
+    const result = tradeResult(trade.sides, trade.sides.map((each) => gradeOf(trade, each)));
+    return tradeDealCard(entry, result, cardFacts, note);
+  });
+
+  for (const trade of trades.values()) {
+    if (!hasTwoSides(trade)) {
+      noteUnsupported(trade, null);
+      continue;
+    }
+    const isNamed = (side) => finder.named(side.team).status === 'found';
+    if (!covered.has(dealKey(trade)) && trade.sides.every(isNamed)) {
+      note('unknown_team', null, 'team', `No deal post was matched to trade ${trade.trade}.`);
+    }
+    for (const side of trade.sides) {
+      if (covered.has(sideKey(trade, side.rosterId)) || !isNamed(side)) continue;
+      note('unknown_team', null, 'team', `No post was matched to ${side.team} in trade ${trade.trade}.`);
+    }
+  }
+  return cards;
+}
+
+const hasTwoSides = ({ contentsUnknown, sides }) => !contentsUnknown && sides?.length === 2;
+const dealKey = ({ trade }) => `${trade}`;
+const sideKey = ({ trade }, rosterId) => `${trade}/${rosterId}`;
+
+/** The number on a line that is only "TRADE 1", or null. */
+function tradeNumber(line) {
+  if (line.length > 40) return null;
+  const found = /^[^\p{L}\p{N}]*trade #?(\d{1,3})[^\p{L}\p{N}]*$/iu.exec(line);
+  return found ? Number(found[1]) : null;
+}
+
+/**
+ * What a trade post says it is about: its trade `number` (null without one),
+ * whether it is the deal post or a side's, and the teams it names. `hasParts`
+ * is whether it carries any of the layout's labels, and `rest` is its lines
+ * without the header, TRADE, GET and team lines.
+ */
+function readTradePost(lines, finder) {
+  const at = lines.findIndex((line) => tradeNumber(line) !== null);
+  const number = at === -1 ? null : tradeNumber(lines[at]);
+  const others = lines.filter((line, index) => index !== at && !(index < at && isEditionHeader(line)));
+
+  const labels = [...DEAL_LABELS, ...SIDE_LABELS];
+  const parts = readParts(others, labels);
+  const has = (names) => names.some((name) => parts[name] !== null);
+  const getters = others.map((line) => getLineTeam(line, finder));
+  const gets = getters.filter(Boolean).length;
+  const namedGets = getters.filter((team) => team && team.status !== 'unknown').length;
+  // "They get: nothing" in the body of a graded post does not make it the deal.
+  const isDeal = has(['grade']) ? namedGets >= 2 : gets > 0 || has(DEAL_LABELS);
+  const hasParts = gets > 0 || has(labels);
+
+  if (!isDeal) {
+    const { status, rosterId, rest = others } = postTeam(others, finder);
+    const rosterIds = status === 'found' ? [rosterId] : [];
+    return { number, isDeal, hasParts, rosterIds, ambiguous: status === 'ambiguous', rest };
+  }
+  const rosterIds = new Set();
+  const rest = others.filter((line, index) => {
+    const team = getters[index];
+    if (team?.status !== 'found' || rosterIds.has(team.rosterId)) return true;
+    rosterIds.add(team.rosterId);
+    return false;
+  });
+  const ambiguous = getters.some((team) => team?.status === 'ambiguous');
+  return { number, isDeal, hasParts, rosterIds: [...rosterIds], ambiguous, rest };
+}
+
+/** The team a "<TEAM> GET:" line names, as teamFinder answers; null for any other line. */
+function getLineTeam(line, finder) {
+  let team = null;
+  for (const { index } of line.matchAll(/\sgets?:/gi)) {
+    team = finder.inLine(line.slice(0, index));
+    // A team's own name may hold a "get:", so a later one is tried too.
+    if (team.status !== 'unknown') break;
+  }
+  return team;
+}
+
+/** Why a post has no card, as `{ code, reason }`; null when it and its trade agree. */
+function tradePostProblem({ number, isDeal, rosterIds, ambiguous }, trade) {
+  const unknown = (reason) => ({ code: 'unknown_team', reason });
+  if (number === null) return unknown('The post has no TRADE line to say which trade it is about.');
+  if (!trade) return unknown("The post's TRADE number is not one of this week's trades.");
+  if (ambiguous) return { code: 'ambiguous_team', reason: 'More than one team could be the one this post names.' };
+  const isInTrade = (rosterId) => trade.sides.some((side) => side.rosterId === rosterId);
+  if (isDeal) {
+    if (rosterIds.length === 2 && rosterIds.every(isInTrade)) return null;
+    return unknown(`The GET lines do not name the two teams in trade ${number}.`);
+  }
+  if (!rosterIds.length) return unknown("The post's team line does not name a team in the league.");
+  return isInTrade(rosterIds[0]) ? null : unknown(`The team this post names is not in trade ${number}.`);
+}
+
+/** A grade from the list, or null. A minus typed as a dash is still a minus. */
+function usableGrade(text) {
+  const grade = text?.replace(/[\u2010-\u2013\u2212]$/, '-');
+  return GRADES.includes(grade) ? grade : null;
+}
+
+/** Who won and by how much, from the gap between the two grades; null unless both were read. */
+function tradeResult(sides, grades) {
+  if (grades.includes(null)) return null;
+  const [a, b] = grades.map((grade) => GRADES.indexOf(grade));
+  const gapSteps = Math.abs(a - b);
+  const size = gapSteps < 2 ? 'even' : gapSteps === 2 ? 'narrow' : 'clear';
+  const winner = size === 'even' ? null : sides[a < b ? 0 : 1];
+  return { winnerRosterId: winner?.rosterId ?? null, winner: winner?.team ?? null, size, gapSteps };
+}
+
+function tradeDealCard({ post, trade, rest, creditLine }, result, cardFacts, note) {
+  const { headline, body, 'decided by': decidedBy, 'would change': wouldChange } = readParts(rest, DEAL_LABELS);
+  checkPart('headline', headline, LIMITS.deal.headline, post, note);
+  checkPart('decidedBy', decidedBy, LIMITS.deal.decidedBy, post, note);
+  checkPart('body', body, LIMITS.deal.body, post, note);
+  checkPart('wouldChange', wouldChange, LIMITS.deal.wouldChange, post, note);
+  return {
+    kind: 'trade-deal',
+    post,
+    trade: trade.trade,
+    week: cardFacts.week,
+    sides: trade.sides.map(({ rosterId, team, gets }) => ({ rosterId, team, gets })),
+    headline,
+    decidedBy,
+    body,
+    wouldChange,
+    result,
+    creditLine,
+  };
+}
+
+function tradeSideCard({ post, trade, side, rest, creditLine }, grade, { rankedWeek, rankOf }, note) {
+  const { grade: written, reason, body, verdict } = readParts(rest, SIDE_LABELS);
+  if (written === null) note('missing_label', post, 'grade', 'GRADE is missing.');
+  else if (grade === null) note('invalid_value', post, 'grade', 'GRADE is not a letter from A+ to D-, or F.');
+  checkPart('reason', reason, LIMITS.side.reason, post, note);
+  checkPart('body', body, LIMITS.side.body, post, note);
+  checkPart('verdict', verdict, LIMITS.side.verdict, post, note);
+  return {
+    kind: 'trade-side',
+    post,
+    trade: trade.trade,
+    rosterId: side.rosterId,
+    team: side.team,
+    record: side.record,
+    rank: rankOf(side.rosterId),
+    rankedWeek,
+    grade,
+    reason,
+    body,
+    verdict,
+    projectedLineup: side.projectedLineup,
+    creditLine,
+  };
 }
