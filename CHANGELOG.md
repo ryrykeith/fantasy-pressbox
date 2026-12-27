@@ -80,6 +80,10 @@ also tagged `v<version>` with a GitHub release.
   Sleeper runs the league as Chopped, and to set `LEAGUE_FORMAT` to guillotine
   if it is anything else. If Sleeper calls the league Chopped but eliminates
   nobody, it says what to do if you chop by hand. No edition changes.
+- **Changed**: with no `LEAGUE_FORMAT` set, asking for a guillotine edition in a
+  league that is not guillotine now reads the league before refusing. A format
+  you set is still refused without contacting Sleeper, and nothing is saved
+  either way.
 
 ## 0.4.0
 

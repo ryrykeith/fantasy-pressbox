@@ -469,12 +469,15 @@ both editions are *about* a game, so a guillotine league leaves them with
 nothing to describe, not just fewer facts to describe it with. Rather than
 generate a thin, confused edition, both commands refuse outright.
 
-Two lines of defence, both keyed off `hasMatchups`/the declared format:
+Two lines of defence:
 
-- `refuseOrdinaryEditionInGuillotineLeague` in `src/edition.mjs` runs first, before any
-  Sleeper call or file write. It only needs `config.leagueFormat`: guillotine
-  can never be *detected* (see above), so a declaration is the only way it is
-  ever true, and checking it costs nothing.
+- `refuseOrdinaryEditionInGuillotineLeague` in `src/edition.mjs` runs twice in
+  `prepareEdition`, as `refuseTankWatch` does. A declared format
+  (`config.leagueFormat`) is refused before the provider is contacted. The
+  resolved `league.format.type` is checked once the league is open, before a
+  week is captured or a file written. With nothing declared, the first check
+  refuses nothing. `catch-up` has the league open when it plans its editions,
+  so it reads the resolved format too.
 - `buildPrompt` in `src/promptContext.mjs` checks again against the resolved
   `context.league.format`, in case some other caller reaches it directly and
   skips the CLI guard.
@@ -498,11 +501,11 @@ preview. `prompts/survival-preview.md` is registered in `TASK_PROMPTS` as
 
 It is guarded in both directions, mirroring the matchup guard exactly:
 `refuseSurvivalEditionWithoutEliminations` in `src/edition.mjs` refuses it before
-any work begins for a league that is not declared guillotine, and `buildPrompt`
-refuses again from the resolved format via `ELIMINATION_ONLY_TASKS`. The CLI
-guard can read the declaration alone for the same reason the matchup one can:
-guillotine is the only format anyone is chopped out of and it can never be
-detected, so an undeclared league is definitively not one.
+the provider is contacted for a league declared as another format, and once the
+league is open for one whose resolved format is not guillotine. `buildPrompt`
+refuses again from the resolved format via `ELIMINATION_ONLY_TASKS`. So an
+undeclared league that is not guillotine is read once before its refusal, and
+no week is captured or file written.
 
 Its facts are the ones the format actually turns on, and all of them come from
 analysis that already existed:

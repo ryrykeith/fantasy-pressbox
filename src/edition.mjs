@@ -151,19 +151,23 @@ const ORDINARY_EDITION_FOR = Object.fromEntries(
 );
 
 /**
- * Refuses an ordinary edition before any work begins, for a guillotine league.
+ * Refuses an ordinary edition for a guillotine league.
  *
- * Guillotine can only ever be DECLARED — Sleeper has no field that reveals it
- * (see UNDETECTABLE_FORMAT_TYPES in src/format.mjs) — so `config.leagueFormat`
- * already answers the question with no Sleeper call needed. This is the first
- * line of defence; buildPrompt in src/promptContext.mjs carries a second check
- * against the resolved format, in case some other caller reaches it without
- * going through here.
+ * Runs twice in prepareEdition, like refuseTankWatch: on the declared format
+ * before the provider is contacted, and on the resolved one (`formatType`)
+ * once the league is open, before a week is captured or a file written. With
+ * nothing declared the first run refuses nothing: the league has not been
+ * asked yet. buildPrompt in src/promptContext.mjs checks the resolved format
+ * again, in case some other caller reaches it without going through here.
  *
  * `commandFor(name)` is how the message names a command to run instead.
  */
-export function refuseOrdinaryEditionInGuillotineLeague(config, task, { commandFor = bareCommand } = {}) {
-  if (config.leagueFormat !== 'guillotine') return;
+export function refuseOrdinaryEditionInGuillotineLeague(
+  config,
+  task,
+  { commandFor = bareCommand, formatType = config.leagueFormat } = {},
+) {
+  if (formatType !== 'guillotine') return;
 
   const because = GUILLOTINE_REFUSAL_BECAUSE[task];
   if (!because) return;
@@ -190,18 +194,22 @@ export function refuseOrdinaryEditionInGuillotineLeague(config, task, { commandF
 /**
  * Refuses an elimination-shaped edition in a league where nobody is eliminated.
  *
- * The mirror of the guard above, and sound for the same reason: guillotine is
- * the only format anyone is chopped out of, and it can only ever be declared.
- * So an undeclared league is definitively not one, `config.leagueFormat`
- * settles it outright, and no Sleeper call is needed to find out.
+ * The mirror of the guard above, run at the same two points: guillotine is the
+ * only format anyone is chopped out of, so any other declared or resolved
+ * format is refused. With nothing declared the first run lets it through, and
+ * the resolved format settles it.
  *
  * Covers every edition ELIMINATION_ONLY_TASKS names — the forward-looking
  * survival preview, the backward-looking chop recap and the survival
  * rankings — with one message, naming whichever ordinary edition
  * (ORDINARY_EDITION_FOR) actually replaces the one that was asked for.
  */
-export function refuseSurvivalEditionWithoutEliminations(config, task, { commandFor = bareCommand } = {}) {
-  if (!ELIMINATION_ONLY_TASKS.includes(task) || config.leagueFormat === 'guillotine') return;
+export function refuseSurvivalEditionWithoutEliminations(
+  config,
+  task,
+  { commandFor = bareCommand, formatType = config.leagueFormat } = {},
+) {
+  if (!ELIMINATION_ONLY_TASKS.includes(task) || !formatType || formatType === 'guillotine') return;
   const replacement = ORDINARY_EDITION_FOR[task] ?? 'preview';
   throw new Error(
     `\`${task}\` is a guillotine edition: nobody is eliminated during the season in this league ` +
@@ -610,6 +618,8 @@ export async function prepareEdition({
   const { say, warn } = log;
   refuseCliOnly({ settings: config, options, surface });
   refuseEditionForProvider(config, task);
+  // A declared format refuses before the provider is contacted. The resolved
+  // one is checked once the league is open.
   refuseOrdinaryEditionInGuillotineLeague(config, task, { commandFor });
   refuseSurvivalEditionWithoutEliminations(config, task, { commandFor });
   const isTankWatch = task === TANK_WATCH_TASK;
@@ -643,6 +653,8 @@ export async function prepareEdition({
     provider: leagueProvider.displayName,
     formatType: league.format.type,
   });
+  refuseOrdinaryEditionInGuillotineLeague(config, task, { commandFor, formatType: league.format.type });
+  refuseSurvivalEditionWithoutEliminations(config, task, { commandFor, formatType: league.format.type });
   // Null for a provider with no traded future picks (ESPN); every use is gated on that capability.
   const tradedPicks = ctx.draftCapital?.tradedPicks ?? [];
   const teamsByRosterId = new Map(teams.map((team) => [team.rosterId, team]));

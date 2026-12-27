@@ -11,9 +11,9 @@ import { assets } from './fixtures/assets.mjs';
  * `preview` and `recap` have nothing to describe. Both lines of defence named
  * in the task are covered here —
  *
- * - refuseOrdinaryEditionInGuillotineLeague in src/cli.mjs, which refuses before any
- *   work begins, straight off the declared format (Sleeper can never report
- *   guillotine, so a declaration is the only way it is ever true).
+ * - refuseOrdinaryEditionInGuillotineLeague in src/cli.mjs, which refuses a
+ *   declared guillotine league before any work begins. The same guard run on
+ *   the resolved format is covered in tests/resolved-guillotine.test.mjs.
  * - buildPrompt in src/promptContext.mjs, which refuses again from the
  *   resolved context, in case some other caller reaches it directly.
  */

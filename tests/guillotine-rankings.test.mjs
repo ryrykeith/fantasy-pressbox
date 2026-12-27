@@ -366,7 +366,7 @@ test('the CLI refuses an ordinary rankings edition in a guillotine league', () =
 });
 
 test('the CLI refuses a survival ranking in a league where nobody is eliminated', () => {
-  for (const format of ['dynasty', 'redraft', null]) {
+  for (const format of ['dynasty', 'redraft']) {
     assert.throws(
       () => refuseSurvivalEditionWithoutEliminations(testConfig(format), 'survival-rankings'),
       (error) => {
@@ -374,7 +374,7 @@ test('the CLI refuses a survival ranking in a league where nobody is eliminated'
         assert.match(error.message, /`rankings`/, 'names the edition to run instead');
         return true;
       },
-      `expected a refusal for a ${format ?? 'undeclared'} league`,
+      `expected a refusal for a ${format} league`,
     );
   }
 });
