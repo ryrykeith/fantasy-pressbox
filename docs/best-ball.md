@@ -316,7 +316,7 @@ Three notes are reworded, in any league. Their codes are the same:
   roster". He does not start. Say `ROOTING_BEST_BALL_NOTE` once when any counted
   league is marked. `renderRootingHtml` does all of this, adds "best ball" beside
   the league's name, and says in its key what a filled and an outlined letter mean.
-- **Closing line.** New after 0.6.0. When at least one league is counted and every
+- **Closing line.** New in 0.6.1. When at least one league is counted and every
   counted league is marked, `renderRootingHtml` ends the page with "Rosters can
   change until kickoff." With no marked league, a mix, or no counted league it says
   "Lineups can change until kickoff." as before. No field or export changed, so a
@@ -356,7 +356,7 @@ fields below are only there when they apply.
 |---|---|---|
 | `bestBall` | A best ball edition | `note`, and what explains the edition's lists: `likelyToCount` and `countingNow` (preview), `depth` (trade and waiver reports), `byeExposure` (survival editions) |
 | `weekNotFinal` | A recap, chop recap or ranking built on a best ball week that is not settled | `note` |
-| `previousWeekNotFinal` | New after 0.6.0. A preview built before last week, a best ball week, is settled | `note` |
+| `previousWeekNotFinal` | New in 0.6.1. A preview built before last week, a best ball week, is settled | `note` |
 | `tradesOff`, `pickupsOff` | Any league with that move switched off | `note` |
 
 **Changed inside**
@@ -370,7 +370,7 @@ fields below are only there when they apply.
 | `weekUnderway.note` | In best ball it points to `countingNow`, not to a starter's line |
 | `thisWeek`, `previousWeek` | No `potentialPoints` or `lineupEfficiency` in best ball, and no `bestPossibleLineup` in `thisWeek` |
 | `thisWeek` when a score is not known | That team's `points` is null, with `pointsUnavailable` saying why. The game has no `leader`, `trailer` or `margin` (null), `awardFacts` is empty, and every `rank` in `scoringOrder` is null |
-| `thisWeek` with `weekNotFinal`, `previousWeek` with `previousWeekNotFinal` | Renamed after 0.6.0. Each game, `awardFacts.biggestBlowout` and `awardFacts.closestGame` have `leader` and `trailer` in place of `winner` and `loser`, null when level or not known. `awardFacts.highestLosingScore` is `awardFacts.highestTrailingScore`. A settled week keeps the old names |
+| `thisWeek` with `weekNotFinal`, `previousWeek` with `previousWeekNotFinal` | Renamed in 0.6.1. Each game, `awardFacts.biggestBlowout` and `awardFacts.closestGame` have `leader` and `trailer` in place of `winner` and `loser`, null when level or not known. `awardFacts.highestLosingScore` is `awardFacts.highestTrailingScore`. A settled week keeps the old names |
 | `trades[].sides[].lineupEffect` | No `depthMove` in best ball. `depthThatCanScore` lists the players received who are outside the projected lineup |
 | `playerHistory`, `playerHistoryNote` (trades, pickups) | "counted" and "did not count" in best ball, not "started" and "benched" |
 | `byeExposure[]` | `unavailable` in place of `weeks` when a best ball team's starters are not known |
@@ -405,7 +405,7 @@ All 14 shipped prompt files changed. The new text is in `<!-- if: ... -->` block
 which now also take `bestBall`, `weekNotFinal`, `tradesOff` and `pickupsOff`, a
 `not`, and an `and`. Load the prompts and the code from the same version: 0.5.0
 refuses the new conditions, and 0.6.0 refuses `previousWeekNotFinal`, which came
-after it. A league that is not best ball and has trades and
+in 0.6.1. A league that is not best ball and has trades and
 pickups on gets the same instructions as before.
 
 ## Sources

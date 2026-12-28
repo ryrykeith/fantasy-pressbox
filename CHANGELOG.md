@@ -3,12 +3,13 @@
 Every published version of `fantasy-pressbox`, newest first. Each release is
 also tagged `v<version>` with a GitHub release.
 
-## Unreleased
+## 0.6.1
 
 - **Fixed**: a best ball week that Sleeper has not settled is "so far" in every
   edition. Its scores can still change, but the prompts also asked for results.
   - **Recaps** open with the leader, not the winner, and call picks, awards and
-    your record "so far".
+    your record "so far". Playoff recaps name nobody as advancing, out or
+    champion until the week settles.
   - **Chop recaps** name the lowest team so far. They say a team is out only when
     its chop is recorded.
   - **Rankings**, survival rankings and final rankings say once that the week is
@@ -16,11 +17,22 @@ also tagged `v<version>` with a GitHub release.
   - **Previews** built before last week is settled say so, and say who led, not
     who won.
   - Settled weeks and leagues that are not best ball get the same prompts as
-    before. If your league folder has its own copy of one of these prompts, copy
-    the shipped file again to get the fix.
+    before.
 - **Fixed**: when every counted league is best ball, the rooting report and its
   saved page end by saying rosters, not lineups, can change until kickoff.
   Nobody sets a lineup there.
+- **For people building on `fantasy-pressbox/core`**: in the prompt's context,
+  for an unsettled best ball week only, `leader` and `trailer` replace `winner`
+  and `loser`, `highestTrailingScore` replaces `highestLosingScore`, and a
+  preview can carry `previousWeekNotFinal`. No export, `cardFacts`, `replyCards`
+  or rooting report field changed. Load prompts and code from the same version:
+  0.6.0 refuses the new `weekly-preview.md`.
+- **Changes for 0.6.0 users**: six shipped prompt files changed and no config
+  file did: `chop-recap.md`, `postseason-power-rankings.md`,
+  `survival-rankings.md`, `weekly-power-rankings.md`, `weekly-preview.md` and
+  `weekly-recap.md`. A league folder with its own copy of one keeps working, but
+  misses the fix until you copy the shipped file again and redo your edits. It
+  only matters in a best ball league.
 
 ## 0.6.0
 
