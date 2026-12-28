@@ -365,6 +365,27 @@ test('without a counted best ball league the terminal and the page say what they
   }
 });
 
+test('the closing line says rosters only when every counted league is best ball', () => {
+  const other = league('c', 'Slate Bash', 1, ['p3'], [], { bestBall: true });
+  const cases = [
+    ['all best ball', [BEST_BALL, other], 'Rosters'],
+    ['every counted league best ball, an ordinary one ignored', [BEST_BALL, { ...ORDINARY, weight: 0 }], 'Rosters'],
+    ['mixed', [ORDINARY, BEST_BALL], 'Lineups'],
+    ['no best ball', [ORDINARY], 'Lineups'],
+    ['no counted league', [{ ...BEST_BALL, weight: 0 }], 'Lineups'],
+  ];
+  for (const [label, leagues, word] of cases) {
+    const report = reportOf(leagues);
+    const html = pageOf(report);
+    const text = terminalOf(report);
+    assert.ok(html.includes(`<p>${word} can change until kickoff.</p></footer>`), label);
+    const line = `${word} can change until kickoff, so run it again before the games.`;
+    assert.ok(text.split('\n').includes(line), label);
+    assert.ok(line.length <= 100, label);
+    for (const shown of [html, text]) assert.equal(times(shown, 'can change until kickoff'), 1, label);
+  }
+});
+
 test('core exports rootingView and renderRootingHtml', () => {
   assert.equal(core.rootingView, rootingView);
   assert.equal(core.renderRootingHtml, renderRootingHtml);

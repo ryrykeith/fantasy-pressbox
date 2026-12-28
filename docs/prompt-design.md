@@ -261,9 +261,26 @@ made as usual. The five-year plan's selling and buying lines are in a
 `not tradesOff` block.
 
 **The week is not final.** An edition built on a best ball week that Sleeper has
-not settled carries `weekNotFinal: { note }`. The recap and the chop recap then
-say that scores and lineups can still change, and call nothing won, awarded or
-chopped for good.
+not settled carries `weekNotFinal: { note }`. The recaps and the ranking prompts
+(final rankings included) then say that scores and lineups can still change, and
+call nothing won, awarded or chopped for good. Everything is "so far": who leads,
+the picks, the awards, the lowest score. Every line that takes a result for
+granted is in a `not weekNotFinal` block beside its "so far" version, so the two
+never meet in one prompt.
+
+- The data says the same. Each game in `thisWeek`, `biggestBlowout` and
+  `closestGame` has `leader` and `trailer` in place of `winner` and `loser`, null
+  when level or not known, and `highestLosingScore` is `highestTrailingScore`.
+  Only the context is renamed (`outcomeView` and `awardFactsView` in
+  `src/promptContext.mjs`): the analysis, the saved week and the image cards keep
+  their names.
+- A guillotine team is out this week only when `eliminationHistory` says so.
+  Until then it is the lowest so far, and it still counts in `survivorCount`.
+- `previousPredictions` keeps its fields. The recap says that `correct` and
+  `actual_winner` are as the scores stand.
+- A `preview` built before last week settles carries
+  `previousWeekNotFinal: { note }`, and `previousWeek` has the renamed fields. It
+  says who led, and once that last week's scores are not final.
 
 ## The output contract
 

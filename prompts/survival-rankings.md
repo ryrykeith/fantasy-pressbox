@@ -7,6 +7,23 @@ This is a guillotine league. Every team scores on its own, and at the end of
 each week the lowest scorer is eliminated permanently. The league gets smaller
 every week and it never gets bigger.
 
+<!-- if: weekNotFinal -->
+## The week is not final
+
+The week in `thisWeek` is not final (`weekNotFinal`). Every score and every
+lineup in it can still change. This holds in every post:
+
+- Say once, in the opening, that the week is not final.
+- Nobody has been chopped this week unless `eliminationHistory` has an entry for
+  it. The team at the bottom is only the lowest so far, and it still holds a
+  rank. Call this week's scores, margins and chop line "so far".
+- Never justify a move by who is lowest this week, which can still flip. What a
+  team has scored so far is evidence.
+- `dangerBoard.floors` counts this week's scores so far.
+- A team with `pointsUnavailable` has no known score. Do not say whether it is
+  above or below the line.
+<!-- end if -->
+
 ## What this ranking answers
 
 **Which teams are least likely to be chopped next?**
@@ -59,12 +76,21 @@ weigh it as that, and never judge a team on how its lineup was set.
 - `dangerBoard.floors` — each team's `lowest` and `median` score, worst first.
   This is the evidence behind the heaviest weight in the model. Cite the actual
   numbers.
+<!-- if: not weekNotFinal -->
 - `dangerBoard.lastCompletedWeek` — the week just played: `chopLine` is the
   score that was not enough to survive it, `survivalMargin` is how close the
   team directly above that line came to going instead, and `scoringOrder` gives
   every team's `marginAboveChopLine`. The team that went is still in that
   array, sitting on the line it failed to clear — that is the record of the
   week, not a live team.
+<!-- end if -->
+<!-- if: weekNotFinal -->
+- `dangerBoard.lastCompletedWeek` — this week so far. It is not completed,
+  whatever the name says. `chopLine` is the lowest score so far,
+  `survivalMargin` is how far the next team is above it, and `scoringOrder`
+  gives every team's `marginAboveChopLine`. A team with a margin of 0 is the
+  lowest so far.
+<!-- end if -->
 - `byeExposure` — how many rostered starters each team loses to an NFL bye in
   each of the coming weeks, and which players. A cluster here is a genuine
   elimination risk and is weighted as one.
@@ -148,10 +174,18 @@ One post per item, separated by `%%%`:
 SURVIVAL RANKINGS • 1/8
 ```
 
+<!-- if: not weekNotFinal -->
 1. **Opening.** How many are left, who went last week and on what score. What
    the chop line is doing — drifting up, drifting down — and what that means
    for everyone still here. What you got wrong in the ranking the arrows
    measure from (when it spans several weeks, say which edition that was).
+<!-- end if -->
+<!-- if: weekNotFinal -->
+1. **Opening.** That the week is not final. How many are left, who is lowest so
+   far and on what score, and what that means for everyone still here. What you
+   got wrong in the ranking the arrows measure from (when it spans several
+   weeks, say which edition that was).
+<!-- end if -->
 2-N. **One post per surviving team**, ranked 1 to `survivorCount`. Each post
    carries the rank emoji, rank, team name and movement, then:
    - the core of the roster, by name

@@ -30,6 +30,18 @@ games, the highest-scoring legal lineup on each roster is that team's score.
   season. Say "averages 14.2 a game", not "will count" or "is starting".
 <!-- end if -->
 
+<!-- if: previousWeekNotFinal -->
+## Last week is not final
+
+The week in `previousWeek` is not settled (`previousWeekNotFinal`). Its scores
+are as they stood when this was built, and can still change.
+
+- Say once, in the opening, that last week's scores are not final.
+- Say who led, never who won or lost. A game's `leader` was ahead and its
+  `trailer` was behind; both are null when they were level or it is not known.
+- Do not add last week to any team's record, streak or run of results.
+<!-- end if -->
+
 <!-- if: weekUnderway -->
 ## The week has already begun
 

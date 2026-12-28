@@ -88,7 +88,7 @@ test('an ordinary league\'s instructions never mention best ball or an unsettled
 
 /* --------------------------------------------------------- built editions */
 
-const TEAMS = ['Punt Intended', 'Bye Week Blues'].map((name, index) => ({
+const TEAMS = ['Punt Intended', 'Bye Week Blues', 'Sack Lunch', 'Bench Mob'].map((name, index) => ({
   rosterId: index + 1,
   name,
   manager: `manager${index + 1}`,
@@ -132,17 +132,23 @@ function build(task, { bestBall = true, settled = true, points = POINTS, type = 
   // Starters are the first four: the best lineup, and the placeholder when unsettled.
   const rosters = points.map((side, index) => ({
     rosterId: index + 1,
-    pairingKey: 1,
+    pairingKey: Math.floor(index / 2) + 1,
     playerIds: Object.keys(side),
     starterIds: Object.keys(side).slice(0, 4),
     starterPoints: Object.values(side).slice(0, 4),
     playerPoints: side,
     points: Object.values(side).slice(0, 4).reduce((sum, value) => sum + value, 0),
   }));
-  const weekAnalysis = analyzeWeek({ league, teams: TEAMS, rosters, players, week: 4, settled });
-  const shared = { task, config, league, teams: TEAMS, players, week: 4, weekAnalysis };
+  const teams = TEAMS.slice(0, points.length);
+  const weekAnalysis = analyzeWeek({ league, teams, rosters, players, week: 4, settled });
+  // Week 4 is the week an edition is about, or for a preview the week before it.
+  const weeks =
+    task === 'preview'
+      ? { week: 5, priorWeekAnalysis: weekAnalysis, upcomingAnalysis: analyzeWeek({ league, teams, rosters, players, week: 5 }) }
+      : { week: 4, weekAnalysis };
+  const shared = { task, config, league, teams, players, ...weeks };
   const context = buildContext({ ...shared, length });
-  return { context, prompt: buildPrompt({ task, context, assets }), cardFacts: buildCardFacts(shared) };
+  return { context, prompt: buildPrompt({ task, context, assets }), cardFacts: buildCardFacts(shared), weekAnalysis };
 }
 
 test('a built best ball recap or ranking holds no judged lineup, in its data either', () => {
@@ -180,6 +186,132 @@ test('a recap of a week that is not settled says scores and lineups can still ch
       assert.doesNotMatch(prompt, LINEUP_JUDGED);
     }
     assert.match(build(task, { type }).prompt, /The week is over and the scores in `thisWeek` are final/);
+  }
+});
+
+/** Every edition that judges a week, with the format it is built for. */
+const JUDGES_A_WEEK = [
+  ['recap', 'redraft'],
+  ['recap', 'dynasty'],
+  ['chop-recap', 'guillotine'],
+  ['rankings', 'redraft'],
+  ['rankings', 'dynasty'],
+  ['survival-rankings', 'guillotine'],
+  ['postseason', 'redraft'],
+];
+/** Four teams, two games: 71 to 60, then 50 to 45. */
+const FOUR = [...POINTS, { 'QB Al One': 20, 'RB Al Two': 30 }, { 'QB Bo One': 25, 'RB Bo Two': 20 }];
+
+/** What only a finished week may be told: a result, a graded pick, or a chop that is done. */
+const FINISHED = new RegExp(
+  [
+    'final scores, winner first',
+    'we went 4-2',
+    'who won\\s+it',
+    'If you picked this game wrong',
+    'who advanced and who is out',
+    'opens with the champion',
+    'The season is over\\.',
+    'result actually proved',
+    'just went',
+    'just chopped',
+    'Name who went',
+    'who went last week',
+    'was not enough to survive',
+    'The autopsy',
+    "eliminated team's own week",
+    'whether this chop was',
+    '"(winner|loser|highestLosingScore)":',
+  ].join('|'),
+);
+
+test('an edition of an unsettled week asks for no winner, loser or finished chop, in its words or its data', () => {
+  for (const [task, type] of JUDGES_A_WEEK) {
+    for (const length of ['short', 'full']) {
+      const unsettled = build(task, { type, length, settled: false, points: FOUR });
+      assert.doesNotMatch(unsettled.prompt, FINISHED, `${task} ${type} ${length}`);
+      assert.match(unsettled.prompt, /`thisWeek` is not final \(`weekNotFinal`\)/, task);
+
+      const settled = build(task, { type, length, points: FOUR });
+      assert.match(settled.prompt, FINISHED, `${task} ${type} ${length}`);
+      assert.doesNotMatch(settled.prompt, /weekNotFinal|"(leader|trailer|highestTrailingScore)":/, task);
+    }
+  }
+});
+
+test('an unsettled recap says who leads, with the picks and awards so far', () => {
+  for (const length of ['short', 'full']) {
+    const { prompt } = build('recap', { length, settled: false });
+    assert.match(prompt, /scores so far, the leader first/);
+    assert.match(prompt, /"4-2 so far"/);
+    assert.match(prompt, /`actual_winner` is the team ahead so far, not a winner/);
+    assert.match(prompt, /highest score that trails so far, never as a losing score/);
+  }
+  assert.match(build('recap', { settled: false }).prompt, /`HEADLINE:`, the body and `VERDICT:` all go by the scores so far/);
+});
+
+test('an unsettled week\'s games and awards name a leader and a trailer, and the analysis is left alone', () => {
+  const unsettled = build('recap', { settled: false, points: FOUR });
+  const settled = build('recap', { points: FOUR });
+  const { games, awardFacts } = unsettled.context.thisWeek;
+  assert.deepEqual(
+    games.map(({ leader, trailer, margin }) => ({ leader, trailer, margin })),
+    [
+      { leader: 'Punt Intended', trailer: 'Bye Week Blues', margin: 11 },
+      { leader: 'Sack Lunch', trailer: 'Bench Mob', margin: 5 },
+    ],
+  );
+  assert.deepEqual(awardFacts.biggestBlowout, { leader: 'Punt Intended', trailer: 'Bye Week Blues', margin: 11 });
+  assert.deepEqual(awardFacts.closestGame, { leader: 'Sack Lunch', trailer: 'Bench Mob', margin: 5 });
+  assert.deepEqual(awardFacts.highestTrailingScore, { team: 'Bye Week Blues', points: 60 });
+
+  // Settled, the same facts keep the names they always had, in the same order.
+  assert.deepEqual(Object.keys(settled.context.thisWeek.games[0]), ['winner', 'loser', 'margin', 'teams']);
+  assert.equal(settled.context.thisWeek.awardFacts, settled.weekAnalysis.awards);
+  // The analysis and the image cards do not change with the words.
+  assert.equal(unsettled.weekAnalysis.games[0].winner, 'Punt Intended');
+  assert.deepEqual(unsettled.weekAnalysis.awards, settled.weekAnalysis.awards);
+  assert.deepEqual(unsettled.cardFacts, settled.cardFacts);
+});
+
+test('level, or with a score not known, an unsettled game has no leader and no trailer', () => {
+  const level = build('recap', { settled: false, points: [POINTS[0], { 'QB Ned Fields': 71 }] });
+  const [tied] = level.context.thisWeek.games;
+  assert.deepEqual([tied.leader, tied.trailer, tied.margin], [null, null, 0]);
+  assert.deepEqual(level.context.thisWeek.awardFacts.biggestBlowout, { leader: null, trailer: null, margin: 0 });
+  assert.equal(level.context.thisWeek.awardFacts.closestGame, null);
+
+  const unknown = build('recap', { settled: false, points: [{ ...POINTS[0], '? Al Nobody': 40 }, POINTS[1]] });
+  const [game] = unknown.context.thisWeek.games;
+  assert.deepEqual([game.leader, game.trailer, game.margin], [null, null, null]);
+  assert.deepEqual(unknown.context.thisWeek.awardFacts, {});
+  for (const { prompt } of [level, unknown]) assert.doesNotMatch(prompt, FINISHED);
+});
+
+test('an unsettled guillotine week says "lowest so far", and a team is out only once its chop is recorded', () => {
+  for (const task of ['chop-recap', 'survival-rankings']) {
+    const { context, prompt } = build(task, { type: 'guillotine', settled: false, points: FOUR });
+    assert.deepEqual(context.eliminationHistory, []);
+    assert.equal(context.survivorCount, 4);
+    assert.match(prompt, /lowest\s+so\s+far/);
+    assert.match(prompt, /unless `eliminationHistory` has an entry for\s+(this week|it)/);
+  }
+});
+
+test('a preview says when last week is not final, and gives it no winner or loser', () => {
+  for (const length of ['short', 'full']) {
+    const { context, prompt } = build('preview', { length, settled: false, points: FOUR });
+    assert.match(context.previousWeekNotFinal.note, /Week 4 is not settled.*can still change/);
+    assert.match(prompt, /## Last week is not final/);
+    assert.match(prompt, /Say who led, never who won or lost/);
+    assert.equal(context.previousWeek.games[0].leader, 'Punt Intended');
+    assert.deepEqual(context.previousWeek.awardFacts.highestTrailingScore, { team: 'Bye Week Blues', points: 60 });
+    assert.doesNotMatch(prompt, /"(winner|loser|highestLosingScore)":/);
+
+    const settled = build('preview', { length, points: FOUR });
+    assert.ok(!('previousWeekNotFinal' in settled.context));
+    assert.deepEqual(Object.keys(settled.context.previousWeek.games[0]), ['winner', 'loser', 'margin', 'teams']);
+    assert.doesNotMatch(settled.prompt, /not final/i);
   }
 });
 

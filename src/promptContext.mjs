@@ -356,11 +356,32 @@ function teamWeekView(side, { includeRecord = true } = {}) {
   };
 }
 
+/**
+ * Who came out ahead in a game. In a week that is not settled
+ * (src/analysis/week.mjs, `notFinal`) nobody has won: the same two teams are
+ * its `leader` and `trailer`, null when level or not known.
+ */
+const outcomeView = ({ winner, loser }, notFinal) =>
+  notFinal ? { leader: winner, trailer: loser } : { winner, loser };
+
+/** A week's award facts, in outcomeView's words when the week is not settled. */
+function awardFactsView({ awards, notFinal }) {
+  if (!notFinal) return awards;
+  return Object.fromEntries(
+    Object.entries(awards).map(([key, fact]) => {
+      if (key === 'highestLosingScore') return ['highestTrailingScore', fact];
+      if (fact && (key === 'biggestBlowout' || key === 'closestGame')) {
+        return [key, { ...outcomeView(fact, true), margin: fact.margin }];
+      }
+      return [key, fact];
+    }),
+  );
+}
+
 /** A played game, flattened into lines instead of nested objects. */
-function gameView(game) {
+function gameView(game, notFinal) {
   return {
-    winner: game.winner,
-    loser: game.loser,
+    ...outcomeView(game, notFinal),
     margin: game.margin,
     teams: game.teams.map((side) => teamWeekView(side)),
   };
@@ -2220,7 +2241,7 @@ export function buildContext({
       results?.games.find((entry) => entry.matchupId !== null && entry.matchupId === matchupId) ?? null;
     const playedGameView = (game) => {
       const inBracket = bracketGameOf(game.matchupId);
-      return { ...(inBracket ? recapGameView(inBracket, results) : {}), ...gameView(game), ...rivalryOf(game.teams) };
+      return { ...(inBracket ? recapGameView(inBracket, results) : {}), ...gameView(game, weekAnalysis.notFinal), ...rivalryOf(game.teams) };
     };
     context.thisWeek = {
       week: weekAnalysis.week,
@@ -2232,7 +2253,7 @@ export function buildContext({
             ),
           }),
       scoringOrder: weekAnalysis.scoringOrder,
-      awardFacts: weekAnalysis.awards,
+      awardFacts: awardFactsView(weekAnalysis),
     };
     if (results) context.bracket = recapBracketView(results);
     // Best ball only (src/analysis/week.mjs): the week is not settled.
@@ -2258,15 +2279,21 @@ export function buildContext({
       ...(headToHead
         ? {
             games: priorWeekAnalysis.games.map((game) => ({
-              winner: game.winner,
-              loser: game.loser,
+              ...outcomeView(game, priorWeekAnalysis.notFinal),
               margin: game.margin,
               teams: game.teams.map(sideSummary),
             })),
           }
         : { teams: priorWeekAnalysis.teamWeeks.map(sideSummary) }),
-      awardFacts: priorWeekAnalysis.awards,
+      awardFacts: awardFactsView(priorWeekAnalysis),
     };
+    if (priorWeekAnalysis.notFinal) {
+      context.previousWeekNotFinal = {
+        note:
+          `Week ${priorWeekAnalysis.week} is not settled. Every score and award in \`previousWeek\` is as it stood ` +
+          "when this was built, each team's best lineup so far, and can still change.",
+      };
+    }
   }
 
   // Ranking editions weigh future draft capital; previews and recaps do not.

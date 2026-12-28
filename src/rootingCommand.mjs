@@ -10,7 +10,7 @@
  * Pure: no `node:` imports, no clock, no network.
  */
 import { shownText } from './lib/safeInput.mjs';
-import { ROOTING_BEST_BALL_NOTE, rootingBuiltAtText, rootingView } from './rootingView.mjs';
+import { ROOTING_BEST_BALL_NOTE, rootingBuiltAtText, rootingView, whatCanChange } from './rootingView.mjs';
 
 /** A name from Sleeper as it may be printed, or `fallback` when it has none. */
 export const shownName = (name, fallback) => {
@@ -213,7 +213,7 @@ export function describeRootingReport(report, { who = null, repeat = null, notes
   for (const league of view.leftOut) lines.push(`  ${leagueName(league)}: ${league.reason}`);
   lines.push('');
   lines.push(`Built ${rootingBuiltAtText(view.builtAt, { timeZone })}.`);
-  lines.push('Lineups can change until kickoff, so run it again before the games.');
+  lines.push(`${whatCanChange(view.leagues)} can change until kickoff, so run it again before the games.`);
   if (repeat) {
     lines.push('');
     lines.push('To build it again without questions:');

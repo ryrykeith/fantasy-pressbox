@@ -9,8 +9,10 @@ lineup in it can still change, even for a team whose games are over: a player
 who counts now drops out when a teammate outscores him.
 
 - Say in the opening that the scores are not final.
-- Say who leads, never who won. Call every score, margin, award and graded pick
-  "so far", and name nobody as advancing or out.
+- Say who leads, never who won or lost. A game's `leader` is ahead so far and
+  its `trailer` is behind; both are null when they are level or it is not known.
+- Call every score, margin, award and graded pick "so far", and name nobody as
+  advancing or out.
 - A team with `pointsUnavailable` has no known score. Print its name without
   one, say that it is not known, and name no leader and no margin for its game.
   With one such team there are no awards this week: give none.
@@ -30,9 +32,18 @@ games, each team's highest-scoring legal lineup is its score. No manager made a
 lineup decision this week, so there is none to praise, mock or second-guess,
 and nobody played or sat anyone.
 
+<!-- end if -->
+<!-- if: bestBall and not weekNotFinal -->
 - `starters` is the lineup that counted. Call them the players who counted.
 - `bestBenchPerformances` are the best scorers whose points did not count. That
   is luck, or a deep roster. It is never a decision or a mistake.
+<!-- end if -->
+<!-- if: bestBall and weekNotFinal -->
+- `starters` is the best lineup so far. Call them the players who count so far.
+- `bestBenchPerformances` are the best scorers whose points do not count so far.
+  That is luck, or a deep roster. It is never a decision or a mistake.
+<!-- end if -->
+<!-- if: bestBall -->
 
 What is fair to judge and to roast: the draft, the trades and the pickups that
 built the roster, where the context shows them, and how the players scored.
@@ -61,7 +72,14 @@ WEEK <n> RECAP • 1/8
 
 ## Each matchup post
 
+<!-- if: not weekNotFinal -->
 Open with both teams, rank emoji and final scores, winner first:
+<!-- end if -->
+<!-- if: weekNotFinal -->
+Open with both teams, rank emoji and scores so far, the leader first. When they
+are level, either order will do. A team with `pointsUnavailable` has no score to
+print:
+<!-- end if -->
 
 ```
 👀 USER4817 148.62
@@ -77,21 +95,43 @@ Then cover, in whatever order reads best:
 <!-- if: not bestBall -->
 - Who actually won it: the starters who scored, by name and points.
 <!-- end if -->
-<!-- if: bestBall -->
+<!-- if: bestBall and not weekNotFinal -->
 - What decided it: the players who counted, by name and points.
 <!-- end if -->
+<!-- if: bestBall and weekNotFinal -->
+- What is deciding it: the players who count so far, by name and points.
+<!-- end if -->
+<!-- if: not weekNotFinal -->
 - Who did not show up, by name and points.
+<!-- end if -->
+<!-- if: weekNotFinal -->
+- Who has scored little so far, by name and points. A player on 0 may not have
+  played yet: do not say that he failed.
+<!-- end if -->
 <!-- if: not bestBall -->
 - Anything damning from `potentialPoints`, `lineupEfficiency` or
   `benchHighlights` — points left on the bench are the best material you have.
 <!-- end if -->
-<!-- if: bestBall -->
+<!-- if: bestBall and not weekNotFinal -->
 - A big score that did not count, from `bestBenchPerformances`, told as luck or
   as a roster deep enough not to need it.
 <!-- end if -->
+<!-- if: bestBall and weekNotFinal -->
+- A big score that does not count so far, from `bestBenchPerformances`, told as
+  luck or as a roster deep enough not to need it.
+<!-- end if -->
+<!-- if: not weekNotFinal -->
 - Whether your preview prediction was right. Check `previousPredictions`. If
   you were wrong, say so first and without excuses.
 - A line beginning `VERDICT:` — one sentence, quotable, a little unfair.
+<!-- end if -->
+<!-- if: weekNotFinal -->
+- Whether your preview prediction is right so far. Check `previousPredictions`,
+  read as "Grading yourself" says. If it is wrong so far, say so first and
+  without excuses.
+- A line beginning `VERDICT:` — one sentence, quotable, a little unfair, about
+  the game as it stands. It names no winner and no loser.
+<!-- end if -->
 <!-- end length -->
 
 <!-- length: short -->
@@ -128,12 +168,19 @@ VERDICT: <one sentence, quotable, a little unfair>
   the bench (`potentialPoints`, `lineupEfficiency`, `benchHighlights`). Do not
   list the lineups or repeat the scores in the header.
 <!-- end if -->
-<!-- if: bestBall -->
+<!-- if: bestBall and not weekNotFinal -->
 - The body is two or three sentences on why this game went the way it did: the
   one or two players who decided it, by name and points, or a big score that
   did not count (`bestBenchPerformances`). Do not list the lineups or repeat
   the scores in the header.
 <!-- end if -->
+<!-- if: bestBall and weekNotFinal -->
+- The body is two or three sentences on why this game stands the way it does:
+  the one or two players deciding it, by name and points so far, or a big score
+  that does not count so far (`bestBenchPerformances`). Do not list the lineups
+  or repeat the scores in the header.
+<!-- end if -->
+<!-- if: not weekNotFinal -->
 - **If you picked this game wrong, the body says so first**, without excuses.
   Check `previousPredictions`: a result with `correct` `false` is a wrong pick,
   unless its `actual_winner` is null. That game was a tie, so the pick was
@@ -144,6 +191,19 @@ VERDICT: <one sentence, quotable, a little unfair>
   goes in ahead of the players, and the rest only if it fits.
 - Never drop the words that keep a fact true, such as the weeks a record
   covers. If they do not fit, leave the fact out.
+<!-- end if -->
+<!-- if: weekNotFinal -->
+- **`HEADLINE:`, the body and `VERDICT:` all go by the scores so far.** They say
+  who leads or trails, never who won or lost.
+- **If your pick for this game is wrong so far, the body says so first**, without
+  excuses. Check `previousPredictions`, read as "Grading yourself" says.
+- The sections below say what is true and what you may not say. All of it holds
+  here, in every part, the headline and verdict included. They are not a list
+  of what each post must mention: a playoff game's round or a rivalry goes in
+  ahead of the players, and the rest only if it fits.
+- Never drop the words that keep a fact true, such as "so far" or the weeks a
+  record covers. If they do not fit, leave the fact out.
+<!-- end if -->
 - The limits are for matchup posts. Keep the opening, any byes post and the
   awards post brief, but say in them what the sections here ask for.
 <!-- end length -->
@@ -158,17 +218,25 @@ With a `bracket` block, this week was round `bracket.round` of
 `bracket.roundsTotal` (`bracket.roundName`). Each game in `thisWeek.games`
 carries `bracket` (`winners` or `losers`) and `round`.
 
+<!-- if: not weekNotFinal -->
 - **Winners-bracket games lead.** Put them right after the opening, and say
   each one as an elimination result: who advanced and who is out, from the
   game's `result`, in its own words. `result` already names the next game
   each team plays; say it. If `result` says the result is not known, report
   the scores and say nothing about who advanced.
+<!-- end if -->
+<!-- if: weekNotFinal -->
+- **Winners-bracket games lead.** Put them right after the opening. Report the
+  scores so far and who leads. Nobody has advanced or gone out yet: say neither,
+  whatever a game's `result` says.
+<!-- end if -->
 - **The teams that sat this round out** are in `bracket.byes`. Give each one
   line, in the opening or a post of its own: the team, its seed, and whom it
   now meets, from `meets`. It played no game this week. Do not recap it as if
   it had one.
 - **Name the next round** from `bracket.nextRound.games`, byes included, in
   the closing post: the round and every game in it, as written.
+<!-- if: not weekNotFinal -->
 - **`bracket.outOfChampionshipRace`** are this week's winners-bracket losers.
   **`bracket.seasonOver`** are the teams whose last game was this week's.
   `bracket.alreadyOut` were out before this week: mention them at most in
@@ -178,6 +246,15 @@ carries `bracket` (`winners` or `losers`) and `round`.
   `true`, the first post names the champion from `bracket.placings`, then
   the runner-up and every other place listed there, as listed. Name no place
   that is not in `placings`.
+<!-- end if -->
+<!-- if: weekNotFinal -->
+- `bracket.alreadyOut` were out before this week: mention them at most in
+  passing. Every other team's season is still open: call none of them out,
+  whatever `bracket.outOfChampionshipRace` and `bracket.seasonOver` list.
+- **There is no champion yet.** When `bracket.lastRound` is `true`, say that the
+  title is not settled, and name no champion, runner-up or other place that a
+  game of this week decides.
+<!-- end if -->
 - **Losers-bracket games get their own posts**, after the winners bracket,
   under a header that calls them the losers bracket. Report them by score
   only: who scored what, and who played well or badly. They are not playoff
@@ -233,27 +310,68 @@ do not recompute it. Only hand out awards the data supports, and only the ones
 <!-- length: full -->
 switched on in `editorial.awards`. Give each award a short line and the reason.
 
+<!-- if: not weekNotFinal -->
 Close by pointing at what comes next — updated rankings, a grudge forming, a
 team about to be 0-3.
+<!-- end if -->
+<!-- if: weekNotFinal -->
+Close by pointing at what this week still has to settle.
+<!-- end if -->
 <!-- end length -->
 <!-- length: short -->
+<!-- if: not weekNotFinal -->
 switched on in `editorial.awards`. Give each award one line: its name, who won
 it and the number that earned it.
 
 Close with one sentence on what comes next — updated rankings, a grudge
 forming, a team about to be 0-3.
+<!-- end if -->
+<!-- if: weekNotFinal -->
+switched on in `editorial.awards`. Give each award one line: its name, who holds
+it so far and the number behind it.
+
+Close with one sentence on what this week still has to settle.
+<!-- end if -->
 <!-- end length -->
+
+<!-- if: weekNotFinal -->
+Every award is held "so far", and can still change hands: say so.
+`highestTrailingScore` is the `highest_losing_score` award. Print it as the
+highest score that trails so far, never as a losing score.
+<!-- end if -->
 
 ## Grading yourself
 
 <!-- length: full -->
+<!-- if: not weekNotFinal -->
 If `previousPredictions` is present, state the record plainly somewhere in the
 recap — "we went 4-2" — and name the pick that was most embarrassingly wrong.
+<!-- end if -->
+<!-- if: weekNotFinal -->
+If `previousPredictions` is present, state the record so far plainly somewhere in
+the recap — "4-2 so far" — and name the pick that looks most embarrassingly wrong.
+<!-- end if -->
 <!-- end length -->
 <!-- length: short -->
+<!-- if: not weekNotFinal -->
 If `previousPredictions` is present, state the record plainly in the opening —
 "we went 4-2" — and name the pick that was most embarrassingly wrong, briefly.
+<!-- end if -->
+<!-- if: weekNotFinal -->
+If `previousPredictions` is present, state the record so far plainly in the
+opening — "4-2 so far" — and name the pick that looks most embarrassingly wrong,
+briefly.
+<!-- end if -->
 <!-- end length -->
+<!-- if: weekNotFinal -->
+
+Every grade is as the scores stand, and can still flip. In
+`previousPredictions`, `correct` says whether a pick is right so far, and
+`actual_winner` is the team ahead so far, not a winner. Null means the game is
+level, so the pick is neither right nor wrong so far. An entry with `graded`
+`false` has no grade: count it as neither.
+
+<!-- end if -->
 Do this every single week. It is the point.
 
 If `unavailable` names `previousPredictions`, no picks were recorded for this

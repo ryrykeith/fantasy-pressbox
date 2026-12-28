@@ -3,6 +3,25 @@
 Every published version of `fantasy-pressbox`, newest first. Each release is
 also tagged `v<version>` with a GitHub release.
 
+## Unreleased
+
+- **Fixed**: a best ball week that Sleeper has not settled is "so far" in every
+  edition. Its scores can still change, but the prompts also asked for results.
+  - **Recaps** open with the leader, not the winner, and call picks, awards and
+    your record "so far".
+  - **Chop recaps** name the lowest team so far. They say a team is out only when
+    its chop is recorded.
+  - **Rankings**, survival rankings and final rankings say once that the week is
+    not final, and do not move a team on a result that can still flip.
+  - **Previews** built before last week is settled say so, and say who led, not
+    who won.
+  - Settled weeks and leagues that are not best ball get the same prompts as
+    before. If your league folder has its own copy of one of these prompts, copy
+    the shipped file again to get the fix.
+- **Fixed**: when every counted league is best ball, the rooting report and its
+  saved page end by saying rosters, not lineups, can change until kickoff.
+  Nobody sets a lineup there.
+
 ## 0.6.0
 
 - **Best ball leagues on Sleeper are now covered.** In a best ball league nobody

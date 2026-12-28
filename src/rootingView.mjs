@@ -11,6 +11,8 @@
  *
  * In a best ball league (`bestBall: true`) nobody starts anyone, so its words
  * are about rosters, and ROOTING_BEST_BALL_NOTE is said once when one is counted.
+ * When every counted league is best ball, the closing line says rosters, not
+ * lineups, can change until kickoff (whatCanChange).
  *
  * renderRootingHtml writes one self-contained document: inline CSS, no script,
  * no font, image or link, and a Content-Security-Policy that allows only its
@@ -28,6 +30,15 @@ export const ROOTING_GROUPS = Object.freeze(['Most', 'Some', 'A little']);
 
 /** Said once, under the leagues, when at least one counted league is best ball. */
 export const ROOTING_BEST_BALL_NOTE = 'Best ball: his points count only if he makes the best lineup.';
+
+/**
+ * What can still change until kickoff, as the page and the terminal name it:
+ * 'Rosters' when at least one league is counted and all of them are best ball,
+ * where nobody sets a lineup, else 'Lineups'.
+ */
+export function whatCanChange(leagues) {
+  return leagues.length && leagues.every((league) => league.bestBall) ? 'Rosters' : 'Lineups';
+}
 
 /** The letter for the league at `index`: A … Z, then AA, AB … */
 export function leagueLetter(index) {
@@ -341,7 +352,7 @@ export function renderRootingHtml(view, { who = null, builtAtText = null, timeZo
     '</div>',
     neutralHtml(view.neutral ?? [], leagueById),
     leftOutHtml(view.leftOut ?? []),
-    `<footer>${built ? `<p>${escapeHtml(built)}</p>` : ''}<p>Lineups can change until kickoff.</p></footer>`,
+    `<footer>${built ? `<p>${escapeHtml(built)}</p>` : ''}<p>${whatCanChange(view.leagues ?? [])} can change until kickoff.</p></footer>`,
     '</main>',
     '</body>',
     '</html>',

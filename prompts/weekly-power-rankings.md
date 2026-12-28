@@ -2,6 +2,21 @@
 
 Rank every team from 1 to N after the week in `thisWeek`.
 
+<!-- if: weekNotFinal -->
+## The week is not final
+
+The week in `thisWeek` is not final (`weekNotFinal`). Every score and every
+lineup in it can still change. This holds in every post:
+
+- Say once, in the opening, that the week is not final.
+- Nobody has won or lost this week. A game's `leader` is ahead so far and its
+  `trailer` is behind. Call this week's scores, margins and awards "so far".
+- Never justify a move by a result that can still flip. What a team has scored
+  so far is evidence; being ahead or behind is not.
+- A team with `pointsUnavailable` has no known score. Say nothing about how its
+  week is going.
+<!-- end if -->
+
 ## What a power ranking is
 
 <!-- format: dynasty -->
@@ -199,7 +214,12 @@ The total is the opening plus one post per team: 13 in a 12-team league.
 2-13. **One post per team**, ranked 1 to N. Each post carries the rank emoji,
    rank, team name and movement, then:
    - the core of the roster, by name
+<!-- if: not weekNotFinal -->
    - what this week's result actually proved or failed to prove
+<!-- end if -->
+<!-- if: weekNotFinal -->
+   - what this week's scores so far show, and what they cannot show yet
+<!-- end if -->
    - the case for them and the case against them
    - a line beginning `VERDICT:` — one sentence, quotable
 14. **Tiers.** Group the teams into tiers. Every team keeps its rank emoji

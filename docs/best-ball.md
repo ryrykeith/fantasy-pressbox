@@ -205,6 +205,8 @@ count, and the report says that.
   the page mark it too, and the page says "on your roster" instead of "starts
   for you". Both print one note: *Best ball: his points count only if he makes
   the best lineup.*
+- When every counted league is best ball, the closing line says rosters can
+  change until kickoff, not lineups.
 - No opponent is still `no-opponent`. The `best-ball` left-out reason goes.
 - A roster with nobody usable is `no-players`, not `no-lineup`: nobody sets a
   lineup there, so none can be empty.
@@ -314,6 +316,11 @@ Three notes are reworded, in any league. Their codes are the same:
   roster". He does not start. Say `ROOTING_BEST_BALL_NOTE` once when any counted
   league is marked. `renderRootingHtml` does all of this, adds "best ball" beside
   the league's name, and says in its key what a filled and an outlined letter mean.
+- **Closing line.** New after 0.6.0. When at least one league is counted and every
+  counted league is marked, `renderRootingHtml` ends the page with "Rosters can
+  change until kickoff." With no marked league, a mix, or no counted league it says
+  "Lineups can change until kickoff." as before. No field or export changed, so a
+  surface that writes its own closing line has to make the same choice.
 - **Order.** At equal scores, players who start in an ordinary league come before
   those only on best ball rosters. With no best ball league the order is as before.
 
@@ -349,6 +356,7 @@ fields below are only there when they apply.
 |---|---|---|
 | `bestBall` | A best ball edition | `note`, and what explains the edition's lists: `likelyToCount` and `countingNow` (preview), `depth` (trade and waiver reports), `byeExposure` (survival editions) |
 | `weekNotFinal` | A recap, chop recap or ranking built on a best ball week that is not settled | `note` |
+| `previousWeekNotFinal` | New after 0.6.0. A preview built before last week, a best ball week, is settled | `note` |
 | `tradesOff`, `pickupsOff` | Any league with that move switched off | `note` |
 
 **Changed inside**
@@ -361,7 +369,8 @@ fields below are only there when they apply.
 | `upcomingMatchups[].teams[]` (preview) | No `starters` in best ball. `likelyToCount` and, once the week has begun, `countingNow` are new, as lists of lines. `pointsSoFar` is absent when not known |
 | `weekUnderway.note` | In best ball it points to `countingNow`, not to a starter's line |
 | `thisWeek`, `previousWeek` | No `potentialPoints` or `lineupEfficiency` in best ball, and no `bestPossibleLineup` in `thisWeek` |
-| `thisWeek` when a score is not known | That team's `points` is null, with `pointsUnavailable` saying why. The game has no `winner`, `loser` or `margin` (null), `awardFacts` is empty, and every `rank` in `scoringOrder` is null |
+| `thisWeek` when a score is not known | That team's `points` is null, with `pointsUnavailable` saying why. The game has no `leader`, `trailer` or `margin` (null), `awardFacts` is empty, and every `rank` in `scoringOrder` is null |
+| `thisWeek` with `weekNotFinal`, `previousWeek` with `previousWeekNotFinal` | Renamed after 0.6.0. Each game, `awardFacts.biggestBlowout` and `awardFacts.closestGame` have `leader` and `trailer` in place of `winner` and `loser`, null when level or not known. `awardFacts.highestLosingScore` is `awardFacts.highestTrailingScore`. A settled week keeps the old names |
 | `trades[].sides[].lineupEffect` | No `depthMove` in best ball. `depthThatCanScore` lists the players received who are outside the projected lineup |
 | `playerHistory`, `playerHistoryNote` (trades, pickups) | "counted" and "did not count" in best ball, not "started" and "benched" |
 | `byeExposure[]` | `unavailable` in place of `weeks` when a best ball team's starters are not known |
@@ -371,6 +380,11 @@ fields below are only there when they apply.
 | `trades[].sides[].draftPosition` | With no playoffs, `playoffLine` is "none: this league has no playoffs" and `belowPlayoffLine` is null (any league) |
 | `currentSeed` (each side of a trade) | Absent with no playoffs (any league) |
 | `depthBefore`, `depthAfter` (trades, pickups) | A player listed at two positions is counted at both (any league) |
+
+Those names change only in the context. The saved week's `analysis`, `cardFacts`,
+`replyCards` and `previousPredictions` keep their fields and values, so an
+unsettled recap card still has a `winnerRosterId`
+([above](#image-cards-cardfacts-and-replycards)).
 
 **`unavailable` entries**
 
@@ -390,7 +404,8 @@ fields below are only there when they apply.
 All 14 shipped prompt files changed. The new text is in `<!-- if: ... -->` blocks,
 which now also take `bestBall`, `weekNotFinal`, `tradesOff` and `pickupsOff`, a
 `not`, and an `and`. Load the prompts and the code from the same version: 0.5.0
-refuses the new conditions. A league that is not best ball and has trades and
+refuses the new conditions, and 0.6.0 refuses `previousWeekNotFinal`, which came
+after it. A league that is not best ball and has trades and
 pickups on gets the same instructions as before.
 
 ## Sources
