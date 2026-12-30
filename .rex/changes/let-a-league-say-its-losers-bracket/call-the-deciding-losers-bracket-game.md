@@ -1,0 +1,21 @@
+---
+id: "6f266d61-375e-4692-b392-5e6e9b4a71b6"
+type: "task"
+title: "Call the deciding losers-bracket game the last-place game"
+slug: "call-the-deciding-losers-bracket-game"
+summary: "When a league has declared it, playoff previews, recaps and image cards say which game decides last place and who is headed for it."
+description: "Uses config.losersBracketLastPlace. With it off, every prompt, context and card is unchanged at both lengths. On ESPN, or with no bracket, it does nothing.\n\nWHICH GAME. From the bracket's shape and the declared direction (src/analysis/bracket.mjs), never from a losers row's w or l:\n- lower-score-advances: teams move on by losing, so the last-place game is the losers bracket's own final (place 1 in Sleeper's undocumented p).\n- higher-score-advances: teams move on by winning, so it is the losers-bracket game for the lowest place (the highest p). It may be played before the last week.\nIn both, the lower scorer of that game finishes last. If p is missing or the shape does not fit, there is no last-place game: stakes stay unknown and label stays null. docs/sleeper-data.md has the shape seen in two 12-team leagues; check a 14-team shape (eight teams in the losers bracket) in a fixture too.\n\nWHAT THE PROMPTS MAY SAY. The operator had to edit week 16 as well as week 17, and week 16 is usually the round before. So:\n- the deciding game: its stakes say it decides last place, and that the lower scorer finishes there. A settled recap may say who finished last; a tie, a missing score or a week that is not final names nobody.\n- an earlier losers-bracket game on the way to it: which scorer moves on toward the last-place game, by the declared direction, and which does not. Nothing about a game that does not lead there.\n- a recap's next round and byes: the game by that name, once Sleeper has filled both sides.\nThe rest of the rule stays: not a playoff game, not a consolation bracket or toilet bowl, no prize, punishment or draft effect. The league declared it, so say so in the context and do not present it as something Sleeper reports.\nChange the losersBracketStakes entry in unavailable, LOSERS_STAKES_UNKNOWN in bracket.unknowns, and describeLosersByes, all of which say it is not known. The prompt files need a conditional block for it, since they forbid last place outright today.\n\nIF A PLAYED ROUND DISAGREES. When Sleeper's filled next round shows the other scorer moved on, the declaration stands, and the edition warns the operator that the setting may be the wrong way round. Do not switch direction.\n\nCARDS. label is \"last place\" for the deciding game on preview-cover, and in recap-awards nextRound; null for every other losers-bracket game. No new field. Update docs/plans/image-cards.md, docs/sleeper-data.md, README.md's playoff section and the CHANGELOG's Unreleased section.\n\nTESTS. Both directions, off, a week-16 and a week-17 preview and recap, a tie, an unfinished week, a disagreeing round, a missing p, a 14-team bracket; full-length prompts unchanged with it off. Invented league only. Do not bump the version. Run the whole npm test. Commit. Do not push."
+acceptanceCriteria:
+  - "With the setting on, the deciding game's prompt stakes and card label say last place, for both directions"
+  - "The round before says which scorer moves on toward it"
+  - "With the setting off, every prompt, context and card is unchanged at both lengths"
+  - "Neither direction is worked out from Sleeper's w or l, and a round that disagrees only warns"
+  - "npm test passes"
+priority: "medium"
+run: {"contextNotes":"Checked 2026-12-30 against saved weeks 15 to 17 of 12-team leagues (six teams in the losers bracket): the round-3 row fed by the w of both round-2 games has p 1, the round-3 row fed by their l has p 3, and the round-2 row fed by both round-1 l has p 5. In every round-1 and round-2 game w was the lower scorer. So with lower-score-advances the last-place game is the p 1 row, in the last week. No bracket with eight teams has been seen; that fixture is an assumption, so say so."}
+source: "ndx-capture: website feature request item 6, 2026-12-30"
+blockedBy:
+  - "c5ddac27-6146-49c6-a3e4-60d8734db7bd"
+  - "98b4435b-6036-4aa2-a5fe-ccf30a463225"
+  - "78797e68-a31f-40f7-8b66-4a69695fd3df"
+---
