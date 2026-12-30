@@ -1,0 +1,19 @@
+---
+id: "2b345811-930e-4e44-b6f3-e74996458789"
+type: "change"
+title: "Keep a consistent voice from season to season"
+slug: "keep-a-consistent-voice-from-season-to"
+shortTitle: "Voice guide and saved recaps"
+summary: "Lets a league describe its publication's voice and give a few sample passages, so writing sounds the same in every chat and every season. Also saves recaps and reports, which are lost today."
+intent: "Gap 4 of 4.\n\nWHAT WAS FOUND 2026-12-30\n- The only voice settings are tone (a word or two) and roast_intensity. No prompt includes any earlier writing.\n- record files previews and rankings only (RECORDABLE_TASKS). Recaps, trade reports and the rest are not in the league file. The league file already accepts any edition's reply under editions, and catch-up already looks for a saved recap.\n\nRULES FOR EVERY TASK\n- Saved history is never rewritten: no step edits, renames or drops a saved week, ranking, prediction or edition.\n- A fact that is not on file is reported as unavailable, never guessed.\n- Invented leagues, teams and IDs only, in code, tests and docs. Test against copies, never a real league folder.\n- src/core/index.mjs and everything it reaches stay free of node: imports (tests/core-purity.test.mjs).\n\nLeague file version: 0.6.1 refuses any key or kind of history it does not know with \"is not part of a league file\", and serializeLeagueFile writes every kind it knows even when empty. So a new key or kind needs schemaVersion 2, which makes an older version say \"written by a newer version, update\" instead. The season rollover change moves to version 2. The season summary and voice changes add to version 2 only if they ship in the same release; if version 2 has already been published, they move to version 3."
+acceptanceCriteria:
+  - "A league's voice guide and samples reach every edition's prompt and travel in the league file"
+  - "Every edition's reply can be saved in the league file"
+amends: [{"target":"61f6cf12-8580-43e0-941a-9e99140e05dd","delta":"added","summary":"Keep a consistent voice from season to season","criteria":{"add":[{"id":"c1","text":"The system shall ensure that a declared voice reaches every edition's prompt."},{"id":"c2","text":"The system shall ensure that sample passages are used for style only, never as facts."}]},"proposed":"A league can declare how its publication sounds, with a short guide and sample passages, and every edition is written in that voice, in any season.","under":"9590f2d2-5844-4b92-8cd8-2fbc4256647a","title":"A consistent voice","type":"capability"}]
+touches:
+  - "ecd9940f-ee03-42a2-bf49-77fb5753005e"
+priority: "medium"
+source: "owner request 2026-12-30: plan all four season-to-season gaps"
+blockedBy:
+  - "627f8b86-a9b3-4818-a830-1b0169530b6a"
+---
