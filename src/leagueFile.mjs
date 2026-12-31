@@ -634,7 +634,8 @@ export function stripEspnPersonalData(value) {
   return out;
 }
 
-const isEspnPage = (value) => isMap(value) && value.provider === 'espn';
+/** A saved ESPN page or raw week bundle: what stripEspnPersonalData is for. */
+export const isEspnPage = (value) => isMap(value) && value.provider === 'espn';
 
 /** The first field holding a braced-GUID value, as a dotted path, or null. */
 function findMemberId(value, path = []) {
