@@ -239,7 +239,8 @@ test("a past week's preview names nobody, because the lineup on file is the week
   }
   assert.match(missing('likelyToCount').why, /are its result/);
   assert.doesNotMatch(JSON.stringify([context.upcomingMatchups, cardFacts.games]), /Pell|Ashby|31\.5|45\.7/);
-  assert.doesNotMatch(prompt, /`starters`|31\.5|45\.7/);
+  // Not the seconds of the time it was built, such as 03:29:45.734.
+  assert.doesNotMatch(prompt, /`starters`|(?<!:)(?:31\.5|45\.7)/);
   assert.ok(cardFacts.games.every((game) => game.teams.every((side) => side.starters === null && side.pointsSoFar === null)));
 
   // The league has switched since: the week is still read as it was played.

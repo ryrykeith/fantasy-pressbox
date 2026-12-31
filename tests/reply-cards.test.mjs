@@ -363,9 +363,11 @@ test('hostile text is read in linear time and reaches no prototype', () => {
     delimiters: '%%%\n'.repeat(size / 4),
   };
   for (const [name, text] of Object.entries(long)) {
-    const start = performance.now();
+    // CPU time, not the clock: other work on the machine must not fail this.
+    const start = process.cpuUsage();
     replyCards(goodReply({ posts: { 1: `x${text}x`, 2: teamPost(`x${text}x`) }, block: `x${text}x\n${blockOf(ranksOf(TEAMS))}` }), edition());
-    const took = performance.now() - start;
+    const { user, system } = process.cpuUsage(start);
+    const took = (user + system) / 1000;
     // Quadratic matching on this much text takes tens of seconds.
     assert.ok(took < 2000, `${name} took ${Math.round(took)}ms`);
   }

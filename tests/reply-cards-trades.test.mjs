@@ -358,9 +358,11 @@ test('hostile text in a trade report is read in linear time', () => {
     delimiters: '%%%\n'.repeat(size / 4),
   };
   for (const [name, text] of Object.entries(long)) {
-    const start = performance.now();
+    // CPU time, not the clock: other work on the machine must not fail this.
+    const start = process.cpuUsage();
     replyCards(reply({ deal: `x${text}x\n${dealPost()}`, a: sidePost(`x${text}x`, text) }), edition({ context: PRICED }));
-    const took = performance.now() - start;
+    const { user, system } = process.cpuUsage(start);
+    const took = (user + system) / 1000;
     assert.ok(took < 2000, `${name} took ${Math.round(took)}ms`);
   }
 });

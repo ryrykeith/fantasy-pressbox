@@ -1019,14 +1019,16 @@ test('hostile text in a preview or recap is read in linear time', () => {
     'headline posts': 'HEADLINE: x\nVERDICT: x\n%%%\n'.repeat(size / 28),
   };
   for (const [name, text] of Object.entries(long)) {
-    const start = performance.now();
+    // CPU time, not the clock: other work on the machine must not fail this.
+    const start = process.cpuUsage();
     replyCards(previewReply({ mob: mobPost({ watch: `WATCH: ${text}` }), taco: `x${text}x\n\n${tacoPost}` }), previewEdition());
     replyCards(recapReply({ mob: `x${text}x\n${MOB_RECAP}` }), recapEdition());
     replyCards(recapReply({ awards: `${text}AWARDS${text}\n\nVERDICT: ${text}` }), recapEdition());
     // In the opening, and in many posts above the first game.
     replyCards(join(`HEADLINE: x${text}x`, TIE_POST), recapEdition());
     replyCards(join(`x${text}x\n\n${PREVIEW_OPENING}`, tacoPost), previewEdition());
-    const took = performance.now() - start;
+    const { user, system } = process.cpuUsage(start);
+    const took = (user + system) / 1000;
     assert.ok(took < 2000, `${name} took ${Math.round(took)}ms`);
   }
 });
