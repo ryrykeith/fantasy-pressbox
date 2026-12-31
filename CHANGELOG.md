@@ -33,6 +33,23 @@ also tagged `v<version>` with a GitHub release.
 - **Added**: `config/storylines.yml` holds your own words about a season, up to 8
   lines each. They go in that season's summary, and so into the prompts of the
   next season's editions.
+- **Added**: `config/voice.md` declares how your publication sounds: a guide of up
+  to 1,000 characters and up to 3 sample passages of up to 800 each. Every edition
+  is written in that voice, in any season. Copy `config/voice.example.md` from the
+  package to start.
+  - It sets the style only. The AI is told to copy nothing from the samples and to
+    take no fact from them, and the house rules still win. `roast_intensity` still
+    decides how hard.
+  - You choose the samples. Nothing is picked from your saved editions.
+  - The guide and samples go to the AI with every prompt, so choose ones you are
+    happy to send. The command prints how many characters they add.
+  - `export-league`, `import-league` and `migrate` carry the file, and `doctor`
+    says whether a voice is declared. No message repeats your text.
+- **Added**: `record` saves the reply of every edition, not only rankings and
+  previews: `record <file> --task recap`, for example. `--generate` saves every
+  reply too. `doctor` lists the saved recaps, and `catch-up` counts one as done.
+  - An empty file, a pasted prompt or another edition's reply is refused.
+    Replacing a different reply says so, with the date of the old one.
 - **Fixed**: the first ranking of a second season you cover no longer calls
   itself the first Fantasy Pressbox edition. It says there is no ranking yet this
   season.
@@ -45,21 +62,30 @@ also tagged `v<version>` with a GitHub release.
     and `settings.declared.storylines`. `parseLeagueFile` always returns version
     3. `serializeLeagueFile` writes it only for a file that holds a summary or
     storylines, and otherwise writes version 1 or 2 as before.
-  - Prompt files can use two new conditions, `lastSeason` and `rankedBefore`.
-    Load prompts and code from the same version: older code refuses these files.
+    A declared voice, `settings.voice`, is `{ guide, samples }`. It is left out when
+    there is none, and also makes the file version 3.
+  - `prepareEdition` puts `settings.voice` in every edition's prompt.
+  - `recordEdition` takes every edition. It still returns `true` when it files a
+    ranking or predictions, and returns `'saved'` for an edition that has only a
+    reply to save. `inspectLeague` reports the saved recaps as `recaps`.
+  - Prompt files can use three new conditions, `lastSeason`, `rankedBefore` and
+    `voice`. Load prompts and code from the same version: older code refuses these
+    files.
 - **Changes for 0.7.0 users**
-  - **0.7.0 and older cannot open a league file that holds a season summary or
-    storylines,** and neither can the website until it moves to this version.
+  - **0.7.0 and older cannot open a league file that holds a season summary,
+    storylines or a voice,** and neither can the website until it moves to this
+    version.
     `next-season` saves a summary, so a league moved with it exports such a file.
     Update every computer that opens it first.
   - Four shipped prompt files changed: `system.md`, `weekly-power-rankings.md`,
     `survival-rankings.md` and `preseason-power-rankings.md`. A league folder with
     its own copy keeps working. Your own `system.md` still tells the AI that
     nothing from an earlier season is on file, and your own copy of either of the
-    next two still calls a season's first ranking the first edition. To change
+    next two still calls a season's first ranking the first edition. With your own
+    `system.md`, a declared voice comes with a short note, not its full rules. To change
     that, copy the shipped file again and redo your edits.
-  - Without a summary or an earlier season's ranking on file, prompts are the same
-    as in 0.7.0.
+  - Without a summary, an earlier season's ranking on file or a declared voice,
+    prompts are the same as in 0.7.0.
 
 ## 0.7.0
 
