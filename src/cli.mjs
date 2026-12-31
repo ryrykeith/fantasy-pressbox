@@ -357,6 +357,7 @@ function describeLocalSettings(config) {
     `                     guillotine.yml ${from(sources.guillotine)}`,
     `                     rivalries.yml ${from(sources.rivalries)}`,
   ];
+  if (sources.seasons) lines.push(`                     seasons.yml ${from(sources.seasons)}`);
   const overrides = [];
   if (sources.editorialOverride) overrides.push(`config/editorial.yml (${sources.editorialOverride})`);
   if (sources.rankingsOverride) overrides.push(`config/rankings.yml (${sources.rankingsOverride})`);
@@ -463,6 +464,7 @@ async function commandDoctor(config) {
     store: ctx.store ?? fileStore(config),
     provider: league.provider,
     leagueId: config.leagueId,
+    seasonIds: config.seasonIds,
     season: league.season,
     declaredFormat: config.leagueFormat ?? null,
     displayName: config.leagueDisplayName ?? null,
@@ -474,7 +476,7 @@ async function commandDoctor(config) {
     teams,
   });
   const status = describeInspection(report);
-  for (const line of status.week) say(line);
+  for (const line of [...status.seasons, ...status.week]) say(line);
   const staleLeaguePage = reportSavedPages(ctx);
   for (const line of [...status.coverage, ...status.rivalries, ...status.next]) say(line);
   const mismatch = report.problems.find((problem) => problem.code === 'league-mismatch');

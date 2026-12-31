@@ -305,6 +305,17 @@ test('a workspace copy brings its overrides; a copy from the package leaves the 
   assert.equal(existsSync(join(asPackage, 'prompts')), false);
 });
 
+test('the league ID of each earlier season travels, from a workspace and from the package folder', () => {
+  const source = dynastyLeague(tempDir());
+  const text = '2025: "111111111111111111"\n';
+  write(source, 'config/seasons.yml', text);
+  for (const fromPackage of [false, true]) {
+    const copy = join(tempDir(), 'c');
+    copyOf(source, copy, { fromPackage });
+    assert.equal(readFileSync(join(copy, 'config', 'seasons.yml'), 'utf8'), text);
+  }
+});
+
 test('from the package, an empty template is left behind and a declared one travels', () => {
   const source = dynastyLeague(tempDir());
   write(source, 'config/guillotine.yml', '# the template\neliminations:\n  # 1: "Bye Week Blues"\n');

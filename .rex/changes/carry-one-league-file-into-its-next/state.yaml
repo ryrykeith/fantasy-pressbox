@@ -11,5 +11,12 @@ items:
     lastModified: "2026-12-30T23:58:15.396Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "c4f5eacd-ad77-4528-9699-9d6fd9b45045":
-    lastModified: "2026-12-30T23:58:14.361Z"
+    status: "completed"
+    startedAt: "2026-12-30T23:59:39.716Z"
+    completedAt: "2026-12-31T00:12:32.686Z"
+    endedAt: "2026-12-31T00:12:32.686Z"
+    activeIntervals: [{"end":"2026-12-31T00:12:32.686Z","start":"2026-12-30T23:59:39.716Z"}]
+    resolutionType: "code-change"
+    resolutionDetail: "League file version 2 with league.seasonIds / config/seasons.yml; inspectLeague and doctor list each season's league ID. Commit 6fdf8be."
+    lastModified: "2026-12-31T00:12:32.686Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

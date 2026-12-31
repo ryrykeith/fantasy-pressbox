@@ -57,7 +57,8 @@ function realExistingAncestor(path) {
  * The league files under config/ that belong to a workspace.
  *
  * The rookie draft rule and the guillotine ledger when they declare something
- * (or always, from a workspace), every prospect board — but
+ * (or always, from a workspace), the league ID of each earlier season
+ * (seasons.yml, which the package never ships), every prospect board — but
  * never prospects.example.yml, which is the package's example, nor the
  * bye-week tables, which are NFL schedule data the package ships for everyone.
  * A workspace's editorial.yml and rankings.yml are overrides of the shipped
@@ -81,7 +82,7 @@ function leagueConfigFiles(configDir, { fromPackage }) {
           throw new Error(`Could not read ${path}: ${error.message}`, { cause: error });
         }
       }
-      return /^prospects\.\d{4}\.yml$/.test(file) || overrides.includes(file);
+      return file === 'seasons.yml' || /^prospects\.\d{4}\.yml$/.test(file) || overrides.includes(file);
     })
     .sort();
 }

@@ -47,7 +47,7 @@ Two directories, never confused (`src/config.mjs`):
 | Root | What lives there | At run time |
 |---|---|---|
 | `PACKAGE_ROOT` (from `import.meta.url`) | `prompts/`, the `config/editorial.yml` and `config/rankings.yml` defaults, `config/bye-weeks.<season>.yml`, `config/prospects.example.yml`, empty `rookie-draft.yml` / `guillotine.yml` / `rivalries.yml` templates | read only |
-| workspace (`config.workspaceRoot`) | one league's `.env`, its `config/rookie-draft.yml`, `config/guillotine.yml`, `config/rivalries.yml`, `config/prospects.<year>.yml`, and `data/` and `output/` | read and written |
+| workspace (`config.workspaceRoot`) | one league's `.env`, its `config/rookie-draft.yml`, `config/guillotine.yml`, `config/rivalries.yml`, `config/seasons.yml`, `config/prospects.<year>.yml`, and `data/` and `output/` | read and written |
 
 The workspace is chosen by `resolveWorkspaceRoot`: `--workspace <folder>`, then
 `PRESSBOX_WORKSPACE`, then the working directory. It cannot come from `.env`,
@@ -113,11 +113,11 @@ the website uses.
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "kind": "fantasy-pressbox.league",
   "writtenBy": { "package": "fantasy-pressbox", "version": "0.2.0", "surface": "cli" },
   "writtenAt": "2026-10-14T18:00:00.000Z",
-  "league": { "provider": "sleeper", "leagueId": "000000000000000000" },
+  "league": { "provider": "sleeper", "leagueId": "000000000000000002", "seasonIds": { "2025": "000000000000000001" } },
   "settings": {
     "displayName": "Taco Tuesday League", "format": null, "season": null, "week": null,
     "firstSeason": null, "espnRoute": null, "tone": null, "roastIntensity": null, "postFormat": "sleeper",
@@ -141,6 +141,16 @@ the website uses.
   `data/` files byte for byte. `editions` holds each recorded reply's whole
   text (`week-<n>-<task>`), which `record` and `--generate` save from
   0.2.0; history recorded before then has none.
+- **Each season can name its league ID.** Sleeper gives a league a new ID every
+  season. `league.leagueId` is the ID now; `league.seasonIds` holds the ID each
+  other season came from, and is `config/seasons.yml` in a league folder: one
+  `2025: "000000000000000001"` line a season, the ID in quotes. It is declared,
+  so it outlives the `data/league-history/` cache. A bad season, a bad ID, one ID
+  under two seasons, the current ID and the declared current season are refused.
+  `inspectLeague` lists every season on file with its ID. Offline, the ID now is
+  taken for the newest season's, unless that season or a later one is declared;
+  any other undeclared season is "not known", unless a saved ESPN league page
+  names its league.
 - **A setting is what the folder declares**, null when it declares nothing so
   the package default applies. From `.env`: `displayName`
   (`LEAGUE_DISPLAY_NAME`), `format` (`LEAGUE_FORMAT`), `season`
@@ -161,8 +171,7 @@ the website uses.
 - **What the provider said about the league is not a setting.** Its name, its
   detected format and whether it is best ball are in each saved week
   (`snapshots["week-3"].league`), and `inspectLeague` reads them from the newest
-  one. So best ball needed no new key, and an older package can still read the
-  file. A file whose weeks do not say reads as not known (`bestBall: null`).
+  one. So best ball needed no new key. A file whose weeks do not say reads as not known (`bestBall: null`).
 - **The folder is read through an allowlist** (`leagueFileFromWorkspace`): from
   `.env` only `LEAGUE_FILE_ENV_KEYS`, every other line dropped before its value
   is read; the config files above; `data/<kind>/<YYYY>/<name>.json`. Everything
@@ -176,8 +185,8 @@ the website uses.
 - **Refused, naming the field:** an unknown top-level key, settings key, `kind`
   or kind of history; a malformed entry (`seasons.2026.rankings.week-3.rankings
   must be a list`); a schema version newer than the package reads, in plain
-  words ("Update the package"). An older version is migrated (`MIGRATIONS`;
-  there is none yet). The JSON is read with `parseJsonSafely` at
+  words ("Update the package"). An older version is migrated (`MIGRATIONS`):
+  version 1 had no `league.seasonIds`, so it reads as an empty map. The JSON is read with `parseJsonSafely` at
   `LEAGUE_JSON_LIMITS`.
 - **Written unindented, raw bundles included.** One invented 12-team, 17-week
   dynasty season (`node scripts/measure-league-file.mjs`, 2026-10-14) is
@@ -204,7 +213,7 @@ A workspace may adjust the shipped defaults without copying the package:
   either through `renderFormatBlocks`, so an override's `<!-- format: -->`
   blocks resolve exactly as the shipped prompt's do.
 - League-specific files (`.env`, `rookie-draft.yml`, `guillotine.yml`,
-  `rivalries.yml`, `prospects.<year>.yml`) are never layered: they come from the workspace only.
+  `rivalries.yml`, `seasons.yml`, `prospects.<year>.yml`) are never layered: they come from the workspace only.
 - When the workspace is the package folder there is nothing to override, so none
   is reported.
 

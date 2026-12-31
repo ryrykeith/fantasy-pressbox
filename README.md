@@ -1625,7 +1625,16 @@ would tell). It never holds your AI keys, ESPN
 cookies, `AI_PROVIDER`, `AI_MODEL`, `DATA_DIR`, `OUTPUT_DIR` or `DEBUG`: those
 lines are dropped as `.env` is read, and `export-league` lists the ones it left
 out. For an ESPN league, the saved pages go in without their members' IDs and
-names. `import-league` writes a new league folder from the file; add your AI
+names.
+
+Sleeper gives a league a new ID each season. If your folder holds earlier
+seasons, `config/seasons.yml` can say which ID each one came from, one line a
+season with the ID in quotes, such as `2025: "000000000000000001"`. The file
+carries it, and `doctor` lists the seasons on file with their IDs. Version 0.6.1
+and older cannot open a file written by a newer version: update the package
+first.
+
+`import-league` writes a new league folder from the file; add your AI
 key to its `.env` again if you use `--generate`.
 
 ---
