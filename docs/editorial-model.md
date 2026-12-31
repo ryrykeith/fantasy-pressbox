@@ -193,7 +193,8 @@ is never inferred from results. Two things come from it, and they are kept
 apart on purpose.
 
 **The facts.** The pair's head-to-head record (`src/analysis/rivalry.mjs`)
-comes only from the weeks the publication saved: wins, losses and ties, total
+comes only from the weeks on file, whether saved at the time or fetched later
+from an earlier season's own league: wins, losses and ties, total
 points, the last meeting, the current streak and the biggest margin. It says
 which seasons and weeks it covers, so the post calls it "the record on file",
 never all-time. With no meeting saved it is `unavailable` ("no meeting

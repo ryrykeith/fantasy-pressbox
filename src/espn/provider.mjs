@@ -54,6 +54,22 @@ const DEFAULT_ROUTE = 'import';
 const seasonOf = (config) => config?.league?.season ?? config?.season ?? null;
 
 /**
+ * A season's league as its saved page and week pages show it, `{ league,
+ * teams }`, or null when that league's page is not saved for the season.
+ */
+function readSavedLeague({ store, leagueId, season, declaredFormatType }) {
+  const saved = store.loadImportedLeague(season);
+  if (!saved?.body || String(saved.leagueId) !== leagueId) return null;
+  const bundles = savedBundlesOf({ store, season });
+  const latest = latestScoringPeriod({ league: saved.body, bundles, seen: saved.seenScoringPeriod ?? null });
+  const body = leagueAsOf(saved.body, latest);
+  return {
+    league: normalizeLeague({ mSettings: body, mDraftDetail: body }, { leagueId, declaredFormatType }),
+    teams: normalizeTeams({ mTeam: body, mRoster: body, mSettings: body }),
+  };
+}
+
+/**
  * Binds the descriptor to a client. `league` is the League this client
  * covers, when the caller already has it; openLeague sets it otherwise.
  * An import source (createImportSource) gets the import instance instead.
@@ -447,17 +463,7 @@ export const espnProvider = Object.freeze({
    * is the same league; no source shows ESPN linking two.
    */
   async lookupNextSeason({ store, leagueId, season, nextLeagueId, nextSeason, declaredFormatType = null }) {
-    const read = (id, year) => {
-      const saved = store.loadImportedLeague(year);
-      if (!saved?.body || String(saved.leagueId) !== id) return null;
-      const bundles = savedBundlesOf({ store, season: year });
-      const latest = latestScoringPeriod({ league: saved.body, bundles, seen: saved.seenScoringPeriod ?? null });
-      const body = leagueAsOf(saved.body, latest);
-      return {
-        league: normalizeLeague({ mSettings: body, mDraftDetail: body }, { leagueId: id, declaredFormatType }),
-        teams: normalizeTeams({ mTeam: body, mRoster: body, mSettings: body }),
-      };
-    };
+    const read = (id, year) => readSavedLeague({ store, leagueId: id, season: year, declaredFormatType });
     const link =
       nextLeagueId === leagueId
         ? { status: 'linked', reason: null, skipped: [] }
@@ -467,6 +473,26 @@ export const espnProvider = Object.freeze({
             skipped: [],
           };
     return { current: read(leagueId, season), next: read(nextLeagueId, nextSeason), link, firstSeason: null };
+  },
+
+  /**
+   * One season's League for its summary (src/seasonSummary.mjs), in the shape
+   * sleeperProvider answers in, or null when that season's league page is not
+   * saved. Read from saved pages alone, so it serves an ended season as well.
+   * No documented view reports ESPN's bracket, so there is none.
+   */
+  async lookupSeason({ store, leagueId, season, declaredFormatType = null }) {
+    const saved = readSavedLeague({ store, leagueId, season, declaredFormatType });
+    return saved && { league: saved.league, brackets: null };
+  },
+
+  /**
+   * Whether a League's season is over. ESPN reports no such status, so it is
+   * over once its final week is scored: until then the current week is one
+   * past the last scored one (normalizeLeague caps both at the final week).
+   */
+  seasonIsOver(league) {
+    return Number.isInteger(league?.lastScoredWeek) && league.lastScoredWeek === league.currentWeek;
   },
 
   /** The week the saved pages put the league in, or null when nothing is imported. */

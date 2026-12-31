@@ -36,6 +36,36 @@ export function rankingGap(previous, week) {
   return { from, weeksSpanned: week - from, skippedWeeks };
 }
 
+/**
+ * Marks the ranking a new edition measures from as not quotable when it was
+ * written after the fact and recorded on its own: the arrows still measure
+ * from it, but the league never read it at the time, so it is no receipt.
+ * A week whose preview was recorded too counts as live, ranking included
+ * (the operator's rule, 2026-12-17).
+ */
+export function withQuotability(previous, { store, league }) {
+  if (!previous?.backfilled) return previous;
+  const week = previous.week;
+  const previewRecorded = Number.isInteger(week) && Boolean(store.loadPredictions(league.season, week));
+  return previewRecorded ? previous : { ...previous, notQuotable: true };
+}
+
+/**
+ * The newest season before `season` with a ranking the league read at the time
+ * (withQuotability), or null. While there is one, an edition with no ranking yet
+ * this season is not the publication's first. A season only fetched once it was
+ * over has no ranking, so it does not count.
+ */
+export function rankedInEarlierSeason({ store, season }) {
+  const labels = ['preseason', 'final', ...Array.from({ length: 26 }, (_, week) => `week-${week}`)];
+  const wasRead = (earlier) =>
+    labels.some((label) => {
+      const saved = store.loadRankings(earlier, label);
+      return Boolean(saved?.rankings?.length) && !withQuotability(saved, { store, league: { season: earlier } }).notQuotable;
+    });
+  return store.historySeasons().filter((earlier) => Number(earlier) < Number(season)).findLast(wasRead) ?? null;
+}
+
 /** `[5]` → "week 5", `[5, 6]` → "weeks 5 and 6", `[1, 2, 3]` → "weeks 1, 2 and 3". */
 export function describeWeeks(weeks) {
   if (weeks.length === 1) return `week ${weeks[0]}`;

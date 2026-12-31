@@ -819,6 +819,7 @@ terminal). Only `init`, `import-league`, `check` and `rooting` work without one.
 | `fantasy-pressbox migrate <folder>` | Copy this league — `.env`, league settings, `data/` and `output/` — into a new folder. Nothing is removed. See [Moving a league](#moving-a-league). |
 | `fantasy-pressbox export-league [file]` | Save this league's history and settings as one league file (by default in `output/`). It never holds your AI key or ESPN cookies. See [A league file](#a-league-file). |
 | `fantasy-pressbox import-league <file>` | Turn a league file into a league folder: this folder, or the one `--workspace` names. It refuses a folder that already holds a league. |
+| `fantasy-pressbox season-summary` | Print and save a finished season's facts. See [A season in one file](#a-season-in-one-file). |
 | `fantasy-pressbox next-season <league id>` | Move this league folder to its next season, once the old one is over. It shows what will change, then asks. See [Starting the next season](#starting-the-next-season). |
 
 Useful options:
@@ -844,6 +845,8 @@ Useful options:
 | `--html` | Save the rooting report as a web page instead of printing it. |
 | `--recreated` | For `next-season`: the new league was made again from scratch rather than renewed, but it is this league. |
 | `--yes` | For `next-season`: make the changes without asking. |
+| `--season <year>` | For `season-summary`: which finished season, such as `2025`. The default is the season your league is on, once it is over. |
+| `--fetch` | For `season-summary --season`: first fetch that earlier season's weeks from Sleeper. |
 | `--workspace <folder>` | Use a league folder other than the one you are in. `PRESSBOX_WORKSPACE` does the same. |
 
 ---
@@ -1058,8 +1061,8 @@ It's a separate developer account that bills per use. See
 Two kinds of settings, in two places:
 
 - **Your league's own settings** live in your league folder: `.env`,
-  `config/rookie-draft.yml`, `config/guillotine.yml`, `config/rivalries.yml`
-  and your prospect board.
+  `config/rookie-draft.yml`, `config/guillotine.yml`, `config/rivalries.yml`,
+  `config/storylines.yml` and your prospect board.
   Setup writes the first ones for you.
 - **The house style** — `config/editorial.yml`, `config/rankings.yml` and the
   prompts — ships with Fantasy Pressbox. To change it for one league, put a
@@ -1138,6 +1141,8 @@ matches no shipped prompt (it would never be read).
 ### `config/editorial.yml` — how it sounds
 
 - `tone` and `roast_intensity` — the voice
+- `refer_to_last_season` — `true` or `false`: whether an edition may
+  [refer to last season](#last-season-in-this-seasons-editions)
 - `output.sleeper_max_chars` — the per-post character limit
 - `output.include_emoji` — emoji on or off everywhere
 - `ranking_emoji` — the emoji next to each rank, covered just below
@@ -1514,11 +1519,33 @@ rivalries:
 - **What the editions do with them.** In the preview and the recap, a matchup
   between rivals is written one step hotter than `roast_intensity` (light to
   medium, medium to scorched), and that post alone. It is given your name and
-  note and the pair's head-to-head record from the weeks you have saved: wins,
+  note and the pair's head-to-head record from the weeks you have saved, in any
+  season ([`--fetch`](#a-season-in-one-file) adds an earlier one): wins,
   points, the last meeting, the streak and the biggest margin. With no meeting
   saved, it gets no record at all, never 0-0. A trade between rivals is marked
   as one in the trade report, and graded like any other. Survival editions
   have no matchups, so they leave rivalries out.
+
+### `config/storylines.yml` — what a season was about
+
+Optional, and any league format. These are your own words about a season, for
+its [season summary](#a-season-in-one-file). Fantasy Pressbox never writes one:
+
+```yaml
+storylines:
+  2025:
+    - Punt Intended started 0-5 and won it all.
+    - "The trade nobody forgave: two firsts for a kicker."
+```
+
+- **Up to 8 lines a season, 200 characters each.** A line with a colon or `#`
+  in it goes in "double quotes". A line cannot hold both `"` and `'`.
+- **A mistake stops the command, naming the season and the line** by its place
+  in the list (`2025, storyline 2`). The message never repeats your words.
+- **Your words stay yours.** They live in your league folder, in the summaries
+  saved there, in a league file you export yourself, and in the prompts of next
+  season's editions, which
+  [may use them](#last-season-in-this-seasons-editions).
 
 ### Trade values — fetched for you
 
@@ -1594,6 +1621,7 @@ short layout [builds full](#short-posts-or-longer-ones).
 │   ├── tank-watch/    the draft order each tank watch reported
 │   ├── market/        the trade values each week was graded against
 │   ├── editions/      the whole reply behind each edition you recorded
+│   ├── season-summary/ each finished season in one file (built again any time)
 │   ├── league-history/ how many seasons the league has run (safe to delete; asked again)
 │   ├── player-stats/  each player's settled NFL weeks (safe to delete; asked again)
 │   ├── player-projections/ the projections each week read
@@ -1668,12 +1696,74 @@ change and asks. If a week of the old season is not saved yet, it offers to run
 - **What changes:** the league ID in `.env`, with any season or week you had set
   there, and one line in `config/seasons.yml` for the season that ended. If you
   listed eliminations in `config/guillotine.yml`, that file is renamed to
-  `config/guillotine.<old season>.yml`. Everything in `data/` and `output/`
-  stays as it is.
+  `config/guillotine.<old season>.yml`. One file is added under `data/`: the old
+  season's [summary](#a-season-in-one-file). Everything else in `data/` and
+  `output/` stays as it is. If the summary cannot be built, the command says why
+  in one line and moves the league anyway.
 - **A league you made again from scratch** is not linked to the old one on
   Sleeper. Add `--recreated` to say it is the same league.
 - **An ESPN league** keeps its ID, so run `next-season` without one.
 - `--yes` skips the question. If the command is interrupted, run it again.
+
+### A season in one file
+
+`season-summary` prints a finished season's facts and saves them in
+`data/season-summary/<season>/summary.json`. `next-season` does it for you.
+
+```bash
+fantasy-pressbox season-summary                  # the season that just ended
+fantasy-pressbox season-summary --season 2025    # an earlier one on file
+fantasy-pressbox season-summary --season 2024 --fetch    # one from before you had Fantasy Pressbox
+```
+
+- **What is in it:** the champion and runner-up, the playoff teams, the final
+  regular-season standings, the highest score, the biggest blowout and the
+  closest game, your first ranking against the finish, your picks right and
+  wrong with the best and worst call, each declared rivalry's meetings, and your
+  [storylines](#configstorylinesyml--what-a-season-was-about). A guillotine
+  league has its chop order and last team standing instead of a champion and
+  standings.
+- **Nothing is guessed.** It comes from the weeks, rankings and picks you saved.
+  What cannot be worked out is listed under "Not known" with the reason.
+- **Teams go by their name at the season's end,** and never by a manager's
+  username. A team that never took a name is `Roster 4`.
+- **A season still under way is refused.** For the season your league is on, the
+  command asks Sleeper whether it is over and for the bracket. An earlier one is
+  read from your folder alone, unless you add `--fetch`.
+- **`--fetch` fills in an earlier season** (Sleeper only). It finds that season's
+  league ID in `config/seasons.yml`, or through Sleeper's own link from each
+  season to the one before, and saves the weeks you do not have under that year.
+  It adds the ID to `config/seasons.yml`. Weeks already settled and this
+  season's files are not touched. If it is interrupted, run it again. Your
+  rivalry records then count that season's games.
+- **What `--fetch` cannot bring back** is listed under "Not known": your rankings
+  and picks, that season's trade values, and names teams used and dropped. The
+  season is read in the format Sleeper gives it, not your `LEAGUE_FORMAT`. To
+  build a fetched season's summary again, keep `--fetch`: it fetches no saved
+  week twice, and without it the league's own settings are not known.
+- **Run it again any time.** The new summary replaces the old one, and your
+  saved weeks are never changed.
+
+### Last season in this season's editions
+
+With a summary on file for the season just before this one, the rankings,
+previews and recaps (and their guillotine versions) may refer to it, at most
+twice in an edition. The command says so in one line when it builds the prompt.
+
+- **Only the summary is used.** The AI is told to state nothing it does not say,
+  and to use your storylines without adding to them. Earlier champions are
+  included when those seasons have a summary too.
+- **A renamed team** goes by its name now, with last season's beside it.
+- **A team whose manager's name is not the same** is marked, so last season is
+  credited to the team and never to whoever runs it now.
+- **Movement arrows never cross seasons.** A new season starts with none.
+- **To turn it off,** put `refer_to_last_season: false` in your league folder's
+  `config/editorial.yml`. Without a summary the setting does nothing.
+- **If you have your own `prompts/system.md`,** it keeps working, but it still
+  tells the AI that nothing from an earlier season is on file. To change that,
+  copy the shipped file again and redo your edits. Your own copy of
+  `weekly-power-rankings.md` or `survival-rankings.md` likewise still calls each
+  season's first ranking the first Fantasy Pressbox edition.
 
 ### A league file
 
@@ -1686,9 +1776,9 @@ fantasy-pressbox import-league my-league.fantasy-pressbox.json --workspace ~/lea
 ```
 
 The file holds `data/` (except the player list in `data/cache/`) and the
-league's settings from `.env` and `config/` (including `config/rivalries.yml`,
-which is your own writing about real people, so send the file only to people you
-would tell). It never holds your AI keys, ESPN
+league's settings from `.env` and `config/` (including `config/rivalries.yml`
+and `config/storylines.yml`, which are your own writing about real people, so
+send the file only to people you would tell). It never holds your AI keys, ESPN
 cookies, `AI_PROVIDER`, `AI_MODEL`, `DATA_DIR`, `OUTPUT_DIR` or `DEBUG`: those
 lines are dropped as `.env` is read, and `export-league` lists the ones it left
 out. For an ESPN league, the saved pages go in without their members' IDs and
@@ -1698,8 +1788,10 @@ Sleeper gives a league a new ID each season. If your folder holds earlier
 seasons, `config/seasons.yml` can say which ID each one came from, one line a
 season with the ID in quotes, such as `2025: "000000000000000001"`. The file
 carries it, and `doctor` lists the seasons on file with their IDs. Version 0.6.1
-and older cannot open a league file that names an earlier season's ID or holds
-`LAST_PLACE`: update the package first. They can open any other.
+and older cannot open a league file that names an earlier season's ID, holds
+`LAST_PLACE`, or has a season summary or storylines, and version 0.7.0 cannot
+open one with a season summary or storylines: update the package first. They can
+open any other.
 
 `import-league` writes a new league folder from the file; add your AI
 key to its `.env` again if you use `--generate`.

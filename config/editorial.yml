@@ -19,6 +19,13 @@ tone: humorous
 # prompts/weekly-recap.md, not something the code works out.
 roast_intensity: medium
 
+# May an edition refer to last season? true or false.
+#
+# It only ever uses that season's summary (`fantasy-pressbox season-summary`),
+# at most twice in an edition. With no summary for the season just before this
+# one, this does nothing.
+refer_to_last_season: true
+
 output:
   # Sleeper's chat box rejects very long messages. Posts longer than this are
   # reported as errors — they are never silently cut in half.

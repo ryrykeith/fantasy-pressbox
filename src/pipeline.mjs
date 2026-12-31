@@ -1417,6 +1417,10 @@ async function readSettledWeek({ provider, store, assets, league, teams, players
  * league's provider wrapped around it. `backfilled` flags the snapshot as
  * written to fill a gap (see catchUpWeeks); a week before
  * `league.lastScoredWeek` is flagged whatever the caller passes.
+ * `afterSeason` says the league is an earlier season's, opened by its own ID
+ * once a later season had begun: the snapshot is flagged `fetchedAfterSeason`,
+ * which is how the season's summary knows nobody covered the week at the time,
+ * and no upcoming byes are worked out for a season with none left.
  */
 export async function captureWeek({
   provider = null,
@@ -1430,6 +1434,7 @@ export async function captureWeek({
   config = null,
   draftCapital = null,
   backfilled: callerBackfilled = false,
+  afterSeason = false,
 }) {
   const source = providerInstance({ provider, client, league, config });
   const tradedPicks = draftCapital?.tradedPicks ?? [];
@@ -1544,7 +1549,7 @@ export async function captureWeek({
   // Reads the season's committed config/bye-weeks.<season>.yml table rather
   // than anything fetched above; the elimination ledger just built restricts
   // this to teams still alive, the same convention `danger` and `faab` follow.
-  const byeExposure = elimination
+  const byeExposure = elimination && !afterSeason
     ? upcomingByeExposure({
         teams,
         players,
@@ -1570,6 +1575,7 @@ export async function captureWeek({
     // records and standings are the league's as of that capture, not as of the
     // week. Absent otherwise, so an ordinary snapshot is unchanged.
     ...(backfilled ? { backfilled: true } : {}),
+    ...(afterSeason ? { fetchedAfterSeason: true } : {}),
     // What the status report (src/inspect.mjs) names the league by offline:
     // a snapshot is the only thing a league file carries that saw the league.
     // `bestBall` is the setting this week was read under (wasBestBall).
@@ -1645,7 +1651,9 @@ export async function lastCompletedWeek({ provider = null, client = null, league
  * beyond the last completed one is reported, not fetched.
  *
  * Every snapshot written is flagged `backfilled`: it carries today's team
- * names and records, because the provider keeps no history of them.
+ * names and records, because the provider keeps no history of them. An earlier
+ * season is caught up the same way, with its own league open and `afterSeason`
+ * passed on to captureWeek.
  *
  * `onWeek({ week, status, result })` is called as each week finishes, `status`
  * being 'saved', 'settled', 'not-played' (no scores yet) or 'not-completed'.

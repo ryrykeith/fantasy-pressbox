@@ -318,6 +318,58 @@ never meet in one prompt.
   `previousWeekNotFinal: { note }`, and `previousWeek` has the renamed fields. It
   says who led, and once that last week's scores are not final.
 
+### Last season
+
+`lastSeason` (`readLastSeason` in `src/lastSeason.mjs`) is cut from the summary
+of the season directly before this one
+([`architecture.md`](architecture.md#the-season-summary)). With a gap (two
+seasons ago on file, last season not) there is none. `system.md` holds its rules
+in a `lastSeason` block, and "Nothing from an earlier season is on file" in a
+`not lastSeason` one. `refer_to_last_season: false` in `editorial.yml` leaves the
+field out, so the second block stands.
+
+| Edition | Gets, besides the title, the standings, earlier champions and storylines |
+|---|---|
+| `preseason-rankings` | the opening ranking against the finish; picks right and wrong, with the best and worst call |
+| `rankings`, `survival-rankings` | nothing more |
+| `postseason` | as the preseason, and the season's extremes |
+| `preview` | picks right and wrong; last season's meetings of declared rivals who meet this week |
+| `recap` | as the preview, and the extremes |
+| `survival-preview` | picks right and wrong |
+| `chop-recap` | picks right and wrong; the highest score |
+
+The trade, waiver, tank watch, future stock and five-year plan editions never
+get it. A guillotine season has `lastTeamStanding` and `chopOrder` where another
+has `champion`, `runnerUp` and `standings`.
+
+- **Size.** Under 3 KB of JSON in a league of up to 12 teams, and in proportion
+  above that. When it would be more, the single calls go first, then rivalries,
+  extremes, the opening ranking, picks, the oldest champions, and the last
+  storylines. The log says how many storylines did not fit.
+- **What is not known is absent.** The summary's `missing` list is not sent.
+  `complete: false` (or `chopOrderComplete: false`) marks a part worked out from
+  only some of the season.
+- **Names.** A team goes by the name the edition uses, with `formerly` when last
+  season's differs.
+- **Managers.** A saved week holds a manager's display name and no ID, and a
+  changed display name looks like a changed manager. So a team whose manager's
+  name is not the same, or not known, is listed in `managerNotConfirmed`: credit
+  the team, and never say a manager changed. No manager is named.
+- **Rosters dealt again.** A manager from last season who now runs a different
+  roster means the league was made again with other roster IDs. Both rosters keep
+  last season's names, are linked to no team of today, and are listed in
+  `notJoined`, as is a roster no longer in the league.
+- **The image cards.** Game lines, rank lines, award lines, picks and labelled
+  lines are about this season only, because `replyCards` reads them.
+
+**The first edition.** Arrows never cross seasons, so a season's first ranking
+has no `previousRankings`. When an earlier season has a ranking the league read
+(`rankedInEarlierSeason` in `src/rankingGap.mjs`), the context carries
+`rankedBefore: { season, note }`. The `unavailable` note and the ranking prompts
+then say there is no ranking yet this season, instead of calling it the first
+Fantasy Pressbox edition. That holds with no summary and with the setting off. A
+season only fetched after it was over has no ranking, so it does not count.
+
 ## The output contract
 
 ### Post separation

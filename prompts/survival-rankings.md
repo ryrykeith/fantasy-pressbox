@@ -112,10 +112,19 @@ edition does not know and carries an instruction. Follow all of them exactly.
 
 ## Movement
 
+<!-- if: not rankedBefore -->
 If `unavailable` names `previousRankings`, this is the first Fantasy Pressbox
 edition for this league: print no arrows at all, and open by saying there is
 nothing to move from yet. It is the publication's first edition, not the
 league's first season: `league.history` says how long the league has run.
+<!-- end if -->
+<!-- if: rankedBefore -->
+`unavailable` names `previousRankings`: no ranking has been published yet this
+season. Print no arrows at all, and open by saying there is nothing to move
+from yet. It is this season's first ranking, not the publication's: the league
+was ranked in an earlier season (`rankedBefore`). No arrow or previous rank is
+ever measured from that season.
+<!-- end if -->
 
 Otherwise `previousRankings` holds the order of the last ranking recorded.
 `publishedFor` is the week it ranked (null for the preseason edition). Print

@@ -16,6 +16,7 @@
  *   market/<season>/week-<n>.json       trade values as fetched for that week
  *   tank-watch/<season>/week-<n>.json   the draft order a tank watch reported
  *   editions/<season>/week-<n>-<task>.json  the whole reply an edition was recorded from
+ *   season-summary/<season>/summary.json    one finished season's facts, worked out from the kinds above
  *   league-history/<season>/league.json     the seasons the league has run, as its provider reported them
  *   player-stats/<season>/<player id>.json  one NFL player's settled weeks, as his provider reported them
  *   player-projections/<season>/week-<n>.json  projections as fetched for that week, by player
@@ -35,7 +36,7 @@
  */
 
 /** The kinds that are history, not caches: what a league file carries (src/leagueFile.mjs, HISTORY). */
-const HISTORY_KINDS = ['raw', 'import', 'snapshots', 'rankings', 'predictions', 'market', 'tank-watch', 'editions'];
+const HISTORY_KINDS = ['raw', 'import', 'snapshots', 'rankings', 'predictions', 'market', 'tank-watch', 'editions', 'season-summary'];
 
 const WEEK_FILE = /^week-(\d+)\.json$/;
 
@@ -147,8 +148,9 @@ export function createStoreOver(backend) {
     },
     /**
      * Every season with at least one week's snapshot saved, oldest first, as
-     * strings. Only what was captured: Sleeper serves the current season
-     * alone, so an older season is here only if it was saved at the time.
+     * strings. Only what was saved: an older season is here if it was covered
+     * at the time, or fetched later through its own league ID, which Sleeper
+     * still answers for (`season-summary --season <year> --fetch`).
      */
     snapshotSeasons() {
       return seasons('snapshots')
@@ -305,6 +307,18 @@ export function createStoreOver(backend) {
     },
     loadEdition(season, week, task) {
       return read('editions', season, editionFile(week, task));
+    },
+
+    /**
+     * A finished season's summary (src/seasonSummary.mjs). It is worked out
+     * from the season's history, not history itself: building it again
+     * replaces it.
+     */
+    saveSeasonSummary(season, summary) {
+      return write('season-summary', season, 'summary.json', { ...summary, savedAt: new Date().toISOString() });
+    },
+    loadSeasonSummary(season) {
+      return read('season-summary', season, 'summary.json');
     },
   };
 

@@ -96,7 +96,9 @@ async function run(root, argv = [NEW], { answers = null, ...flags } = {}) {
 
 /* ------------------------------------------------------------------ the move */
 
-test('it changes only .env and config/seasons.yml, and only the lines it names', async () => {
+const SUMMARY = join('data', 'season-summary', '2026', 'summary.json');
+
+test('it changes only .env and config/seasons.yml, and adds the season summary', async () => {
   const root = sleeperFolder({ 'config/guillotine.yml': '# nothing declared\neliminations:\n' });
   chmodSync(join(root, '.env'), 0o600);
   const before = filesOf(root);
@@ -104,7 +106,10 @@ test('it changes only .env and config/seasons.yml, and only the lines it names',
   assert.equal(code, 0, text);
   assert.deepEqual(questions, ['Move this league to 2027? [y/N] ']);
   const now = filesOf(root);
-  assert.deepEqual(changed(before, now), ['.env', 'config/seasons.yml']);
+  assert.deepEqual(changed(before, now), ['.env', 'config/seasons.yml', SUMMARY]);
+  assert.match(text, /data\/season-summary\/2026\/summary\.json: added/);
+  assert.match(text, /Nothing else under data\/ or output\//);
+  assert.equal(JSON.parse(now[SUMMARY]).champion.rosterId, 4);
   assert.equal(now['config/seasons.yml'], `2026: "${OLD}"\n`);
   assert.equal(
     now['.env'],
@@ -115,6 +120,20 @@ test('it changes only .env and config/seasons.yml, and only the lines it names',
   assert.ok(!text.includes(AI_KEY) && !text.includes('a=b'));
   const config = loadConfig({ workspaceRoot: root });
   assert.deepEqual([config.leagueId, config.season, config.week, config.seasonIds], [NEW, null, null, { 2026: OLD }]);
+});
+
+test('a summary that cannot be built is one line, and the move goes on', async () => {
+  const root = sleeperFolder();
+  globalThis.fetch = async (url, init) =>
+    String(url).endsWith('/winners_bracket') ? new Response('null', { status: 404 }) : sleeperFetch(url, init);
+  // The store refuses the write: a file stands where the folder would go.
+  writeFileSync(join(root, 'data', 'season-summary'), 'in the way');
+  const { code, text } = await run(root, [NEW], { yes: true });
+  assert.equal(code, 0, text);
+  const said = text.split('\n').filter((line) => line.includes('was not built'));
+  assert.equal(said.length, 1);
+  assert.match(said[0], /The 2026 season's summary was not built.*season-summary --season 2026/);
+  assert.equal(loadConfig({ workspaceRoot: root }).leagueId, NEW);
 });
 
 test('LAST_PLACE is a rule of the league, so the move leaves its line as it is', async () => {
@@ -242,7 +261,12 @@ test('a move stopped after either step before .env is finished by running it aga
     const { code, text } = await run(root, [NEW], { yes: true });
     assert.equal(code, 0);
     assert.match(text, /earlier move of this folder was not finished/);
-    assert.deepEqual(filesOf(root), filesOf(whole));
+    // The summary is built again, so only the time it was saved may differ.
+    const [finished, expected] = [root, whole].map((each) => {
+      const files = filesOf(each);
+      return { ...files, [SUMMARY]: { ...JSON.parse(files[SUMMARY]), savedAt: null } };
+    });
+    assert.deepEqual(finished, expected);
   }
   const wrong = sleeperFolder({ 'config/seasons.yml': `2025: "${OLD}"\n` });
   await assert.rejects(run(wrong, [NEW], { yes: true }), /says 2025 came from the league this folder is on now/);

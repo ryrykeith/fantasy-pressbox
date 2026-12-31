@@ -23,6 +23,9 @@ export { keepSettledWeeks } from '../keepWeeks.mjs';
 // The move to the league's next season
 export { planNextSeason, applyNextSeason, NextSeasonError } from '../nextSeason.mjs';
 
+// A finished season's summary, built from a league file's store
+export { buildSeasonSummary, SeasonSummaryError } from '../seasonSummary.mjs';
+
 // Settings
 export { OPTIONS, EDITIONS } from '../options.mjs';
 export { resolveSettings, rankEmoji } from '../settings.mjs';

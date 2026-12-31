@@ -29,6 +29,12 @@ The two `/user` endpoints are used only by the rooting report, which starts
 from a person rather than a league. See
 [the rooting report reads a person](#the-rooting-report-reads-a-person-not-a-league).
 
+An earlier season is a league of its own, with its own `league_id`. The league
+endpoints still answer for it (checked 2026-12-30 for matchups, rosters, the
+winners bracket and transactions), so its weeks can be fetched after the fact
+(`season-summary --season <year> --fetch`). Each league names the season before
+it in `previous_league_id`.
+
 Two more, outside `/v1` and outside Sleeper's documented API, are listed under
 [Observed, not documented](#observed-not-documented-player-stats-and-projections).
 

@@ -385,12 +385,19 @@ test('a league that declares no rivalries writes no config/rivalries.yml, and th
 const OLD_ID = '111111111111111111';
 const OLDER_ID = '222222222222222222';
 
+/** A current file without the two keys version 3 added, as versions 1 and 2 hold it. */
+function beforeVersion3(file) {
+  const { storylines, ...declared } = file.settings.declared;
+  const seasons = Object.entries(file.seasons).map(([season, { summary, ...kinds }]) => [season, kinds]);
+  return { ...file, settings: { ...file.settings, declared }, seasons: Object.fromEntries(seasons) };
+}
+
 test('a version 1 file reads with no season IDs and is written back as version 1, its history unchanged', () => {
   const { seasonIds, ...league } = newLeagueFile({ surface: 'cli', leagueId: FAKE_LEAGUE_ID }).league;
   assert.deepEqual(seasonIds, {});
   const rankings = { 'week-3': { season: '2025', label: 'week-3', week: 3, rankings: [] } };
   const v1 = {
-    ...newLeagueFile({ surface: 'cli', leagueId: FAKE_LEAGUE_ID }),
+    ...beforeVersion3(newLeagueFile({ surface: 'cli', leagueId: FAKE_LEAGUE_ID })),
     schemaVersion: 1,
     league,
     seasons: { 2025: { rankings }, 2026: { rankings: {} } },
@@ -426,9 +433,97 @@ test('a file with no earlier season IDs is written as version 1, with exactly th
   assert.equal(written.schemaVersion, 1);
   assert.deepEqual(Object.keys(written), ['schemaVersion', 'kind', 'writtenBy', 'writtenAt', 'league', 'settings', 'seasons']);
   assert.deepEqual(Object.keys(written.league), ['provider', 'leagueId']);
-  assert.deepEqual(written.seasons, file.seasons);
+  assert.deepEqual(written.seasons, beforeVersion3(file).seasons);
+  assert.doesNotMatch(text, /"summary"|"storylines"/);
   assert.deepEqual(parseLeagueFile(text), file);
   assert.deepEqual(file.league.seasonIds, {}, 'the file in memory is not changed');
+});
+
+/** The least a season summary holds, as the league file checks it. */
+const summaryOf = (season, extra = {}) => ({ summary: { season, storylines: [], missing: [], ...extra } });
+
+test('a file with a season summary or storylines is written as version 3, and neither key is in an older one', () => {
+  for (const seasonIds of [{}, { 2025: OLD_ID }]) {
+    const plain = twoSeasonFile(seasonIds);
+    const older = JSON.parse(serializeLeagueFile(plain));
+    assert.equal(older.schemaVersion, Object.keys(seasonIds).length ? 2 : 1);
+    assert.doesNotMatch(JSON.stringify(older), /"summary"|"storylines"/);
+
+    const withSummary = structuredClone(plain);
+    withSummary.seasons['2025'].summary = summaryOf('2025');
+    const withStorylines = structuredClone(plain);
+    withStorylines.settings.declared.storylines = { storylines: { 2025: ['An invented comeback.'] } };
+    for (const file of [withSummary, withStorylines]) {
+      const text = serializeLeagueFile(file);
+      assert.equal(JSON.parse(text).schemaVersion, 3);
+      assert.deepEqual(parseLeagueFile(text), file);
+    }
+
+    // The same keys in a file that says it is older are refused, even empty.
+    const lying = (change) => () => {
+      const file = structuredClone(older);
+      change(file);
+      return validateLeagueFile(file);
+    };
+    refused(lying((file) => (file.seasons['2025'].summary = summaryOf('2025'))), 'seasons.2025.summary', /before version 3/);
+    refused(lying((file) => (file.seasons['2025'].summary = {})), 'seasons.2025.summary', /before version 3/);
+    refused(lying((file) => (file.settings.declared.storylines = null)), 'settings.declared.storylines', /before version 3/);
+  }
+});
+
+test('storylines with no line declare none, and a bad summary or storyline is refused', () => {
+  const file = twoSeasonFile({});
+  const declaring = (storylines) => {
+    const changed = structuredClone(file);
+    changed.settings.declared.storylines = storylines;
+    return changed;
+  };
+  const empty = validateLeagueFile(declaring({ storylines: { 2025: [] } }));
+  assert.equal(empty.settings.declared.storylines, null);
+  assert.equal(JSON.parse(serializeLeagueFile(empty)).schemaVersion, 1);
+  const secret = 'x'.repeat(201);
+  assert.throws(
+    () => validateLeagueFile(declaring({ storylines: { 2025: [secret] } })),
+    (error) => /settings\.declared\.storylines.*2025, storyline 1 is longer/.test(error.message) && !error.message.includes('xxxx'),
+  );
+
+  const summarised = (summary) => () => {
+    const changed = structuredClone(file);
+    changed.seasons['2025'].summary = summary;
+    return validateLeagueFile(changed);
+  };
+  refused(summarised(summaryOf('2024')), 'seasons.2025.summary.summary.season', /must be "2025"/);
+  refused(summarised({ 'week-1': summaryOf('2025').summary }), 'seasons.2025.summary.week-1', /expected summary/);
+  refused(summarised({ summary: { season: '2025', storylines: [] } }), 'seasons.2025.summary.summary.missing', /list/);
+});
+
+test('config/storylines.yml survives export-league, import-league and migrate, and a bad one is refused without its text', () => {
+  const root = tempDir('pressbox-storylines-');
+  mkdirSync(join(root, 'config'));
+  writeFileSync(join(root, '.env'), `SLEEPER_LEAGUE_ID=${FAKE_LEAGUE_ID}\n`);
+  writeFileSync(
+    join(root, 'config', 'storylines.yml'),
+    'storylines:\n  2025:\n    - "Punt Intended: 0-5, then won it all."\n    - The invented trade that sank a season.\n',
+  );
+  const declared = { 2025: ['Punt Intended: 0-5, then won it all.', 'The invented trade that sank a season.'] };
+  assert.deepEqual(loadConfig({ workspaceRoot: root }).storylines, declared);
+  assert.ok(readsLeagueFolderPath('config/storylines.yml'));
+
+  const exportPath = join(tempDir('pressbox-storylines-out-'), 'league.json');
+  ok(runCli(root, ['export-league', exportPath]));
+  assert.equal(JSON.parse(readFileSync(exportPath, 'utf8')).schemaVersion, 3);
+  const imported = join(tempDir('pressbox-storylines-in-'), 'league');
+  ok(runCli(imported, ['import-league', exportPath]));
+  assert.deepEqual(loadConfig({ workspaceRoot: imported }).storylines, declared);
+  const moved = join(tempDir('pressbox-storylines-moved-'), 'league');
+  ok(runCli(root, ['migrate', moved]));
+  assert.deepEqual(loadConfig({ workspaceRoot: moved }).storylines, declared);
+
+  const entry = { path: 'config/storylines.yml', text: `storylines:\n  2025:\n    - ${'private '.repeat(30)}\n` };
+  assert.throws(
+    () => leagueFileFromWorkspace([{ path: '.env', text: `SLEEPER_LEAGUE_ID=${FAKE_LEAGUE_ID}\n` }, entry], { surface: 'cli' }),
+    (error) => error.message.includes('storyline 1') && !error.message.includes('private'),
+  );
 });
 
 test('a file with an earlier season ID is written as version 2 and keeps it', () => {

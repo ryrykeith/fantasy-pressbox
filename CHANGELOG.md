@@ -3,6 +3,64 @@
 Every published version of `fantasy-pressbox`, newest first. Each release is
 also tagged `v<version>` with a GitHub release.
 
+## Unreleased
+
+- **Added**: `fantasy-pressbox season-summary` prints a finished season's facts
+  and saves them in `data/season-summary/<season>/summary.json`: the champion and
+  runner-up, playoff teams, final standings, highest score, biggest blowout and
+  closest game, how your first ranking and your picks held up, and each declared
+  rivalry's meetings. A guillotine league gets its chop order and last team
+  standing instead of a champion and standings.
+  - Nothing is guessed: what cannot be worked out is listed under "Not known"
+    with the reason. No manager is named. A season still under way is refused.
+  - An ESPN league gets no champion, runner-up or playoff teams, because its
+    bracket is not saved.
+  - `next-season` now builds the old season's summary too. If it cannot, it says
+    why in one line and moves the league anyway.
+- **Added**: `season-summary --season <year> --fetch` fills in an earlier season
+  of a Sleeper league through the league ID it had that year. It saves the weeks
+  you do not have, under that year only, and adds the ID to `config/seasons.yml`.
+  Rivalry records then count that season's games. That season's rankings, picks
+  and trade values, and team names since dropped, cannot be fetched.
+- **Added**: with a summary on file for the season just before, rankings,
+  previews and recaps, and their guillotine versions, may refer to last season,
+  at most twice in an edition and only to what the summary says.
+  - It is on by default. `refer_to_last_season: false` in `config/editorial.yml`
+    turns it off. Without a summary it does nothing.
+  - A renamed team goes by its name now, with last season's beside it. Where the
+    manager's name is not the same, last season is credited to the team only.
+  - Movement arrows never cross seasons.
+- **Added**: `config/storylines.yml` holds your own words about a season, up to 8
+  lines each. They go in that season's summary, and so into the prompts of the
+  next season's editions.
+- **Fixed**: the first ranking of a second season you cover no longer calls
+  itself the first Fantasy Pressbox edition. It says there is no ranking yet this
+  season.
+- **For people building on `fantasy-pressbox/core`**: new exports
+  `buildSeasonSummary`, which builds a season's summary from a store and fetches
+  and saves nothing, and `SeasonSummaryError`, whose `code` says why it refused.
+  Stores have two new methods, `saveSeasonSummary(season, summary)` and
+  `loadSeasonSummary(season)`.
+  - **League files have schema version 3**, which adds `summary` to each season
+    and `settings.declared.storylines`. `parseLeagueFile` always returns version
+    3. `serializeLeagueFile` writes it only for a file that holds a summary or
+    storylines, and otherwise writes version 1 or 2 as before.
+  - Prompt files can use two new conditions, `lastSeason` and `rankedBefore`.
+    Load prompts and code from the same version: older code refuses these files.
+- **Changes for 0.7.0 users**
+  - **0.7.0 and older cannot open a league file that holds a season summary or
+    storylines,** and neither can the website until it moves to this version.
+    `next-season` saves a summary, so a league moved with it exports such a file.
+    Update every computer that opens it first.
+  - Four shipped prompt files changed: `system.md`, `weekly-power-rankings.md`,
+    `survival-rankings.md` and `preseason-power-rankings.md`. A league folder with
+    its own copy keeps working. Your own `system.md` still tells the AI that
+    nothing from an earlier season is on file, and your own copy of either of the
+    next two still calls a season's first ranking the first edition. To change
+    that, copy the shipped file again and redo your edits.
+  - Without a summary or an earlier season's ranking on file, prompts are the same
+    as in 0.7.0.
+
 ## 0.7.0
 
 - **Added**: `fantasy-pressbox next-season <league ID>` moves a league folder to

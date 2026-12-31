@@ -2,7 +2,9 @@
  * The disk half of moving a league to its next season (src/nextSeason.mjs):
  * what the move changes in a league folder, and writing it.
  *
- * Only three files are ever touched, in this order:
+ * Only three files are ever touched here, in this order (the ended season's
+ * summary, the one file added under data/, is saved by the command before
+ * them):
  *   1. config/seasons.yml     one line is added, for the season that ended;
  *   2. config/guillotine.yml  renamed to guillotine.<season>.yml when it
  *                             declares eliminations, which belong to that season;
@@ -16,6 +18,9 @@
  * one line out and says which season it was for.
  *
  * No message here holds the value of a .env key.
+ *
+ * planSeasonLine is that first step alone, for an earlier season whose weeks
+ * season-summary fetches: one line added to config/seasons.yml, nothing else.
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -89,6 +94,24 @@ const notAsPlanned = () =>
       'Check .env and config/ for unusual lines.',
   );
 
+/** The write that adds `season`'s line to config/seasons.yml (`text`, null when there is no file), or null when it has one. */
+const seasonLineWrite = (text, season, leagueId) =>
+  parseSeasonIds(text)[season] ? null : { path: SEASONS_FILE, before: text, text: withSeasonLine(text ?? '', season, leagueId) };
+
+/**
+ * What saying which league `season` came from changes in the folder, as
+ * writeFolderChanges takes it: `{ writes, rename: null }`, with no write when
+ * config/seasons.yml says it already. Nothing is written. Refused when the
+ * edited file would not read back as itself plus that line.
+ */
+export function planSeasonLine({ workspaceRoot, season, leagueId }) {
+  const path = join(workspaceRoot, SEASONS_FILE);
+  const text = existsSync(path) ? readFileSync(path, 'utf8') : null;
+  const write = seasonLineWrite(text, season, leagueId);
+  if (write && !isDeepStrictEqual(parseSeasonIds(write.text), { ...parseSeasonIds(text), [season]: leagueId })) throw notAsPlanned();
+  return { writes: write ? [write] : [], rename: null };
+}
+
 /**
  * What the move changes in the folder: `{ writes, rename, lines }`. Nothing is
  * written. `after` is applyNextSeason's league file, `season` the one that
@@ -113,8 +136,9 @@ export function folderChanges({ folder, after, season }) {
 
   const seasonsText = textIn(entries, SEASONS_FILE);
   const oldId = after.league.seasonIds[season];
-  if (oldId && !parseSeasonIds(seasonsText)[season]) {
-    writes.push({ path: SEASONS_FILE, before: seasonsText, text: withSeasonLine(seasonsText ?? '', season, oldId) });
+  const seasonLine = oldId ? seasonLineWrite(seasonsText, season, oldId) : null;
+  if (seasonLine) {
+    writes.push(seasonLine);
     lines.push(`${SEASONS_FILE}: add the line for ${season}, league ${oldId}.`);
   }
 

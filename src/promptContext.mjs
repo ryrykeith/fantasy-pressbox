@@ -35,6 +35,7 @@ import {
 import { bestBallStartersBasis } from './analysis/bestBallStarters.mjs';
 import { lineupEffect } from './tradeFit.mjs';
 import { FUTURE_STOCK_TASK, futureStockUnavailable, futureStockView, refuseFutureStock } from './futureStock.mjs';
+import { LAST_SEASON_TASKS } from './lastSeason.mjs';
 import { ordinal } from './leagueAge.mjs';
 import { describeRankingEdition, describeWeeks, rankingGap, summarizeSkippedWeeks } from './rankingGap.mjs';
 import {
@@ -1629,9 +1630,9 @@ function spanNote({ from, weeksSpanned, skippedWeeks }, maxNormalMovement) {
  * What the first-edition note says about the league itself, so "first
  * edition" is never read as "first season": `{ fact, rule }`, sentences to
  * add to the note's `why` and `instruction`, both empty when no history was
- * read.
+ * read. `lastSeason` and `rankedBefore` are the context's, when it has them.
  */
-function leagueAgeNote(history, season) {
+function leagueAgeNote(history, season, { lastSeason = null, rankedBefore = null } = {}) {
   if (!history) return { fact: '', rule: '' };
   if (history.unavailable) {
     return { fact: '', rule: ' Do not say whether the league itself is new: how long it has run is not known.' };
@@ -1643,9 +1644,13 @@ function leagueAgeNote(history, season) {
         `(it started in ${history.firstSeason}).`,
       rule:
         " Do not call this the league's first season and do not describe the league as new. " +
-        'Describe nothing from its earlier seasons: none of it is on file.',
+        (lastSeason
+          ? 'Describe nothing from its earlier seasons beyond `lastSeason`.'
+          : `Describe nothing from its earlier seasons: none of it is ${rankedBefore ? 'in this context' : 'on file'}.`),
     };
   }
+  // An earlier season on file outweighs a league ID that only began this year.
+  if (lastSeason || rankedBefore) return { fact: '', rule: '' };
   return { fact: ` This is also the league's first season (${season}).`, rule: '' };
 }
 
@@ -1992,6 +1997,12 @@ function writtenAfterTheFactView({ week, builtAfterWeek = null, forwardLooking =
  *        src/pipeline.mjs#readLeagueHistory: `{ firstSeason, seasonNumber,
  *        source }` or `{ unavailable }`. Null (not looked up) leaves
  *        `league.history` out of the context.
+ * @param {object|null} input.lastSeason src/lastSeason.mjs#readLastSeason's
+ *        view of the season before; only read by LAST_SEASON_TASKS. Null when
+ *        it has no summary, or refer_to_last_season is off.
+ * @param {string|null} input.earlierRankedSeason the newest earlier season with
+ *        a ranking the league read (src/rankingGap.mjs#rankedInEarlierSeason);
+ *        only read by a ranking with no `previousRankings`.
  * @param {boolean} input.transactionsUnavailable true when the week's
  *        transactions are unknown (captureWeek's flag), so an empty list is
  *        not reported as a quiet week.
@@ -2060,6 +2071,8 @@ export function buildContext({
   players,
   week,
   leagueHistory = null,
+  lastSeason = null,
+  earlierRankedSeason = null,
   weekAnalysis = null,
   upcomingAnalysis = null,
   weekUnderway = null,
@@ -2232,6 +2245,16 @@ export function buildContext({
       pointsFor: team.seasonPointsFor,
       pointsAgainst: team.seasonPointsAgainst,
     }));
+  }
+
+  if (lastSeason && LAST_SEASON_TASKS.includes(task)) context.lastSeason = lastSeason;
+  // The ranking prompts' "first edition" passage is swapped on this field. It
+  // names the season and nothing in it: no arrow is measured from that ranking.
+  if (ranking && !previousRankings && earlierRankedSeason) {
+    context.rankedBefore = {
+      season: earlierRankedSeason,
+      note: `Fantasy Pressbox ranked this league in ${earlierRankedSeason}. No arrow or previous rank comes from that season.`,
+    };
   }
 
   if (previousRankings) {
@@ -2775,18 +2798,19 @@ function describeMissingContext({
       why: history.unavailable,
       instruction:
         'Do not say how many seasons this league has run, when it started, or that this is its first season. ' +
-        "Describe nothing from the league's earlier seasons.",
+        `Describe nothing from the league's earlier seasons${context.lastSeason ? ' beyond `lastSeason`' : ''}.`,
     });
   }
 
   if (isRanking && !context.previousRankings) {
-    const age = leagueAgeNote(history, context.league.season);
+    const { rankedBefore = null } = context;
+    const age = leagueAgeNote(history, context.league.season, context);
     // Coverage that starts partway through the season is a different opening
     // from week 1: the season already has a record to judge.
     const midSeason = Number.isInteger(week) && week > 1;
     // The edition is built after `week` is played, so `week` weeks are in the books.
     const weeksIn = `${week} ${week === 1 ? 'week' : 'weeks'}`;
-    missing.push({
+    const firstEdition = {
       field: 'previousRankings',
       why: midSeason
         ? `No earlier ranking has been published, so this is the first Fantasy Pressbox edition for this league, ` +
@@ -2801,7 +2825,26 @@ function describeMissingContext({
         : 'Print no movement arrows and no previous ranks. Do not write ↑, ↓ or —. ' +
           'Say in the opening that this is the first Fantasy Pressbox edition and there is nothing to move from.' +
           age.rule,
-    });
+    };
+    // Untrue once an earlier season was ranked: then it is only this season's first.
+    const firstThisSeason = rankedBefore && {
+      field: 'previousRankings',
+      why:
+        'No ranking has been published yet this season, so there is nothing to move from.' +
+        (midSeason ? ` This one arrives ${weeksIn} into the season.` : '') +
+        ` It is not the publication's first for this league, which it ranked in ${rankedBefore.season}.${age.fact}`,
+      instruction:
+        'Print no movement arrows and no previous ranks. Do not write ↑, ↓ or —. ' +
+        `Say in the opening that this is the first ranking of the ${context.league.season} season and there is ` +
+        'nothing to move from yet. Do not introduce the publication as new, and never measure a team against an ' +
+        'earlier season.' +
+        (midSeason
+          ? ' Do not write as though it were week 1 or as though this week alone decided the picture: ' +
+            'judge the season so far from the records, points scored and the weeks on file.'
+          : '') +
+        age.rule,
+    };
+    missing.push(firstThisSeason || firstEdition);
   }
 
   // The rating rests on the weeks on disk. Fewer than the window it was

@@ -47,7 +47,7 @@ Two directories, never confused (`src/config.mjs`):
 | Root | What lives there | At run time |
 |---|---|---|
 | `PACKAGE_ROOT` (from `import.meta.url`) | `prompts/`, the `config/editorial.yml` and `config/rankings.yml` defaults, `config/bye-weeks.<season>.yml`, `config/prospects.example.yml`, empty `rookie-draft.yml` / `guillotine.yml` / `rivalries.yml` templates | read only |
-| workspace (`config.workspaceRoot`) | one league's `.env`, its `config/rookie-draft.yml`, `config/guillotine.yml`, `config/rivalries.yml`, `config/seasons.yml`, `config/prospects.<year>.yml`, and `data/` and `output/` | read and written |
+| workspace (`config.workspaceRoot`) | one league's `.env`, its `config/rookie-draft.yml`, `config/guillotine.yml`, `config/rivalries.yml`, `config/storylines.yml`, `config/seasons.yml`, `config/prospects.<year>.yml`, and `data/` and `output/` | read and written |
 
 The workspace is chosen by `resolveWorkspaceRoot`: `--workspace <folder>`, then
 `PRESSBOX_WORKSPACE`, then the working directory. It cannot come from `.env`,
@@ -118,7 +118,7 @@ the current version, with `seasonIds` present.
 
 ```json
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "kind": "fantasy-pressbox.league",
   "writtenBy": { "package": "fantasy-pressbox", "version": "0.2.0", "surface": "cli" },
   "writtenAt": "2026-10-14T18:00:00.000Z",
@@ -127,12 +127,12 @@ the current version, with `seasonIds` present.
     "displayName": "Taco Tuesday League", "format": null, "season": null, "week": null,
     "firstSeason": null, "espnRoute": null, "tone": null, "roastIntensity": null, "postFormat": "sleeper",
     "maxChars": null, "rankEmoji": { "mode": "default" }, "editorial": null, "rankings": null,
-    "declared": { "eliminations": null, "rookieDraft": null, "prospects": {}, "rivalries": null }
+    "declared": { "eliminations": null, "rookieDraft": null, "prospects": {}, "rivalries": null, "storylines": null }
   },
   "seasons": {
     "2026": {
       "raw": {}, "import": {}, "snapshots": {}, "rankings": {}, "predictions": {},
-      "market": {}, "tankWatch": {}, "editions": {}
+      "market": {}, "tankWatch": {}, "editions": {}, "summary": {}
     }
   }
 }
@@ -145,7 +145,9 @@ the current version, with `seasonIds` present.
   store writes it, so a folder exported and imported again has the same
   `data/` files byte for byte. `editions` holds each recorded reply's whole
   text (`week-<n>-<task>`), which `record` and `--generate` save from
-  0.2.0; history recorded before then has none.
+  0.2.0; history recorded before then has none. `summary` is the store's
+  `season-summary`, with one entry, `summary`
+  ([The season summary](#the-season-summary)).
 - **Each season can name its league ID.** Sleeper gives a league a new ID every
   season. `league.leagueId` is the ID now; `league.seasonIds` holds the ID each
   other season came from, and is `config/seasons.yml` in a league folder: one
@@ -174,8 +176,8 @@ the current version, with `seasonIds` present.
   `editorial.yml` has a `ranking_emoji` table, `default` otherwise.
   `roastIntensity` is `editorial.yml`'s `roast_intensity`; `editorial` is the
   rest of that file, and `rankings` is `config/rankings.yml`. `declared` holds
-  `guillotine.yml`'s eliminations, `rookie-draft.yml`, `rivalries.yml` and every
-  `prospects.<year>.yml`. `postFormat` is the website's posting choice; the CLI
+  `guillotine.yml`'s eliminations, `rookie-draft.yml`, `rivalries.yml`,
+  `storylines.yml` and every `prospects.<year>.yml`. `postFormat` is the website's posting choice; the CLI
   takes it from `--format` on each run.
 - **What the provider said about the league is not a setting.** Its name, its
   detected format and whether it is best ball are in each saved week
@@ -195,12 +197,16 @@ the current version, with `seasonIds` present.
   or kind of history; a malformed entry (`seasons.2026.rankings.week-3.rankings
   must be a list`); a schema version newer than the package reads, in plain
   words ("Update the package"). An older version is migrated (`MIGRATIONS`):
-  version 1 had no `league.seasonIds`, so it reads as an empty map. The JSON is read with `parseJsonSafely` at
+  version 1 had no `league.seasonIds`, so it reads as an empty map, and
+  versions 1 and 2 had no summary or storylines, so a file that says it is one of
+  them and holds either key is refused. The JSON is read with `parseJsonSafely` at
   `LEAGUE_JSON_LIMITS`.
 - **Older packages.** A package that reads only version 1 (0.6.1 and older) can
   open a file that names no earlier season's league ID and has no `lastPlace`,
-  however many seasons it holds, because that file is written as version 1. It
-  refuses a file with either, which is version 2. `serializeLeagueFile` picks the version
+  season summary or declared storylines, however many seasons it holds, because
+  that file is written as version 1. It refuses a file with either of the first
+  two, which is version 2 (0.7.0 reads it), and one with a summary or storylines,
+  which is version 3. `serializeLeagueFile` picks the version
   (`atLowestVersion`) and never drops a value to reach a lower one. A new key or
   kind of history needs a version above 1, is left out while empty or unset, and
   only a file that holds it is written at that version.
@@ -278,6 +284,60 @@ text back and refuses unless it gives exactly the planned settings. A key set in
 the shell would override the new `.env`, so that is refused too. An ESPN folder
 whose season has nothing saved yet was just moved, and is not moved again.
 
+After the yes and before the first of those writes, the command builds and saves
+the ended season's summary, the one file it adds under `data/`. A summary that
+cannot be built is one printed line, and the move goes on. A move run again
+builds it again.
+
+### The season summary
+
+`buildSeasonSummary` in `src/seasonSummary.mjs` works out one finished season's
+facts, under 6 KB for a 12-team league. Core exports it, so the website builds
+the same summary from a league file's store. It fetches and saves nothing: the
+caller passes the store and, where it could ask the provider, the league and its
+bracket (`lookupSeason` on the provider). `store.saveSeasonSummary` files it as
+`data/season-summary/<season>/summary.json`. It is derived, so building it again
+replaces it.
+
+- **Unknown is null, with an entry in `missing`** (`{ fact, reason }`), never a
+  guess or a zero. ESPN brackets are not read, so an ESPN season has no champion.
+- **The championship game** is the last round's one game, or the one fed by two
+  winners. Sleeper does not document `p`, so it is only a check: a last-round
+  game marked first place that is another one leaves the champion unknown.
+- **Standings** are the last regular week's saved records when they count exactly
+  that many weeks. Otherwise they are counted from the saved weeks, which needs
+  every one of them.
+- **The start of the playoffs**, with no league to ask, is the first saved week
+  with a bracket, when the week before was saved without one and the week's games
+  are the bracket's first round.
+- **The publication's record** starts from the preseason ranking, else the first
+  weekly one, passing over any written after the fact (`withQuotability`).
+  Predictions are graded by `gradePredictions`.
+- **Whether the season is over** is the provider's answer (`seasonIsOver`). For a
+  season with a later one after it the caller says so (`over: true`), and nothing
+  is asked. A season still under way is a `SeasonSummaryError`.
+- **People:** teams go by roster ID and team name only. A team shown under its
+  manager's username is written as `Roster 4`, and a rivalry that names no team
+  of the season is listed by its place, not by what was written.
+
+**Fetching an earlier season** (`season-summary --season <year> --fetch`,
+`fetchEarlierSeason` in `src/cli.mjs`). Sleeper still answers for a past
+season's league under that season's own ID. The ID comes from
+`config/seasons.yml`, else from the chain of `previous_league_id`
+(`lookupEarlierSeason` on the provider; ESPN has none, so it is refused there).
+
+- **The old league is opened as its own**, with the format Sleeper gives it.
+  `LEAGUE_FORMAT`, the season, week and first-season keys, the declared
+  eliminations and the rookie draft order are the current season's, so they are
+  left out (`earlierSeasonConfig`).
+- **`catchUpWeeks` saves it** under its own year, so a settled week is never
+  fetched or changed and an interrupted run is finished by the next. Then
+  `planSeasonLine` adds the one line to `config/seasons.yml`.
+- **Each snapshot is `backfilled` and `fetchedAfterSeason`.** The second flag
+  tells a season nobody covered from one caught up while it was current: only
+  then does `missing` name the rankings, predictions, trade values and names
+  used during the season.
+
 ### Workspace overrides
 
 A workspace may adjust the shipped defaults without copying the package:
@@ -292,7 +352,7 @@ A workspace may adjust the shipped defaults without copying the package:
   either through `renderFormatBlocks`, so an override's `<!-- format: -->`
   blocks resolve exactly as the shipped prompt's do.
 - League-specific files (`.env`, `rookie-draft.yml`, `guillotine.yml`,
-  `rivalries.yml`, `seasons.yml`, `prospects.<year>.yml`) are never layered: they come from the workspace only.
+  `rivalries.yml`, `storylines.yml`, `seasons.yml`, `prospects.<year>.yml`) are never layered: they come from the workspace only.
 - When the workspace is the package folder there is nothing to override, so none
   is reported.
 
@@ -356,7 +416,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/analysis/lastPlaceBattle.mjs` | The total-points battle for last place (`LAST_PLACE=bottom-two-total-points`): the two lowest seeds' totals over the playoff weeks, byes counted, who is behind, whether it is decided, and which week or score is missing. Pure, no `node:` imports |
 | `src/analysis/lastPlaceGame.mjs` | Which losers-bracket game decides last place and which games lead to it, from the bracket's shape and the declared direction (`LAST_PLACE`), and whether a filled round shows the other scorer moved on. Pure, no `node:` imports |
 | `src/rivalries.mjs` | The declared rivalries (`config/rivalries.yml`): parsing, limits through the safe-input rules, and each team resolved to a roster id through `src/teamIdentity.mjs`. No `node:` imports |
-| `src/analysis/rivalry.mjs` | Two teams' head-to-head record from saved snapshots across every saved season, read through the store: record, total points, last meeting, streak and biggest margin, matched by roster id. Counts only settled weeks with both teams' sides saved, says which seasons and weeks that covers, names the seasons it does not, and is `unavailable` ("no meeting saved"), never 0-0, without a meeting. Pure, no `node:` imports |
+| `src/analysis/rivalry.mjs` | Two teams' head-to-head record from saved snapshots across every saved season (covered at the time, or fetched later), read through the store: record, total points, last meeting, streak and biggest margin, matched by roster id. Counts only settled weeks with both teams' sides saved, says which seasons and weeks that covers, names the seasons it does not, and is `unavailable` ("no meeting saved"), never 0-0, without a meeting. Pure, no `node:` imports |
 | `src/tankWatch.mjs` | The tank-watch edition: its refusals (dynasty only, declared rule, start week) and the race/stakes/cliff/movement view of the projected draft order |
 | `src/analysis/draftOrder.mjs` | The projected rookie draft order: each slot's original team and current owner, the cliff a bubble team's pick falls off, week-over-week movement |
 | `src/tradePicks.mjs` | A traded pick at its projected slot for the trade report: slot, cliff, the board prospects around it, and what is still unknown |
@@ -372,6 +432,9 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/keepWeeks.mjs` | `keepSettledWeeks`: the finished weeks and market values a build fetched, copied into the league's store ([Keeping the weeks a build fetched](#keeping-the-weeks-a-build-fetched)). No `node:` imports |
 | `src/nextSeason.mjs` | `planNextSeason` and `applyNextSeason`: a league file moved to the league's next season ([Moving to the next season](#moving-to-the-next-season)). No `node:` imports |
 | `src/nextSeasonFolder.mjs` | The disk half of `next-season`: what a move changes in a league folder, and writing it, the `.env` last |
+| `src/seasonSummary.mjs` | `buildSeasonSummary` and the lines `season-summary` prints ([The season summary](#the-season-summary)). No `node:` imports |
+| `src/lastSeason.mjs` | `readLastSeason`: the summary of the season before, cut to what one edition can use, with its teams matched to today's ([`prompt-design.md`](prompt-design.md#last-season)). No `node:` imports |
+| `src/storylines.mjs` | The declared storylines (`config/storylines.yml`): parsing and limits; a refusal never repeats a line. No `node:` imports |
 | `src/leagueFolder.mjs` | The disk half of `export-league` and `import-league`: reads a league folder's files (only those the mapping reads) and writes a league file's folder without overwriting anything |
 | `src/store.mjs` | The file back end: `createStore({ dataDir })`, data/<kind>/<season>/<file>.json. The CLI makes it and passes it to `openLeague`; the pipeline never makes a store |
 | `src/rankingGrades.mjs` | Ranking movement and prediction grading. Pure, no `node:` imports |

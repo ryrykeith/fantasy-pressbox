@@ -98,6 +98,7 @@ const SETTINGS = {
     rookieDraft: null,
     prospects: {},
     rivalries: { rivalries: [{ teams: ['Punt Intended', 'Lowered Expectations'], note: 'A private note.' }, { teams: [2, 3] }] },
+    storylines: { storylines: { 2025: ['An invented comeback.'] } },
   },
 };
 

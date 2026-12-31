@@ -3,8 +3,9 @@
  *
  * A rivalry is declared (src/rivalries.mjs); its record is a fact, so it comes
  * only from saved snapshots, across every season the store holds. Nothing is
- * fetched: Sleeper's API serves the current season alone, so an older meeting
- * exists here only if its week was captured at the time.
+ * fetched here. An older meeting counts once its week is saved, whether it was
+ * captured at the time or fetched later through that season's own league ID
+ * (`season-summary --season <year> --fetch`).
  *
  * What counts:
  *   - A week counts only when it is settled, analysed, and both teams' sides
@@ -73,7 +74,7 @@ export function readSavedSeasons(store, { through = {} } = {}) {
  *     was saved, so this one was certainly over by then.
  * `settled: true` and `settled: false` are taken at their word.
  */
-function isResult(snapshot, { lastScoredWeek, lastSavedWeek }) {
+export function isResult(snapshot, { lastScoredWeek, lastSavedWeek }) {
   if (!snapshot.analysis || snapshot.played === false) return false;
   if (typeof snapshot.settled === 'boolean') return snapshot.settled;
   if (snapshot.played !== true) return false;
@@ -87,7 +88,7 @@ function bothSaved(analysis, [a, b]) {
 }
 
 /** The saved game between the two teams in an analysed week, as [points of a, points of b], or null. */
-function meetingIn(analysis, [a, b]) {
+export function meetingIn(analysis, [a, b]) {
   for (const game of analysis.games || []) {
     const [x, y] = game.teams || [];
     if (!x || !y) continue;

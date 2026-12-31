@@ -58,7 +58,8 @@ function realExistingAncestor(path) {
  *
  * The rookie draft rule and the guillotine ledger when they declare something
  * (or always, from a workspace), the league ID of each earlier season
- * (seasons.yml, which the package never ships), an ended season's eliminations
+ * (seasons.yml) and the declared storylines (storylines.yml), neither of which
+ * the package ever ships, an ended season's eliminations
  * (guillotine.<season>.yml, set aside by next-season), every prospect board — but
  * never prospects.example.yml, which is the package's example, nor the
  * bye-week tables, which are NFL schedule data the package ships for everyone.
@@ -83,7 +84,7 @@ function leagueConfigFiles(configDir, { fromPackage }) {
           throw new Error(`Could not read ${path}: ${error.message}`, { cause: error });
         }
       }
-      return file === 'seasons.yml' || /^(prospects|guillotine)\.\d{4}\.yml$/.test(file) || overrides.includes(file);
+      return ['seasons.yml', 'storylines.yml', ...overrides].includes(file) || /^(prospects|guillotine)\.\d{4}\.yml$/.test(file);
     })
     .sort();
 }
