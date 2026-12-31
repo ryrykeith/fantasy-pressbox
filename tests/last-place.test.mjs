@@ -172,7 +172,7 @@ test('doctor says in one line what is declared, and nothing when nothing is', ()
 test('the line says why it has no effect on ESPN, in a guillotine league and without playoffs', () => {
   const league = { provider: 'sleeper', format: { type: 'dynasty' }, noPlayoffs: false };
   const line = (changes, provider) => describeLastPlace(HIGHER, { league: { ...league, ...changes }, provider });
-  assert.match(line({}), /scores more moves on toward last$/);
+  assert.match(line({}), /scores more moves on, away from last$/);
   assert.match(line({ provider: 'espn' }, 'ESPN'), /It has no effect: ESPN's playoff brackets are not read$/);
   assert.match(line({ format: { type: 'guillotine' } }), /It has no effect: a guillotine league has no playoffs$/);
   assert.match(line({ noPlayoffs: true }), /It has no effect: this league has no playoffs$/);

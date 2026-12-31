@@ -650,6 +650,11 @@ them, and the recap grades them. A playoff format with rounds longer than one
 week is not covered yet: the preview previews the games and says it could not
 read the bracket.
 
+If your league plays its losers bracket for last place, say so with `LAST_PLACE`
+in [`.env`](#configuration). Previews, recaps and image cards then call the
+deciding game the last-place game, and the games on the way to it say that the
+lower scorer is headed there.
+
 In a **best ball** league nobody sets a lineup, so the preview names the players
 likeliest to count: each team's best lineup by points per game this season,
 leaving out anyone who is out or on bye. That is what they have averaged, not a
@@ -1091,13 +1096,19 @@ lowest regular-season teams add up their points over the playoff weeks?
 
 | Value | What it means |
 |---|---|
-| `losers-bracket-lower-score-advances` | The losers bracket decides last place, and the team that scores less moves on toward it. |
-| `losers-bracket-higher-score-advances` | The same, but the team that scores more moves on. |
+| `losers-bracket-lower-score-advances` | The losers bracket decides last place, and the team that scores less moves on. The last-place game is the bracket's final. |
+| `losers-bracket-higher-score-advances` | The losers bracket decides last place, and the team that scores more moves on. The last-place game is the one for the lowest place, which can be played before the last week. |
 | `bottom-two-total-points` | The two lowest regular-season teams add up their points over every playoff week, and the lower total finishes last. |
 
 Any other value stops the command. Setup does not ask about it, but keeps what
 you wrote. It has no effect in an ESPN league or a league with no playoffs.
 `doctor` says what is declared.
+
+With either losers-bracket value, the lower scorer of the last-place game
+finishes last. If the scores and Sleeper's next round show the other team moved
+on, the edition warns you that the value may be the wrong way round, and still
+goes by what you wrote. `bottom-two-total-points` is kept but no edition uses it
+yet.
 
 ### Overriding the house style for one league
 

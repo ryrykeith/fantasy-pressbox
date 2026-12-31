@@ -264,6 +264,13 @@ or waiver report `bestBall.depth` says that players outside the projected lineup
 can score, and with bye exposure `bestBall.byeExposure` says whose byes are
 counted.
 
+**The last-place game.** In a league that declared its losers bracket decides
+last place (`LAST_PLACE`), a playoff preview or recap carries `lastPlaceGame:
+{ note }` when a game it covers has to do with that. The losers-bracket rules in
+both prompts are in a `not lastPlaceGame` block, which forbids mentioning last
+place, beside a `lastPlaceGame` one, which allows only what a game's `stakes` and
+`result` say.
+
 **Moves switched off.** A league with trades or pickups off carries `tradesOff` or
 `pickupsOff`, each `{ note }`. A section of `system.md` hangs on each: suggest no
 such move, whatever the edition's own prompt asks for, and report one already

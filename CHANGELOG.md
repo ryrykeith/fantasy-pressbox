@@ -20,12 +20,19 @@ also tagged `v<version>` with a GitHub release.
   from.
 - **Added**: `LAST_PLACE` in `.env` says how your league decides who finishes
   last, which Sleeper does not report. It is off unless you set it, and `doctor`
-  says what is declared. No edition uses it yet.
+  says what is declared.
   - `losers-bracket-lower-score-advances` and
     `losers-bracket-higher-score-advances`: the losers bracket decides it, and the
-    team that scores less, or more, moves on toward last.
+    team that scores less, or more, moves on there. Playoff previews, recaps and
+    image cards call the deciding game the last-place game, and a recap says who
+    finished last. The games on the way to it say that the lower scorer is headed
+    there. If Sleeper's bracket shows the other team moved on, the edition warns
+    you and still goes by the setting.
   - `bottom-two-total-points`: the two lowest regular-season teams add up their
-    points over every playoff week, and the lower total finishes last.
+    points over every playoff week, and the lower total finishes last. No edition
+    uses this one yet.
+  - A league folder with its own `weekly-preview.md` or `weekly-recap.md` needs
+    the shipped file's `<!-- if: lastPlaceGame -->` section to say any of this.
   - Setup, `next-season`, `export-league` and `import-league` all keep it.
 - **Changed**: a league file can say which league ID each earlier season came
   from. **0.6.1 and older cannot open a file that does, or one with
@@ -62,6 +69,8 @@ also tagged `v<version>` with a GitHub release.
     final placings.
   - **`recap-awards`** comes last: the awards post's verdict, every award with its
     team, value and unit, and in the playoffs the next round's games.
+  - **A losers-bracket game's `label` can be `last place`**, in a league that
+    declared it with `LAST_PLACE`. It is null for every other losers-bracket game.
   - **Ignore a card kind you do not know.** Later versions can add more.
   - All three need at least one post matched to one of the week's games. Without
     one, `status` is `none`.

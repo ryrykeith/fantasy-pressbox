@@ -1663,16 +1663,75 @@ function opponentText(opponent) {
   return opponent.text ?? `${opponent.name}${seedLabel(opponent)}`;
 }
 
+/** A losers-bracket game's round: "last-place game" for the one the league's declared rule makes so, else its number. */
+const losersRoundLabel = (game) =>
+  game.stakes.decides === 'lastPlace' ? 'last-place game' : `losers bracket, round ${game.round}`;
+
+/** Where the lower scorer of a game on the way to the last-place game goes. */
+const towardLastPlace = (stakes) => (stakes.nextDecides ? 'on to the last-place game' : 'on toward the last-place game');
+
+/** What a losers-bracket game decides, in words; 'unknown' unless the league's declared rule says. */
+function losersStakesText({ stakes }) {
+  if (stakes.decides === 'lastPlace') return 'Decides last place: the lower scorer finishes last.';
+  if (stakes.decides === 'towardLastPlace') return `The lower scorer goes ${towardLastPlace(stakes)}; the higher scorer does not.`;
+  return 'unknown';
+}
+
+const losersGameView = (game) => ({ bracket: 'losers', round: losersRoundLabel(game), stakes: losersStakesText(game) });
+
+/** Why nobody can be named from a played game that has to do with last place. */
+const NO_OUTCOME = {
+  notFinal: 'The week is not final',
+  missing: 'A score is missing',
+  tie: 'The game ended level',
+  disagrees: "The next round of Sleeper's bracket does not follow from these scores",
+};
+
+/** Who finished last, or who goes on toward the last-place game; names nobody where the scores do not settle it. */
+function losersOutcomeText({ stakes, outcome }) {
+  const decides = stakes.decides === 'lastPlace';
+  if (outcome.unknown) {
+    return (
+      `${NO_OUTCOME[outcome.unknown]}, so who ${decides ? 'finished last' : `goes ${towardLastPlace(stakes)}`} is not known. ` +
+      `Report the scores and name neither team as ${decides ? 'last' : 'headed there'}.`
+    );
+  }
+  if (decides) return `${outcome.lower.name} finished last.`;
+  return `${outcome.lower.name} goes ${towardLastPlace(stakes)}; ${outcome.higher.name} does not.`;
+}
+
+/** The next round's games to name: a losers-bracket game only once Sleeper has filled both sides. */
+const listedNextGames = (next) =>
+  next.games.filter((game) => game.bracket === 'winners' || game.teams.every((side) => Number.isInteger(side?.rosterId)));
+
+/**
+ * `context.lastPlaceGame`: the league's own rule, in a week with a game, a bye
+ * or a next-round game that has to do with last place. Null in any other week.
+ */
+function lastPlaceGameView(bracket) {
+  if (!bracket.lastPlace) return null;
+  const { next } = bracket;
+  const shown = [...bracket.games, ...bracket.byes, ...(next ? [...listedNextGames(next), ...next.byes] : [])];
+  const concernsIt = ({ label, stakes }) =>
+    label === 'last place' || stakes?.decides === 'lastPlace' || stakes?.decides === 'towardLastPlace';
+  if (!shown.some(concernsIt)) return null;
+  return {
+    note:
+      'The league declared that its losers bracket decides last place, and that the team that scores ' +
+      `${bracket.lastPlace.advances === 'lower' ? 'less' : 'more'} moves on in it. The lower scorer of the last-place ` +
+      "game finishes last. This is the league's own rule: Sleeper does not report it.",
+  };
+}
+
 /**
  * One bracket game's fields for `upcomingMatchups`: which bracket, its round
  * label, what it decides, and where its teams go next. A losers-bracket game
  * gets only its bracket and round, and `stakes: 'unknown'`: what winning or
- * losing one earns is not known (src/analysis/bracket.mjs).
+ * losing one earns is not known (src/analysis/bracket.mjs), unless the league
+ * declared that the losers bracket decides last place.
  */
 function bracketGameView(game, playoff) {
-  if (game.bracket === 'losers') {
-    return { bracket: 'losers', round: `losers bracket, round ${game.round}`, stakes: 'unknown' };
-  }
+  if (game.bracket === 'losers') return losersGameView(game);
   const next = playoff.waiting.find((entry) => entry.bracket === 'winners' && entry.match === game.match);
   const meets = (entry) => (entry ? `${gameLabel(entry.label)} against ${opponentText(entry.opponent)}` : null);
   const { stakes } = game;
@@ -1704,7 +1763,7 @@ function bracketView(playoff) {
       waitsFor:
         bye.bracket === 'winners'
           ? `${gameLabel(bye.label)} against ${opponentText(bye.opponent)}`
-          : `losers-bracket round ${bye.round} against ${opponentText(bye.opponent)}`,
+          : `${bye.label ? gameLabel(bye.label) : `losers-bracket round ${bye.round}`} against ${opponentText(bye.opponent)}`,
     })),
     eliminated: playoff.eliminated.map((team) => team.name),
     ...(playoff.undecided?.length ? { undecided: playoff.undecided.map((team) => team.name) } : {}),
@@ -1720,9 +1779,9 @@ const winnersRoundLabel = (stakes) =>
 export const placeLabel = (place) => (place === 1 ? 'champion' : place === 2 ? 'runner-up' : `${ordinal(place)} place`);
 
 /** A losers-bracket team's next game, named only once Sleeper has filled both sides. */
-function losersNextText(round, opponent) {
-  const against = Number.isInteger(opponent?.rosterId) ? opponent.name : 'an opponent the bracket has not named yet';
-  return `losers-bracket round ${round} against ${against}`;
+function losersNextText({ round, label, opponent }) {
+  if (!Number.isInteger(opponent?.rosterId)) return `losers-bracket round ${round} against an opponent the bracket has not named yet`;
+  return `${label ? gameLabel(label) : `losers-bracket round ${round}`} against ${opponent.name}`;
 }
 
 /**
@@ -1730,11 +1789,12 @@ function losersNextText(round, opponent) {
  * src/analysis/bracket.mjs#bracketResults: which bracket, its round, and for
  * a winners-bracket game what the result means, in words. A losers-bracket
  * game gets no result: its scores are the whole story while its stakes are
- * unknown.
+ * unknown. One the league's declared last-place rule covers says who finished
+ * last or goes on toward it.
  */
 function recapGameView(game, results) {
   if (game.bracket === 'losers') {
-    return { bracket: 'losers', round: `losers bracket, round ${game.round}`, stakes: 'unknown' };
+    return { ...losersGameView(game), ...(game.outcome ? { result: losersOutcomeText(game) } : {}) };
   }
   const { stakes, result } = game;
   const routes = results.waiting.find((entry) => entry.bracket === 'winners' && entry.match === game.match);
@@ -1780,7 +1840,7 @@ function recapBracketView(results) {
   const nextGame = (game) =>
     game.bracket === 'winners'
       ? { bracket: 'winners', round: winnersRoundLabel(game.stakes), teams: game.teams.map(opponentText) }
-      : { bracket: 'losers', round: `losers bracket, round ${game.round}`, teams: game.teams.map((side) => side.name) };
+      : { bracket: 'losers', round: losersRoundLabel(game), teams: game.teams.map((side) => side.name) };
   const byeView = (bye) => ({
     team: bye.name,
     bracket: bye.bracket,
@@ -1788,7 +1848,7 @@ function recapBracketView(results) {
     meets:
       bye.bracket === 'winners'
         ? `${gameLabel(bye.label)} against ${opponentText(bye.opponent)}`
-        : losersNextText(bye.round, bye.opponent),
+        : losersNextText(bye),
   });
   return {
     round: results.round,
@@ -1805,10 +1865,7 @@ function recapBracketView(results) {
           nextRound: {
             round: results.next.round,
             roundName: results.next.roundName,
-            // A losers-bracket game is named only once Sleeper has filled both sides.
-            games: results.next.games
-              .filter((game) => game.bracket === 'winners' || game.teams.every((side) => Number.isInteger(side?.rosterId)))
-              .map(nextGame),
+            games: listedNextGames(results.next).map(nextGame),
             ...(results.next.byes.length ? { byes: results.next.byes.map(byeView) } : {}),
           },
         }
@@ -2221,7 +2278,11 @@ export function buildContext({
         ...rivalryOf(game.teams),
       };
     });
-    if (playoff) context.bracket = bracketView(playoff);
+    if (playoff) {
+      context.bracket = bracketView(playoff);
+      const lastPlaceGame = lastPlaceGameView(playoff);
+      if (lastPlaceGame) context.lastPlaceGame = lastPlaceGame;
+    }
     if (upcomingAnalysis.unpairedRosterIds?.length) {
       const nameOf = (rosterId) => teams.find((team) => team.rosterId === rosterId)?.name ?? `Roster ${rosterId}`;
       context.unpairedTeams = upcomingAnalysis.unpairedRosterIds.map((rosterId) =>
@@ -2256,7 +2317,11 @@ export function buildContext({
       scoringOrder: weekAnalysis.scoringOrder,
       awardFacts: awardFactsView(weekAnalysis),
     };
-    if (results) context.bracket = recapBracketView(results);
+    if (results) {
+      context.bracket = recapBracketView(results);
+      const lastPlaceGame = lastPlaceGameView(results);
+      if (lastPlaceGame) context.lastPlaceGame = lastPlaceGame;
+    }
     // Best ball only (src/analysis/week.mjs): the week is not settled.
     if (weekAnalysis.notFinal) {
       context.weekNotFinal = {
@@ -2680,12 +2745,25 @@ function describeMissingContext({
     });
   }
 
-  // The losers bracket's games are covered; what they decide is not known.
+  // The losers bracket's games are covered; what they decide is not known,
+  // except where the league's declared last-place rule says.
   const losersBracket =
     context.upcomingMatchups?.some((game) => game.bracket === 'losers') ||
     context.thisWeek?.games?.some((game) => game.bracket === 'losers') ||
     context.bracket?.byes.some((bye) => bye.bracket === 'losers');
-  if (losersBracket) {
+  if (losersBracket && context.lastPlaceGame) {
+    missing.push({
+      field: 'losersBracketStakes',
+      why:
+        'Sleeper does not report what a losers-bracket game decides. What is known comes from the rule the league ' +
+        'declared for last place (`lastPlaceGame`), and only for the games whose `stakes` say so.',
+      instruction:
+        'Say what a losers-bracket game means for last place only where its `stakes` or `result` says it, and no more ' +
+        'than it says. Describe one whose `stakes` is `unknown` as a game between two teams and nothing more. Never ' +
+        'call the bracket a consolation bracket, a toilet bowl or a playoff, and invent no prize, punishment, payout or ' +
+        'draft position that turns on it.',
+    });
+  } else if (losersBracket) {
     missing.push({
       field: 'losersBracketStakes',
       why:

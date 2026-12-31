@@ -11,7 +11,7 @@ const IN_WORDS = {
   'losers-bracket-lower-score-advances':
     'the losers bracket decides it, and the team that scores less moves on toward last',
   'losers-bracket-higher-score-advances':
-    'the losers bracket decides it, and the team that scores more moves on toward last',
+    'the losers bracket decides it, and the team that scores more moves on, away from last',
   'bottom-two-total-points':
     'the two lowest regular-season teams add up their points over every playoff week, and the lower total finishes last',
 };

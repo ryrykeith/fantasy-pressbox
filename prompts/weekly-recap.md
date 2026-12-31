@@ -279,6 +279,7 @@ carries `bracket` (`winners` or `losers`) and `round`.
   title is not settled, and name no champion, runner-up or other place that a
   game of this week decides.
 <!-- end if -->
+<!-- if: not lastPlaceGame -->
 - **Losers-bracket games get their own posts**, after the winners bracket,
   under a header that calls them the losers bracket. Report them by score
   only: who scored what, and who played well or badly. They are not playoff
@@ -288,6 +289,25 @@ carries `bracket` (`winners` or `losers`) and `round`.
   `losersBracketStakes` entry in `unavailable` says why: do not say what
   winning or losing one earned, avoided or risked, or what any team plays
   for next.
+<!-- end if -->
+<!-- if: lastPlaceGame -->
+- **Losers-bracket games get their own posts**, after the winners bracket,
+  under a header that calls them the losers bracket. They are not playoff
+  games; never call them that.
+  Never call the bracket a consolation bracket or a toilet bowl.
+- **This league's losers bracket decides last place.** That is the league's own
+  rule, in `lastPlaceGame`; do not present it as something Sleeper reports.
+  - The game whose `round` is `last-place game` decides it. Call it that, and
+    say who finished last from its `result`. It is the one place you may name
+    that is not in `bracket.placings`.
+  - Where another game's `stakes` say which scorer goes on toward that game,
+    say who does, from its `result`.
+  - When a `result` says that is not known, report the scores and name nobody.
+  - When a game's `stakes` is `unknown`, report it by score only: do not say
+    what winning or losing it earned, avoided or risked.
+  - A next-round game or a bye's next game called the last-place game may be
+    named as that.
+<!-- end if -->
 - **`bracket.unknowns`** lists what is not known about this bracket. Claim
   none of it. Where it says Sleeper's bracket and the scores disagree, report
   both as written and do not explain the difference.

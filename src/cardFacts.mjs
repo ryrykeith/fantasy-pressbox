@@ -246,7 +246,8 @@ const seededTeam = (slot, byRosterId) => ({
  * What the bracket says about the week, for a cover. `lastRound` is null
  * whenever `roundName` is: outside the playoffs, and when the bracket could not
  * be read. `gameLabels` is what each winners-bracket game decides, by matchup
- * id; a losers-bracket game's stakes are not known, so it has none.
+ * id. A losers-bracket game has one only when it is the last-place game of a
+ * league that declared its losers bracket decides that.
  */
 function coverFacts(bracket, byRosterId) {
   if (!bracket || bracket.unavailable) return { roundName: null, lastRound: null, gameLabels: [], byes: [] };

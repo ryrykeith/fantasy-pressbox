@@ -297,6 +297,7 @@ where one is known.
   from `bracket.byes`: the team, its seed, and its next game from
   `waitsFor`. A team on a bye has no game this week. Do not preview it as if
   it had one, and make no pick for it.
+<!-- if: not lastPlaceGame -->
 - **Losers-bracket games get their own section**, after the winners
   bracket, under a header that calls them the losers bracket. They are not
   playoff games. Never call them that, and never mix them in with the winners
@@ -305,6 +306,23 @@ where one is known.
   edge and why. Do not say what winning or losing one earns, avoids or risks.
   Do not call the bracket a consolation bracket or a toilet bowl, and do not
   say a team is playing for pride, for a pick or to avoid last place.
+<!-- end if -->
+<!-- if: lastPlaceGame -->
+- **Losers-bracket games get their own section**, after the winners
+  bracket, under a header that calls them the losers bracket. They are not
+  playoff games. Never call them that, and never mix them in with the winners
+  bracket. Do not call the bracket a consolation bracket or a toilet bowl, and
+  do not say a team is playing for pride or for a pick.
+- **This league's losers bracket decides last place.** That is the league's own
+  rule, in `lastPlaceGame`; do not present it as something Sleeper reports.
+  - The game whose `round` is `last-place game` decides it. Call it that, and
+    say that the lower scorer finishes last.
+  - Where another game's `stakes` say which scorer goes on toward that game,
+    say so.
+  - When a game's `stakes` is `unknown`, preview it as a game between two
+    teams: who has the edge and why. Do not say what winning or losing it
+    earns, avoids or risks.
+<!-- end if -->
 - **`bracket.eliminated`** lists the teams whose season is over. Mention them
   at most in passing. They have no game.
 - **`bracket.unknowns`** lists what is not known about this bracket. Claim
