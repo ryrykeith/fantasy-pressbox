@@ -238,6 +238,17 @@ An ESPN league keeps its ID, so only `settings.season` changes. ESPN is never
 asked: the plan reads saved pages, and says to import the new season's. On
 `ESPN_ROUTE=fetch` the caller passes the league it opened as `opened`.
 
+`next-season` in `src/cli.mjs` does this to a league folder, through
+`src/nextSeasonFolder.mjs`. Unsettled weeks stop it, or are caught up through the
+old ID first. It then writes only what differs between the two league files, in
+this order: a line in `config/seasons.yml`; `config/guillotine.yml` renamed to
+`guillotine.<season>.yml` when it declares eliminations; and `.env` last, which
+is what moves the folder. Until then the folder is on the old league, so running
+the command again finishes an interrupted move. `folderChanges` reads the edited
+text back and refuses unless it gives exactly the planned settings. A key set in
+the shell would override the new `.env`, so that is refused too. An ESPN folder
+whose season has nothing saved yet was just moved, and is not moved again.
+
 ### Workspace overrides
 
 A workspace may adjust the shipped defaults without copying the package:
@@ -266,7 +277,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 |---|---|
 | `src/lib/yaml.mjs` | A small YAML reader, so `config/` needs no dependency, and `stringifyYaml`, which writes only what the reader reads back as the same value (import-league's config files) |
 | `src/lib/safeInput.mjs` | The rules every parser applies to text a stranger could hand it: refuse keys named `__proto__`, `constructor` or `prototype`, and enforce size, nesting-depth and string-length limits (`CONFIG_LIMITS` for settings, `LEAGUE_JSON_LIMITS` for league JSON). `parseJsonSafely` and `safeJsonReviver` read league JSON; the YAML reader and `deepMerge` use the same checks. Refusals name the file and field, never a value; a key named to find the field is cut to 40 characters with control characters removed (`shownText`), and a message passed on from another parser has every long or unprintable text of the file it read replaced the same way (`fileTexts`, `withoutFileText`, then the `boundFileText` backstop), so a league file cannot write its own refusal. The CLI's messages about a person's own files are unchanged, except that a list of unknown keys, or a value a prospect board refusal names, is cut at 40 characters there too. No `node:` imports |
-| `src/lib/envText.mjs` | `.env` parsing, so secrets need no dependency, and `parseEnvAllowlist`, which drops every key but the allowed ones before reading its value. No `node:` imports |
+| `src/lib/envText.mjs` | `.env` parsing, so secrets need no dependency, and `parseEnvAllowlist`, which drops every key but the allowed ones before reading its value. `setEnvValue` changes one key and leaves every other line as it is. No `node:` imports |
 | `src/lib/env.mjs` | Reads a `.env` file from disk through `envText.mjs`, under any real environment variable |
 | `src/version.mjs` | The package's name and version as code, for the browser; a test holds them to `package.json` |
 | `src/config.mjs` | The CLI half of settings: reads flags, `.env` and `config/*.yml` from disk and hands them to `resolveSettings` (`src/settings.mjs`); owns the package root and the workspace root (above) |
@@ -327,6 +338,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/storeCore.mjs` | The store's methods (raw, snapshots, rankings, predictions, market values, tank watch, imported league, and each recorded edition's whole reply) over a back end, and `createMemoryStore`. No `node:` imports |
 | `src/leagueFile.mjs` | The league file: one versioned JSON file holding a league's history and settings, which the website and the CLI share ([The league file](#the-league-file)). Schema, validator, migration, the folder mapping both ways, and the stripping of people from saved ESPN pages. No `node:` imports |
 | `src/nextSeason.mjs` | `planNextSeason` and `applyNextSeason`: a league file moved to the league's next season ([Moving to the next season](#moving-to-the-next-season)). No `node:` imports |
+| `src/nextSeasonFolder.mjs` | The disk half of `next-season`: what a move changes in a league folder, and writing it, the `.env` last |
 | `src/leagueFolder.mjs` | The disk half of `export-league` and `import-league`: reads a league folder's files (only those the mapping reads) and writes a league file's folder without overwriting anything |
 | `src/store.mjs` | The file back end: `createStore({ dataDir })`, data/<kind>/<season>/<file>.json. The CLI makes it and passes it to `openLeague`; the pipeline never makes a store |
 | `src/rankingGrades.mjs` | Ranking movement and prediction grading. Pure, no `node:` imports |

@@ -808,6 +808,7 @@ terminal). Only `init`, `import-league`, `check` and `rooting` work without one.
 | `fantasy-pressbox migrate <folder>` | Copy this league — `.env`, league settings, `data/` and `output/` — into a new folder. Nothing is removed. See [Moving a league](#moving-a-league). |
 | `fantasy-pressbox export-league [file]` | Save this league's history and settings as one league file (by default in `output/`). It never holds your AI key or ESPN cookies. See [A league file](#a-league-file). |
 | `fantasy-pressbox import-league <file>` | Turn a league file into a league folder: this folder, or the one `--workspace` names. It refuses a folder that already holds a league. |
+| `fantasy-pressbox next-season <league id>` | Move this league folder to its next season, once the old one is over. It shows what will change, then asks. See [Starting the next season](#starting-the-next-season). |
 
 Useful options:
 
@@ -830,6 +831,8 @@ Useful options:
 | `--leagues 111,222` | The leagues `rooting` counts, in order of importance, without asking. `111:3,222:1` gives your own weights; `111@4` names your team (roster id 4) in a league. |
 | `--out <file>` | Also save the rooting report to this file (with `--html`, the page). |
 | `--html` | Save the rooting report as a web page instead of printing it. |
+| `--recreated` | For `next-season`: the new league was made again from scratch rather than renewed, but it is this league. |
+| `--yes` | For `next-season`: make the changes without asking. |
 | `--workspace <folder>` | Use a league folder other than the one you are in. `PRESSBOX_WORKSPACE` does the same. |
 
 ---
@@ -1607,6 +1610,30 @@ and only then delete the old one yourself.
 This is also how you move a league you were running from a clone of the
 repository (from before league folders existed) into a folder of its own: run
 `node src/cli.mjs migrate ~/leagues/<name>` from the clone.
+
+### Starting the next season
+
+Sleeper gives a league a new ID every season. When the old season is over and
+the new league exists, move the same folder to it, so next year starts with its
+history:
+
+```bash
+fantasy-pressbox next-season 000000000000000002    # the new season's league ID
+```
+
+It checks that the new league is this one, renewed. Then it shows what will
+change and asks. If a week of the old season is not saved yet, it offers to run
+`catch-up` first, or stops and tells you how.
+
+- **What changes:** the league ID in `.env`, with any season or week you had set
+  there, and one line in `config/seasons.yml` for the season that ended. If you
+  listed eliminations in `config/guillotine.yml`, that file is renamed to
+  `config/guillotine.<old season>.yml`. Everything in `data/` and `output/`
+  stays as it is.
+- **A league you made again from scratch** is not linked to the old one on
+  Sleeper. Add `--recreated` to say it is the same league.
+- **An ESPN league** keeps its ID, so run `next-season` without one.
+- `--yes` skips the question. If the command is interrupted, run it again.
 
 ### A league file
 
