@@ -141,6 +141,10 @@ export function createStoreOver(backend) {
         .map((week) => store.loadSnapshot(season, week))
         .filter(Boolean);
     },
+    /** The weeks with a snapshot saved for `season`, ascending. */
+    snapshotWeeks(season) {
+      return weeksIn(list('snapshots', season));
+    },
     /**
      * Every season with at least one week's snapshot saved, oldest first, as
      * strings. Only what was captured: Sleeper serves the current season
@@ -226,6 +230,10 @@ export function createStoreOver(backend) {
     },
     loadMarketValues(season, week) {
       return read('market', season, weekFile(week));
+    },
+    /** The weeks with market values saved for `season`, ascending. */
+    marketWeeks(season) {
+      return weeksIn(list('market', season));
     },
 
     /**

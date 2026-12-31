@@ -191,6 +191,19 @@ for (let week = 1; week <= WEEKS; week++) {
   weeks[week] = { matchups, transactions };
 }
 
+/** A six-team bracket as Sleeper serves it before round 1: seeds 1 and 2 wait for round 2. */
+const bracket = (t) => [
+  { r: 1, m: 1, t1: t[2], t2: t[5], w: null, l: null },
+  { r: 1, m: 2, t1: t[3], t2: t[4], w: null, l: null },
+  { r: 2, m: 3, t1: t[0], t2: null, t2_from: { w: 2 }, w: null, l: null },
+  { r: 2, m: 4, t1: t[1], t2: null, t2_from: { w: 1 }, w: null, l: null },
+  { r: 2, m: 5, t1: null, t2: null, t1_from: { l: 1 }, t2_from: { l: 2 }, w: null, l: null, p: 5 },
+  { r: 3, m: 6, t1: null, t2: null, t1_from: { w: 3 }, t2_from: { w: 4 }, w: null, l: null, p: 1 },
+  { r: 3, m: 7, t1: null, t2: null, t1_from: { l: 3 }, t2_from: { l: 4 }, w: null, l: null, p: 3 },
+];
+const WINNERS_BRACKET = bracket([1, 2, 3, 4, 5, 6]);
+const LOSERS_BRACKET = bracket([7, 8, 9, 10, 11, 12]);
+
 const BASE = 'https://api.sleeper.app/v1';
 function answer(url) {
   const path = String(url).slice(BASE.length);
@@ -202,6 +215,8 @@ function answer(url) {
   if (path === `${own}/rosters`) return rosters;
   if (path === `${own}/traded_picks`) return [];
   if (path === `${own}/drafts`) return [];
+  if (path === `${own}/winners_bracket`) return WINNERS_BRACKET;
+  if (path === `${own}/losers_bracket`) return LOSERS_BRACKET;
   const match = /^\/league\/\d+\/(matchups|transactions)\/(\d+)$/.exec(path);
   if (match) return weeks[match[2]]?.[match[1]] ?? [];
   throw new Error(`the stand-in Sleeper API does not answer ${url}`);
