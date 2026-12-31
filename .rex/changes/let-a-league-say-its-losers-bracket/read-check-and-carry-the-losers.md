@@ -13,5 +13,6 @@ acceptanceCriteria:
   - "doctor says what is declared"
   - "npm test passes"
 priority: "medium"
+run: {"contextNotes":"Added 2026-12-31, from the league data session, which reports the owner's planning decision: one 0.7.0 release, with this setting sharing league file version 2. Not approval to start this task.\n\nVERSION. A league file that holds settings.losersBracketLastPlace must be written as schemaVersion 2, so 0.6.1 says to update the package instead of refusing an unknown key. With the setting off the key is left out, and the file stays version 1 unless something else in it needs 2 (league.seasonIds does). Add the key to the function in src/leagueFile.mjs that picks the lowest version that can hold the file (named atLowestVersion when last seen). Test on (version 2) and off (version 1 when nothing else needs 2).\n\nSTART FROM. Branch feat/relaxed-leavitt-b2e151 has version 2 (commit 12ef825). The lowest-version fix was not committed there on 2026-12-31. Start this task from code that has both, since both edit src/leagueFile.mjs. How the branches come together is the owner's call: ask first. The card tasks do not wait for this."}
 source: "ndx-capture: website feature request item 6, 2026-12-30"
 ---
