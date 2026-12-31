@@ -3,7 +3,7 @@
 Every published version of `fantasy-pressbox`, newest first. Each release is
 also tagged `v<version>` with a GitHub release.
 
-## Unreleased
+## 0.7.0
 
 - **Added**: `fantasy-pressbox next-season <league ID>` moves a league folder to
   its next season and keeps its history. It checks that the new league is this
@@ -33,22 +33,15 @@ also tagged `v<version>` with a GitHub release.
     previews and recaps say where the two totals stand, bye weeks counted, who is
     behind and, once the last week is scored, who finished last. With a week or a
     score missing they give no totals, and warn you which week it is.
-  - A league folder with its own `weekly-preview.md` or `weekly-recap.md` needs
-    the shipped file's `<!-- if: lastPlaceGame -->` and
-    `<!-- if: lastPlaceBattle -->` sections to say any of this.
   - Setup, `next-season`, `export-league` and `import-league` all keep it.
 - **Changed**: a league file can say which league ID each earlier season came
-  from. **0.6.1 and older cannot open a file that does, or one with
-  `LAST_PLACE`**: update the package first. Every other league file can still be
-  opened by them.
+  from, and how last place is decided.
 - **Changed**: short recaps and previews have new labelled lines. Both open with
   a `HEADLINE:`. A recap's awards post starts with an `AWARDS` line and closes
   with a `VERDICT:`, and its bench pain award gives the points the swap would
   have gained. In a best ball week that is not final, a recap's new lines go by
-  the scores so far. Full-length and iMessage prompts are the same as before.
-  - Two shipped prompt files changed: `weekly-preview.md` and `weekly-recap.md`.
-    A league folder with its own copy of either keeps working, without the new
-    lines. To get them, copy the shipped file again and redo your edits.
+  the scores so far. Full-length and iMessage prompts are the same as before,
+  unless you set `LAST_PLACE`.
 - **For people building on `fantasy-pressbox/core`**: new exports
   `planNextSeason`, which reads the new league and changes nothing,
   `applyNextSeason`, which returns the league file moved to it, and
@@ -82,9 +75,9 @@ also tagged `v<version>` with a GitHub release.
   - All three need at least one post matched to one of the week's games. Without
     one, `status` is `none`.
   - **`cardFacts` has new keys.** For a preview or recap: `roundName`,
-    `lastRound`, `gameLabels`, `byes` and `lastPlaceBattle`. For a recap also: `notFinal`, `picks`,
-    `placings`, `awards` and `nextRound`. `cardFacts` saved by an earlier version
-    gives the cards it gave before, and none of the new ones.
+    `lastRound`, `gameLabels`, `byes` and `lastPlaceBattle`. For a recap also:
+    `notFinal`, `picks`, `placings`, `awards` and `nextRound`. `cardFacts` saved
+    by an earlier version gives the cards it gave before, and none of the new ones.
   - **A reply written with an earlier version's prompt now gets `missing_label`
     notes** for the lines it never had. Its cover has a null `headline`, and its
     awards card a null `verdict`. With no `AWARDS` line there is no awards card.
@@ -101,6 +94,14 @@ also tagged `v<version>` with a GitHub release.
     grows: an invented 12-team, 17-week season went from about 0.3 MB to 2.6 MB.
   - Stores have two new methods, `snapshotWeeks(season)` and
     `marketWeeks(season)`, which `keepSettledWeeks` calls on `from`.
+- **Changes for 0.6.1 users**
+  - **0.6.1 and older cannot open a league file that names an earlier season's
+    league ID or has `LAST_PLACE`.** Update every computer that opens it first.
+    They can still open any other league file.
+  - Two shipped prompt files changed, and no config file did: `weekly-preview.md`
+    and `weekly-recap.md`. A league folder with its own copy of either keeps
+    working, without the new labelled lines or anything about last place. To get
+    them, copy the shipped file again and redo your edits.
 
 ## 0.6.1
 

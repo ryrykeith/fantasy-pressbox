@@ -4,14 +4,14 @@ The contract between core and the website. Status: built and released in 0.5.0. 
 
 **Changed since the website accepted it: no field name and no shape.** [Clarified while building](#clarified-while-building) says when a field is null and what order things come in. The `rankings-cover` sample has new values, because the accepted one showed only two of its teams. Every sample is now compared with what `replyCards` returns, in the `tests/reply-cards*.test.mjs` files and `tests/last-place-battle.test.mjs`.
 
-**Added in 0.7.0: three card kinds, `recap-cover`, `recap-awards` and `preview-cover`.** They are built, and the website has accepted them, except for the one field below. [Cover and awards cards](#cover-and-awards-cards) describes them, section 2 has their posts, and section 6 has a sample of each. No existing kind, field or note code changes. Four things differ from the website's request:
+**Added in 0.7.0: three card kinds, `recap-cover`, `recap-awards` and `preview-cover`.** They are built, and the website has accepted them. [Cover and awards cards](#cover-and-awards-cards) describes them, section 2 has their posts, and section 6 has a sample of each. No existing kind, field or note code changes. Four things differ from the website's request:
 
 - A cover or awards card needs at least one post matched to one of the week's games.
 - The opening and awards posts are found by stricter rules than "an unmatched post with a `HEADLINE:`".
 - `nextRound` is also null in an unfinished week.
 - `notFinal` is true for any week the provider has not scored, in every league, not only best ball.
 
-**Added after the website accepted the rest: one field, `lastPlaceBattle`, last on both `recap-cover` and `preview-cover`.** The website has to accept it before 0.7.0. It is null in every league that does not settle last place by its bottom two teams' total points. [What it means](#the-battle-for-last-place) is in section 3, and section 6 has a sample with one. No other card, field, limit or note changes.
+**Added after the website accepted the rest: one field, `lastPlaceBattle`, last on both `recap-cover` and `preview-cover`.** The website has since accepted it too, on 2026-12-30. It is null in every league that does not settle last place by its bottom two teams' total points. [What it means](#the-battle-for-last-place) is in section 3, and section 6 has a sample with one. No other card, field, limit or note changes.
 
 ## What changed from the proposal
 
