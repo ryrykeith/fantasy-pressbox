@@ -398,6 +398,16 @@ const OPTION_LIST = [
     cliOnly: 'the website builds the summary of a season it shows',
   },
   {
+    name: 'fetch',
+    flag: '--fetch',
+    kind: 'boolean',
+    default: false,
+    help: 'With season-summary --season: first fetch that earlier season from Sleeper',
+    editions: [],
+    commands: ['season-summary'],
+    cliOnly: 'it saves the weeks it fetches in the league folder',
+  },
+  {
     name: 'workspace',
     flag: '--workspace',
     kind: 'text',

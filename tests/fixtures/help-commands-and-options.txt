@@ -61,6 +61,7 @@ Options
   --recreated                   With next-season: the new league was made again, not renewed, but is this one
   --yes                         With next-season: make the changes without asking
   --season <year>               Which finished season a season-summary is about (default: the one just over)
+  --fetch                       With season-summary --season: first fetch that earlier season from Sleeper
   --workspace <folder>          The league folder: its .env, config, data and output
                                 (default: $PRESSBOX_WORKSPACE, else the current folder)
   --help                        Show this message

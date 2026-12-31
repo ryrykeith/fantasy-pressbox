@@ -835,6 +835,7 @@ Useful options:
 | `--recreated` | For `next-season`: the new league was made again from scratch rather than renewed, but it is this league. |
 | `--yes` | For `next-season`: make the changes without asking. |
 | `--season <year>` | For `season-summary`: which finished season, such as `2025`. The default is the season your league is on, once it is over. |
+| `--fetch` | For `season-summary --season`: first fetch that earlier season's weeks from Sleeper. |
 | `--workspace <folder>` | Use a league folder other than the one you are in. `PRESSBOX_WORKSPACE` does the same. |
 
 ---
@@ -1476,7 +1477,8 @@ rivalries:
 - **What the editions do with them.** In the preview and the recap, a matchup
   between rivals is written one step hotter than `roast_intensity` (light to
   medium, medium to scorched), and that post alone. It is given your name and
-  note and the pair's head-to-head record from the weeks you have saved: wins,
+  note and the pair's head-to-head record from the weeks you have saved, in any
+  season ([`--fetch`](#a-season-in-one-file) adds an earlier one): wins,
   points, the last meeting, the streak and the biggest margin. With no meeting
   saved, it gets no record at all, never 0-0. A trade between rivals is marked
   as one in the trade report, and graded like any other. Survival editions
@@ -1667,6 +1669,7 @@ change and asks. If a week of the old season is not saved yet, it offers to run
 ```bash
 fantasy-pressbox season-summary                  # the season that just ended
 fantasy-pressbox season-summary --season 2025    # an earlier one on file
+fantasy-pressbox season-summary --season 2024 --fetch    # one from before you had Fantasy Pressbox
 ```
 
 - **What is in it:** the champion and runner-up, the playoff teams, the final
@@ -1682,7 +1685,18 @@ fantasy-pressbox season-summary --season 2025    # an earlier one on file
   username. A team that never took a name is `Roster 4`.
 - **A season still under way is refused.** For the season your league is on, the
   command asks Sleeper whether it is over and for the bracket. An earlier one is
-  read from your folder alone.
+  read from your folder alone, unless you add `--fetch`.
+- **`--fetch` fills in an earlier season** (Sleeper only). It finds that season's
+  league ID in `config/seasons.yml`, or through Sleeper's own link from each
+  season to the one before, and saves the weeks you do not have under that year.
+  It adds the ID to `config/seasons.yml`. Weeks already settled and this
+  season's files are not touched. If it is interrupted, run it again. Your
+  rivalry records then count that season's games.
+- **What `--fetch` cannot bring back** is listed under "Not known": your rankings
+  and picks, that season's trade values, and names teams used and dropped. The
+  season is read in the format Sleeper gives it, not your `LEAGUE_FORMAT`. To
+  build a fetched season's summary again, keep `--fetch`: it fetches no saved
+  week twice, and without it the league's own settings are not known.
 - **Run it again any time.** The new summary replaces the old one, and your
   saved weeks are never changed.
 

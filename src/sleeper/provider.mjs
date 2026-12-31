@@ -55,8 +55,10 @@ const hasPrevious = (id) => id !== null && id !== undefined && id !== '' && Stri
  * With `until`, a league ID, the walk stops at the season that names that
  * league as its previous one, and the answer is `{ seasons, reached: true }`:
  * whether one league follows another does not depend on what came before both.
+ * With `untilSeason`, a year, it stops the same way at that season's league,
+ * which is then the last of `seasons`.
  */
-async function walkSeasons(fetchLeague, league, { until = null } = {}) {
+async function walkSeasons(fetchLeague, league, { until = null, untilSeason = null } = {}) {
   const season = Number.parseInt(league?.season, 10);
   if (!Number.isInteger(season)) return { unavailable: `${DISPLAY_NAME} did not report this league's season.` };
   const seasons = [{ season, leagueId: league.id ?? null }];
@@ -88,6 +90,7 @@ async function walkSeasons(fetchLeague, league, { until = null } = {}) {
         };
       }
       seasons.push({ season: earlier, leagueId: id });
+      if (earlier === untilSeason) return { seasons, reached: true };
       previous = raw.previous_league_id;
     }
   } catch (error) {
@@ -335,6 +338,29 @@ export const sleeperProvider = Object.freeze({
     const league = leagueFrom(raw, { declaredFormatType });
     const ask = sleeperProvider.seasonIsOver(league) && !league.noPlayoffs;
     return { league, brackets: ask ? normalizeBrackets({ winnersBracket: await client.winnersBracket() }) : null };
+  },
+
+  /**
+   * Which league an earlier season of league `leagueId` was, read from Sleeper
+   * and saved nowhere: `{ current, leagueId, seasons, unavailable }`.
+   *
+   * `current` is the League `leagueId`, or null when Sleeper has none.
+   * `leagueId` is `season`'s league ID: `knownId` when the caller has it on
+   * file, else the one the chain of previous_league_id reaches, or null.
+   * `seasons` is the years the chain gave, newest first, and `unavailable` the
+   * reason it could not be read to its end. The chain is walked only for a
+   * season before the current one, and no further back than that season.
+   */
+  async lookupEarlierSeason({ leagueId, season, knownId = null, clientFor = (id) => createClient({ leagueId: id }) }) {
+    const byId = (id) => clientFor(id).leagueById(id);
+    const raw = await byId(leagueId);
+    if (!raw) return { current: null, leagueId: null, seasons: [], unavailable: null };
+    const current = leagueFrom(raw);
+    const found = (id, seasons, unavailable = null) => ({ current, leagueId: id, seasons, unavailable });
+    if (knownId || Number(season) >= Number(current.season)) return found(knownId, [Number(current.season)]);
+    const walked = await walkSeasons(byId, current, { untilSeason: Number(season) });
+    const seasons = (walked.seasons ?? []).map((entry) => entry.season);
+    return found(walked.reached ? walked.seasons.at(-1).leagueId : null, seasons, walked.unavailable ?? null);
   },
 
   /** Whether a League's season is over, by Sleeper's own status. Null when it gives none. */

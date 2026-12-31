@@ -3,8 +3,9 @@
  *
  * A rivalry is declared (src/rivalries.mjs); its record is a fact, so it comes
  * only from saved snapshots, across every season the store holds. Nothing is
- * fetched: Sleeper's API serves the current season alone, so an older meeting
- * exists here only if its week was captured at the time.
+ * fetched here. An older meeting counts once its week is saved, whether it was
+ * captured at the time or fetched later through that season's own league ID
+ * (`season-summary --season <year> --fetch`).
  *
  * What counts:
  *   - A week counts only when it is settled, analysed, and both teams' sides

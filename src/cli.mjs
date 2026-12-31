@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { askUntil } from './ask.mjs';
 import { applyNextSeason, planNextSeason } from './nextSeason.mjs';
 import { SeasonSummaryError, buildSeasonSummary, describeSeasonSummary } from './seasonSummary.mjs';
-import { NEXT_SEASON_ENV_KEYS, folderChanges, readFolderToMove, writeFolderChanges } from './nextSeasonFolder.mjs';
+import { NEXT_SEASON_ENV_KEYS, folderChanges, planSeasonLine, readFolderToMove, writeFolderChanges } from './nextSeasonFolder.mjs';
 import { findManagerLeagues, getProvider, leagueTeams, loadRootingReport, providerDisplayName, sleeperSeason } from './providers.mjs';
 import { buildRootingReport, weightsFromOrder } from './rooting.mjs';
 import {
@@ -1559,15 +1559,18 @@ const lookupSeason = (config, store, season) =>
     declaredFormatType: config.leagueFormat ?? null,
   });
 
-/** Builds one season's summary (src/seasonSummary.mjs) and files it: `{ summary, path }`. */
-function saveSeasonSummary(config, store, { season, asked, over }) {
+/**
+ * Builds one season's summary (src/seasonSummary.mjs) and files it: `{ summary, path }`.
+ * `formatType` is the declared format, null for a season read as Sleeper has it.
+ */
+function saveSeasonSummary(config, store, { season, asked, over, formatType = config.leagueFormat ?? null }) {
   const summary = buildSeasonSummary({
     store,
     season,
     league: asked?.league ?? null,
     brackets: asked?.brackets ?? null,
     over,
-    formatType: config.leagueFormat ?? null,
+    formatType,
     rivalries: config.rivalries,
     storylines: config.storylines[season] ?? [],
   });
@@ -1577,14 +1580,16 @@ function saveSeasonSummary(config, store, { season, asked, over }) {
 /**
  * Prints and saves one finished season's summary. Only the season the league
  * is on now is asked about: whether it is over, and its bracket. An earlier
- * season is read from the folder alone.
+ * season is read from the folder alone, unless --fetch asks for it
+ * (fetchEarlierSeason).
  */
 export async function commandSeasonSummary(config, args) {
   requireLeague(config);
-  if (args._.length > 1) throw new Error(`Usage: ${CLI_COMMAND} season-summary [--season <year>]`);
+  if (args._.length > 1) throw new Error(`Usage: ${CLI_COMMAND} season-summary [--season <year> [--fetch]]`);
   const store = fileStore(config);
+  const fetched = args.fetch ? await fetchEarlierSeason(config, args, store) : null;
   const onFile = store.snapshotSeasons();
-  const target = await seasonToSummarise(config, { store, onFile, wanted: args.season ?? null });
+  const target = fetched ?? (await seasonToSummarise(config, { store, onFile, wanted: args.season ?? null }));
   let built;
   try {
     built = saveSeasonSummary(config, store, target);
@@ -1600,6 +1605,111 @@ export async function commandSeasonSummary(config, args) {
   say(`\nSaved in ${built.path}`);
   return 0;
 }
+
+/**
+ * Saves the weeks of an earlier season that are not on file, fetched through
+ * the league ID that season had, for `season-summary --season <year> --fetch`.
+ *
+ * It writes that season's raw weeks and snapshots, then its line in
+ * config/seasons.yml when it has none, and nothing else (the player list is
+ * cached as for every command). catchUpWeeks does the saving, so a settled week
+ * is neither fetched nor changed, and a run cut short is finished by the next.
+ *
+ * → `{ season, asked, over, formatType }`, as saveSeasonSummary takes it.
+ */
+async function fetchEarlierSeason(config, args, store) {
+  const provider = getProvider(config.league.provider);
+  const name = provider.displayName;
+  const where = workspaceFlag(config, args);
+  const wanted = args.season ?? null;
+  if (typeof provider.lookupEarlierSeason !== 'function') {
+    throw new Error(
+      `Fetching an earlier season is not available for an ${name} league. ` +
+        `For a season already on file, leave out --fetch: ${CLI_COMMAND} season-summary --season <year>${where}`,
+    );
+  }
+  if (wanted === null) throw new Error('--fetch needs the season to fetch, e.g. --season 2025 --fetch');
+  if (!/^\d{4}$/.test(wanted)) throw new Error('--season needs a year, e.g. --season 2025');
+
+  const known = config.seasonIds[wanted] ?? null;
+  const { current, leagueId, seasons, unavailable } = await provider.lookupEarlierSeason({
+    leagueId: config.leagueId,
+    season: wanted,
+    knownId: known,
+  });
+  if (!current) throw new Error(`${name} has no league ${config.leagueId}, so its earlier seasons cannot be found.`);
+  const now = String(current.season);
+  if (wanted === now) {
+    throw new Error(
+      `${wanted} is the season this league is on, so --fetch is not for it. Save its weeks with: ${CLI_COMMAND} catch-up${where}`,
+    );
+  }
+  if (wanted > now) throw new Error(`League ${config.leagueId} is on its ${now} season, so there is no ${wanted} season to fetch.`);
+  if (!leagueId) {
+    if (unavailable) throw new Error(`The league ID of the ${wanted} season was not found. ${unavailable}`);
+    const has = [...new Set([...seasons.map(String), ...Object.keys(config.seasonIds)])].sort();
+    throw new Error(
+      `This league has no ${wanted} season on ${name} or in config/seasons.yml. The seasons it has: ${has.join(', ')}.\n` +
+        `If it ran under another league ID that year, add that to config/seasons.yml: ${wanted}: "<league ID>"`,
+    );
+  }
+
+  const source = known ? 'config/seasons.yml' : `${name}'s chain of seasons`;
+  const asked = await provider.lookupSeason({ store, leagueId, season: wanted });
+  if (!asked) throw new Error(`${source} says ${wanted} was league ${leagueId}, and ${name} has no league with that ID.`);
+  const { league } = asked;
+  if (String(league.season) !== wanted) {
+    throw new Error(`${source} says ${wanted} was league ${leagueId}, but ${name} has that league as the ${league.season} season. Nothing was saved.`);
+  }
+  if (provider.seasonIsOver(league) !== true || !(league.lastScoredWeek > 0)) {
+    throw new Error(`${name} does not say that the ${wanted} season, league ${leagueId}, was played to its end, so nothing was fetched.`);
+  }
+  // Worked out before anything is fetched, so a file that cannot be edited costs nothing.
+  const seasonLine = planSeasonLine({ workspaceRoot: config.workspaceRoot, season: wanted, leagueId });
+
+  say(`Fetching the ${wanted} season from ${name}, league ${leagueId}.`);
+  const declared = config.leagueFormat ?? null;
+  const { type } = league.format;
+  if (declared && declared !== type) {
+    say(`${name} has ${wanted} as a ${type} league, not ${declared} as LEAGUE_FORMAT says of this season, so it is read as ${type}.`);
+  }
+  const lines = {
+    saved: (week) => `Week ${week} saved.`,
+    settled: (week) => `Week ${week} already settled, kept as it is.`,
+    'not-played': (week) => `Week ${week} saved, with no scores in it.`,
+  };
+  try {
+    const ctx = await openFolderLeague(earlierSeasonConfig(config, leagueId));
+    await catchUpWeeks({ ...ctx, afterSeason: true, onWeek: ({ week, status }) => say(lines[status](week)) });
+  } catch (error) {
+    throw new Error(
+      `${error.message}\nThe ${wanted} season is not all saved. Every week saved so far is kept: run the same command again for the rest.`,
+      { cause: error },
+    );
+  }
+  writeFolderChanges({ workspaceRoot: config.workspaceRoot, ...seasonLine });
+  if (seasonLine.writes.length) say(`config/seasons.yml now says ${wanted} was league ${leagueId}.`);
+  say('');
+  return { season: wanted, asked, over: true, formatType: null };
+}
+
+/**
+ * The folder's settings for opening an earlier season's league by its own ID.
+ * What .env and config/ say of the current season is left out, because it would
+ * shape the old one wrongly: its format, season, week and first season, the
+ * declared eliminations, and the rookie draft order.
+ */
+const earlierSeasonConfig = (config, leagueId) => ({
+  ...config,
+  league: { ...config.league, id: leagueId, season: null },
+  leagueId,
+  season: null,
+  week: null,
+  leagueFormat: null,
+  leagueFirstSeason: null,
+  guillotine: { ...config.guillotine, eliminations: [] },
+  rookieDraft: null,
+});
 
 /** Which season a season-summary is about, and what its provider says of it: `{ season, asked, over }`. */
 async function seasonToSummarise(config, { store, onFile, wanted }) {

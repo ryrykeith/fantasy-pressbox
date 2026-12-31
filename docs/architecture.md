@@ -317,6 +317,24 @@ replaces it.
   manager's username is written as `Roster 4`, and a rivalry that names no team
   of the season is listed by its place, not by what was written.
 
+**Fetching an earlier season** (`season-summary --season <year> --fetch`,
+`fetchEarlierSeason` in `src/cli.mjs`). Sleeper still answers for a past
+season's league under that season's own ID. The ID comes from
+`config/seasons.yml`, else from the chain of `previous_league_id`
+(`lookupEarlierSeason` on the provider; ESPN has none, so it is refused there).
+
+- **The old league is opened as its own**, with the format Sleeper gives it.
+  `LEAGUE_FORMAT`, the season, week and first-season keys, the declared
+  eliminations and the rookie draft order are the current season's, so they are
+  left out (`earlierSeasonConfig`).
+- **`catchUpWeeks` saves it** under its own year, so a settled week is never
+  fetched or changed and an interrupted run is finished by the next. Then
+  `planSeasonLine` adds the one line to `config/seasons.yml`.
+- **Each snapshot is `backfilled` and `fetchedAfterSeason`.** The second flag
+  tells a season nobody covered from one caught up while it was current: only
+  then does `missing` name the rankings, predictions, trade values and names
+  used during the season.
+
 ### Workspace overrides
 
 A workspace may adjust the shipped defaults without copying the package:
@@ -393,7 +411,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/analysis/playoffField.mjs` | The projected playoff field and the bubble that decides it |
 | `src/analysis/bracket.mjs` | One playoff week off the saved brackets (`bracketWeek`): each game's seeds, matchup id and stakes, byes and whom they wait for, where each game sends its teams next, who is out, and what is not known. One week per round only (`playoffRoundType` 0); a losers-bracket game's stakes are `unknown`. Pure, no `node:` imports |
 | `src/rivalries.mjs` | The declared rivalries (`config/rivalries.yml`): parsing, limits through the safe-input rules, and each team resolved to a roster id through `src/teamIdentity.mjs`. No `node:` imports |
-| `src/analysis/rivalry.mjs` | Two teams' head-to-head record from saved snapshots across every saved season, read through the store: record, total points, last meeting, streak and biggest margin, matched by roster id. Counts only settled weeks with both teams' sides saved, says which seasons and weeks that covers, names the seasons it does not, and is `unavailable` ("no meeting saved"), never 0-0, without a meeting. Pure, no `node:` imports |
+| `src/analysis/rivalry.mjs` | Two teams' head-to-head record from saved snapshots across every saved season (covered at the time, or fetched later), read through the store: record, total points, last meeting, streak and biggest margin, matched by roster id. Counts only settled weeks with both teams' sides saved, says which seasons and weeks that covers, names the seasons it does not, and is `unavailable` ("no meeting saved"), never 0-0, without a meeting. Pure, no `node:` imports |
 | `src/tankWatch.mjs` | The tank-watch edition: its refusals (dynasty only, declared rule, start week) and the race/stakes/cliff/movement view of the projected draft order |
 | `src/analysis/draftOrder.mjs` | The projected rookie draft order: each slot's original team and current owner, the cliff a bubble team's pick falls off, week-over-week movement |
 | `src/tradePicks.mjs` | A traded pick at its projected slot for the trade report: slot, cliff, the board prospects around it, and what is still unknown |

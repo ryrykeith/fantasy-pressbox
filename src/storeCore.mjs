@@ -148,8 +148,9 @@ export function createStoreOver(backend) {
     },
     /**
      * Every season with at least one week's snapshot saved, oldest first, as
-     * strings. Only what was captured: Sleeper serves the current season
-     * alone, so an older season is here only if it was saved at the time.
+     * strings. Only what was saved: an older season is here if it was covered
+     * at the time, or fetched later through its own league ID, which Sleeper
+     * still answers for (`season-summary --season <year> --fetch`).
      */
     snapshotSeasons() {
       return seasons('snapshots')

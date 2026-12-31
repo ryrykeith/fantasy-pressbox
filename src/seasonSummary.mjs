@@ -35,6 +35,11 @@
  *
  * It is derived, not history, so building it again replaces it.
  *
+ * A season fetched after it was over (its snapshots say `fetchedAfterSeason`)
+ * has its results and nothing the publication would have written at the time:
+ * `missing` then also names the rankings, the predictions, the trade values and
+ * the names teams went by, whichever are not on file.
+ *
  * PURE and browser-safe: it reads the store it is given (the file store, or a
  * league file's memory store), fetches nothing, saves nothing, and imports
  * nothing from `node:`.
@@ -261,7 +266,9 @@ function openingRanking({ store, season }) {
     if (!withQuotability(saved, { store, league: { season } }).notQuotable) return { label, saved };
     afterTheFact = true;
   }
-  return { why: afterTheFact ? 'Every ranking on file was written after the fact.' : 'No ranking was recorded.' };
+  return afterTheFact
+    ? { why: 'Every ranking on file was written after the fact.' }
+    : { why: 'No ranking was recorded.', noneRecorded: true };
 }
 
 /** The opening ranking against the finish: `{ biggestRiser, biggestFaller }`, or `{ why }`. */
@@ -410,6 +417,18 @@ export function buildSeasonSummary({
     lacks('team names', namedInWeek === null ? 'No saved week lists the teams.' : `Team names are as of week ${namedInWeek}, the last one saved.`);
   }
 
+  // What fetching a season once it is over cannot bring back.
+  const fetchedLate = snapshots.filter(({ fetchedAfterSeason }) => fetchedAfterSeason).map(({ week }) => week);
+  const wasFetchedLate = fetchedLate.length > 0;
+  if (wasFetchedLate) {
+    lacks(
+      'team names during the season',
+      `${capital(describeWeeks(fetchedLate))} ${fetchedLate.length === 1 ? 'was' : 'were'} fetched after the season was over, ` +
+        'so a name a team used and dropped is not on file.',
+    );
+    if (!store.marketWeeks(season).length) lacks('trade values', 'None were saved during the season, and today’s are not that season’s.');
+  }
+
   const summary = { season, format: guillotine ? 'guillotine' : type, weeks };
   let placeOf = null;
   const outAfter = new Map();
@@ -472,15 +491,17 @@ export function buildSeasonSummary({
   // The publication's own record.
   const opening = openingRanking({ store, season });
   const against = opening.why ? null : openingAgainstFinish({ opening, identity, placeOf, ref });
-  if (opening.why) lacks('opening ranking', opening.why);
+  if (opening.noneRecorded && wasFetchedLate) lacks('rankings', 'None were recorded: the season was fetched after it was over.');
+  else if (opening.why) lacks('opening ranking', opening.why);
   else if (against.why) lacks('biggest riser and faller', against.why);
   else if (!against.biggestRiser && !against.biggestFaller) {
     lacks('biggest riser and faller', 'Every team finished where the opening ranking had it.');
   }
   const graded = gradeSeason({ store, season, resultOf, identity, ledger, ref });
   const anyGraded = graded.right + graded.wrong > 0;
-  if (!graded.recorded) lacks('predictions', 'No prediction was recorded.');
-  else if (graded.ungradedWeeks.length) {
+  if (!graded.recorded) {
+    lacks('predictions', wasFetchedLate ? 'None were recorded: the season was fetched after it was over.' : 'No prediction was recorded.');
+  } else if (graded.ungradedWeeks.length) {
     lacks('predictions', `Those for ${describeWeeks(graded.ungradedWeeks)} are not counted: no settled result is on file.`);
   }
   if (graded.ungraded) lacks('predictions', `${graded.ungraded} could not be graded against ${graded.ungraded === 1 ? 'its' : 'their'} week.`);
