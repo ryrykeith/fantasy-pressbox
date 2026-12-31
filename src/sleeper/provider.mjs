@@ -50,8 +50,12 @@ const hasPrevious = (id) => id !== null && id !== undefined && id !== '' && Stri
  *   link Sleeper does not know, a season out of order, a loop, or no
  *   connection. A failure is reported, never guessed past: a shorter chain
  *   would understate the league's age.
+ *
+ * With `until`, a league ID, the walk stops at the season that names that
+ * league as its previous one, and the answer is `{ seasons, reached: true }`:
+ * whether one league follows another does not depend on what came before both.
  */
-async function walkSeasons(fetchLeague, league) {
+async function walkSeasons(fetchLeague, league, { until = null } = {}) {
   const season = Number.parseInt(league?.season, 10);
   if (!Number.isInteger(season)) return { unavailable: `${DISPLAY_NAME} did not report this league's season.` };
   const seasons = [{ season, leagueId: league.id ?? null }];
@@ -60,6 +64,7 @@ async function walkSeasons(fetchLeague, league) {
   try {
     while (hasPrevious(previous)) {
       const id = String(previous);
+      if (id === until) return { seasons, reached: true };
       const later = seasons.at(-1).season;
       if (seen.has(id) || seasons.length >= MAX_SEASONS) {
         return { unavailable: `${DISPLAY_NAME}'s chain of earlier seasons loops back on itself at league ${id}.` };
@@ -231,6 +236,8 @@ export const sleeperProvider = Object.freeze({
     // The winners and losers brackets (docs/sleeper-data.md, "Playoff brackets").
     brackets: true,
   }),
+  // Each season of a renewed league is a new league with its own ID.
+  keepsLeagueId: false,
   // FantasyCalc keys its players by Sleeper ID.
   playerIdSpace: 'sleeper',
 
@@ -263,6 +270,53 @@ export const sleeperProvider = Object.freeze({
   lookupLeagueHistory({ league }) {
     const client = createClient({ leagueId: league.id });
     return walkSeasons((id) => client.leagueById(id), league);
+  },
+
+  /**
+   * What moving from league `leagueId` to league `nextLeagueId` has to know
+   * (src/nextSeason.mjs), read from Sleeper and saved nowhere:
+   *
+   * → `{ current, next, link, firstSeason }`. `current` and `next` are each
+   *   `{ league, teams }`, or null when Sleeper has no such league. `link` is
+   *   `{ status, reason, skipped }`: 'linked' when the new league's chain of
+   *   earlier seasons reaches the current one (`skipped` lists the seasons
+   *   between them), 'not-linked' when the whole chain was read and does not,
+   *   'unknown' when it could not be read. `firstSeason` is the current
+   *   league's oldest season, asked for only when the two are not linked, and
+   *   null when it was not asked for or could not be read.
+   *
+   * `clientFor(leagueId)` makes the client for a league: a test's stand-in.
+   */
+  async lookupNextSeason({
+    leagueId,
+    nextLeagueId,
+    declaredFormatType = null,
+    clientFor = (id) => createClient({ leagueId: id }),
+  }) {
+    const read = async (id) => {
+      const client = clientFor(id);
+      const raw = await client.leagueById(id);
+      if (!raw) return null;
+      const [users, rosters] = await Promise.all([client.users(), client.rosters()]);
+      return { league: leagueFrom(raw, { declaredFormatType }), teams: normalizeTeams({ rosters, users }) };
+    };
+    const [current, next] = await Promise.all([read(leagueId), read(nextLeagueId)]);
+    if (!next) return { current, next, link: { status: 'unknown', reason: null, skipped: [] }, firstSeason: null };
+
+    const byId = (id) => clientFor(id).leagueById(id);
+    const walked = await walkSeasons(byId, next.league, { until: leagueId });
+    if (walked.reached) {
+      return { current, next, link: { status: 'linked', reason: null, skipped: walked.seasons.slice(1) }, firstSeason: null };
+    }
+    const history = current ? await walkSeasons(byId, current.league) : null;
+    const link = walked.unavailable
+      ? { status: 'unknown', reason: walked.unavailable, skipped: [] }
+      : {
+          status: 'not-linked',
+          reason: `${DISPLAY_NAME} does not list league ${leagueId} among the earlier seasons of league ${nextLeagueId}.`,
+          skipped: [],
+        };
+    return { current, next, link, firstSeason: history?.firstSeason ?? null };
   },
 
   /** A saved bundle as WeekData. Pure: reads nothing, fetches nothing. */

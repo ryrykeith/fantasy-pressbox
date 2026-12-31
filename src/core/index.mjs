@@ -18,6 +18,9 @@ export {
 } from '../leagueFile.mjs';
 export { createMemoryStore } from '../storeCore.mjs';
 
+// The move to the league's next season
+export { planNextSeason, applyNextSeason, NextSeasonError } from '../nextSeason.mjs';
+
 // Settings
 export { OPTIONS, EDITIONS } from '../options.mjs';
 export { resolveSettings, rankEmoji } from '../settings.mjs';

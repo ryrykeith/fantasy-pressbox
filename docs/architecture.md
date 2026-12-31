@@ -154,8 +154,10 @@ the current version, with `seasonIds` present.
   under two seasons, the current ID and the declared current season are refused.
   `inspectLeague` lists every season on file with its ID. Offline, the ID now is
   taken for the newest season's, unless that season or a later one is declared;
-  any other undeclared season is "not known", unless a saved ESPN league page
-  names its league.
+  any other undeclared season is "not known". ESPN keeps a league's ID
+  (`keepsLeagueId` on the provider), so there every season came from the one ID,
+  unless a saved league page names another or the league was made again under a
+  new one.
 - **A setting is what the folder declares**, null when it declares nothing so
   the package default applies. From `.env`: `displayName`
   (`LEAGUE_DISPLAY_NAME`), `format` (`LEAGUE_FORMAT`), `season`
@@ -210,6 +212,31 @@ the current version, with `seasonIds` present.
   `PRESSBOX_WORKSPACE`, then the current folder), creating it if needed. It
   refuses a folder that is already a league, the package folder, and any file
   that already exists; the `.env` is written last.
+
+### Moving to the next season
+
+`src/nextSeason.mjs` moves a league file to the league's next season. Core
+exports it, so the website and the command line take the same step.
+
+`planNextSeason({ file, leagueId })` reads the new league and changes nothing.
+It refuses, in `plan.refusal`, a new season that is not later than the one on
+file, and a league whose chain of `previous_league_id` does not reach the ID on
+file. Only `recreated: true`, the operator's word that the league was made again
+from scratch, goes past the second. It reports, and does not refuse: weeks with
+no settled snapshot, rosters whose manager (Sleeper's `owner_id`) changed, and
+declared rivalries to look at again. `plan.notes` says each in words both
+surfaces print.
+
+`applyNextSeason({ file, plan })` gives back a new file. Every season's history
+is as it was. The old ID goes into `league.seasonIds`, and `settings.season`,
+`settings.week` and the declared eliminations are cleared. Nothing reads a past
+season's declared eliminations: each saved guillotine week carries its own
+ledger. A recreated league with no `firstSeason` gets the oldest season known,
+because its new chain starts again.
+
+An ESPN league keeps its ID, so only `settings.season` changes. ESPN is never
+asked: the plan reads saved pages, and says to import the new season's. On
+`ESPN_ROUTE=fetch` the caller passes the league it opened as `opened`.
 
 ### Workspace overrides
 
@@ -299,6 +326,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/inspect.mjs` | `inspectLeague` and `inspectLeagueFile`: one status report for `doctor` and the website. `format.detected` can be `guillotine` (a league Sleeper runs as Chopped); with nothing declared, the weekly editions are then the survival ones. `league.bestBall` is the provider's answer now, else the newest saved week's, else null. No `node:` imports |
 | `src/storeCore.mjs` | The store's methods (raw, snapshots, rankings, predictions, market values, tank watch, imported league, and each recorded edition's whole reply) over a back end, and `createMemoryStore`. No `node:` imports |
 | `src/leagueFile.mjs` | The league file: one versioned JSON file holding a league's history and settings, which the website and the CLI share ([The league file](#the-league-file)). Schema, validator, migration, the folder mapping both ways, and the stripping of people from saved ESPN pages. No `node:` imports |
+| `src/nextSeason.mjs` | `planNextSeason` and `applyNextSeason`: a league file moved to the league's next season ([Moving to the next season](#moving-to-the-next-season)). No `node:` imports |
 | `src/leagueFolder.mjs` | The disk half of `export-league` and `import-league`: reads a league folder's files (only those the mapping reads) and writes a league file's folder without overwriting anything |
 | `src/store.mjs` | The file back end: `createStore({ dataDir })`, data/<kind>/<season>/<file>.json. The CLI makes it and passes it to `openLeague`; the pipeline never makes a store |
 | `src/rankingGrades.mjs` | Ranking movement and prediction grading. Pure, no `node:` imports |
@@ -1529,7 +1557,10 @@ A platform is a directory next to `src/sleeper/` (ESPN's is `src/espn/`, the sec
 holding a client, a normalizer and a `provider.mjs`. The provider is an object
 with the shape of `sleeperProvider` in `src/sleeper/provider.mjs`:
 
-- `name`, `displayName`, `experimental`, `capabilities`, `playerIdSpace`;
+- `name`, `displayName`, `experimental`, `capabilities`, `playerIdSpace`, and
+  `keepsLeagueId` (whether a league has one ID for every season);
+- `lookupNextSeason(...)`, what `src/nextSeason.mjs` has to know about two
+  seasons of a league;
 - `fromConfig(config)`, an instance for the league in the config, which refuses
   a missing league ID by naming the fix; `forClient(client, ...)`, an instance
   around an existing client; and `lookupLeague({ id })` for setup;
