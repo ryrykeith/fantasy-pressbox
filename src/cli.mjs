@@ -51,6 +51,7 @@ import { copyLeagueWorkspace, isLeagueWorkspace, requireLeagueWorkspace } from '
 import { describeFormat, hasFutureDraftCapital, UNDETECTABLE_LEAGUE } from './format.mjs';
 import { describeScoringSummary, describeUnmodelledScoring } from './scoringReport.mjs';
 import { describeLastPlace } from './lastPlace.mjs';
+import { describeVoice } from './voice.mjs';
 import { describeEliminationLedger, describeProviderChops } from './eliminationReport.mjs';
 import { describeDraftOrder } from './rookieDraft.mjs';
 import { describeProspectBoard } from './prospectBoard.mjs';
@@ -373,6 +374,8 @@ function describeLocalSettings(config) {
   ];
   if (sources.storylines) lines.push(`                     storylines.yml ${from(sources.storylines)}`);
   if (sources.seasons) lines.push(`                     seasons.yml ${from(sources.seasons)}`);
+  if (sources.voice) lines.push(`                     voice.md ${from(sources.voice)}`);
+  lines.push(`  ${describeVoice(config.voice)}`);
   const overrides = [];
   if (sources.editorialOverride) overrides.push(`config/editorial.yml (${sources.editorialOverride})`);
   if (sources.rankingsOverride) overrides.push(`config/rankings.yml (${sources.rankingsOverride})`);

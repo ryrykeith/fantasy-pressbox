@@ -46,8 +46,8 @@ Two directories, never confused (`src/config.mjs`):
 
 | Root | What lives there | At run time |
 |---|---|---|
-| `PACKAGE_ROOT` (from `import.meta.url`) | `prompts/`, the `config/editorial.yml` and `config/rankings.yml` defaults, `config/bye-weeks.<season>.yml`, `config/prospects.example.yml`, empty `rookie-draft.yml` / `guillotine.yml` / `rivalries.yml` templates | read only |
-| workspace (`config.workspaceRoot`) | one league's `.env`, its `config/rookie-draft.yml`, `config/guillotine.yml`, `config/rivalries.yml`, `config/storylines.yml`, `config/seasons.yml`, `config/prospects.<year>.yml`, and `data/` and `output/` | read and written |
+| `PACKAGE_ROOT` (from `import.meta.url`) | `prompts/`, the `config/editorial.yml` and `config/rankings.yml` defaults, `config/bye-weeks.<season>.yml`, `config/prospects.example.yml`, `config/voice.example.md`, empty `rookie-draft.yml` / `guillotine.yml` / `rivalries.yml` templates | read only |
+| workspace (`config.workspaceRoot`) | one league's `.env`, its `config/rookie-draft.yml`, `config/guillotine.yml`, `config/rivalries.yml`, `config/storylines.yml`, `config/voice.md`, `config/seasons.yml`, `config/prospects.<year>.yml`, and `data/` and `output/` | read and written |
 
 The workspace is chosen by `resolveWorkspaceRoot`: `--workspace <folder>`, then
 `PRESSBOX_WORKSPACE`, then the working directory. It cannot come from `.env`,
@@ -111,9 +111,10 @@ or between machines. `export-league [file]` writes one from a league folder
 <file>` turns one into a league folder. Both go through the same validator
 the website uses.
 
-This is the current shape, version 2. A file is **written at the lowest version
-that can hold it**: with `league.seasonIds` empty and no `settings.lastPlace` it
-is written as version 1, which is this shape without those keys. In memory a file is always at
+This is the current shape, version 3. A file is **written at the lowest version
+that can hold it**: with no season summary, storylines or voice it is version 2,
+and then with `league.seasonIds` empty and no `settings.lastPlace` it is version
+1, each without the keys it does not need. In memory a file is always at
 the current version, with `seasonIds` present.
 
 ```json
@@ -168,8 +169,8 @@ the current version, with `seasonIds` present.
   `firstSeason` (`LEAGUE_FIRST_SEASON`, a year; optional in the file, so a
   file written before it existed reads it as null, and not in the required
   settings keys; the cached season chain in `data/league-history/` stays out
-  of the file), `lastPlace` (`LAST_PLACE`, one of `LAST_PLACE_VALUES`; the one
-  setting whose key is left out, not null, when it is off), `espnRoute`
+  of the file), `lastPlace` (`LAST_PLACE`, one of `LAST_PLACE_VALUES`; its key is
+  left out, not null, when it is off, and so is `voice`'s), `espnRoute`
   (`ESPN_ROUTE`), `tone` (`PRESSBOX_TONE`, else `tone` in
   `editorial.yml`), `maxChars` (`POST_MAX_LENGTH`, else
   `SLEEPER_POST_MAX_LENGTH`, else `editorial.yml`), and `rankEmoji`:
@@ -178,7 +179,9 @@ the current version, with `seasonIds` present.
   `roastIntensity` is `editorial.yml`'s `roast_intensity`; `editorial` is the
   rest of that file, and `rankings` is `config/rankings.yml`. `declared` holds
   `guillotine.yml`'s eliminations, `rookie-draft.yml`, `rivalries.yml`,
-  `storylines.yml` and every `prospects.<year>.yml`. `postFormat` is the website's posting choice; the CLI
+  `storylines.yml` and every `prospects.<year>.yml`. `voice` is
+  `config/voice.md` as `{ guide, samples: [text] }`, with a guide, a sample or
+  both. `postFormat` is the website's posting choice; the CLI
   takes it from `--format` on each run.
 - **What the provider said about the league is not a setting.** Its name, its
   detected format and whether it is best ball are in each saved week
@@ -199,15 +202,15 @@ the current version, with `seasonIds` present.
   must be a list`); a schema version newer than the package reads, in plain
   words ("Update the package"). An older version is migrated (`MIGRATIONS`):
   version 1 had no `league.seasonIds`, so it reads as an empty map, and
-  versions 1 and 2 had no summary or storylines, so a file that says it is one of
-  them and holds either key is refused. The JSON is read with `parseJsonSafely` at
+  versions 1 and 2 had no summary, storylines or voice, so a file that says it is
+  one of them and holds any of those keys is refused. The JSON is read with `parseJsonSafely` at
   `LEAGUE_JSON_LIMITS`.
 - **Older packages.** A package that reads only version 1 (0.6.1 and older) can
   open a file that names no earlier season's league ID and has no `lastPlace`,
-  season summary or declared storylines, however many seasons it holds, because
+  season summary, declared storylines or voice, however many seasons it holds, because
   that file is written as version 1. It refuses a file with either of the first
-  two, which is version 2 (0.7.0 reads it), and one with a summary or storylines,
-  which is version 3. `serializeLeagueFile` picks the version
+  two, which is version 2 (0.7.0 reads it), and one with a summary, storylines
+  or a voice, which is version 3. `serializeLeagueFile` picks the version
   (`atLowestVersion`) and never drops a value to reach a lower one. A new key or
   kind of history needs a version above 1, is left out while empty or unset, and
   only a file that holds it is written at that version.
@@ -353,7 +356,7 @@ A workspace may adjust the shipped defaults without copying the package:
   either through `renderFormatBlocks`, so an override's `<!-- format: -->`
   blocks resolve exactly as the shipped prompt's do.
 - League-specific files (`.env`, `rookie-draft.yml`, `guillotine.yml`,
-  `rivalries.yml`, `storylines.yml`, `seasons.yml`, `prospects.<year>.yml`) are never layered: they come from the workspace only.
+  `rivalries.yml`, `storylines.yml`, `voice.md`, `seasons.yml`, `prospects.<year>.yml`) are never layered: they come from the workspace only.
 - When the workspace is the package folder there is nothing to override, so none
   is reported.
 
@@ -436,6 +439,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/seasonSummary.mjs` | `buildSeasonSummary` and the lines `season-summary` prints ([The season summary](#the-season-summary)). No `node:` imports |
 | `src/lastSeason.mjs` | `readLastSeason`: the summary of the season before, cut to what one edition can use, with its teams matched to today's ([`prompt-design.md`](prompt-design.md#last-season)). No `node:` imports |
 | `src/storylines.mjs` | The declared storylines (`config/storylines.yml`): parsing and limits; a refusal never repeats a line. No `node:` imports |
+| `src/voice.mjs` | The declared voice (`config/voice.md`): a guide and up to three samples, read, checked and written; a refusal names the section and never repeats its text. Text the file could not read back (`<!--`, or a `## Sample` line inside a section) is refused. No `node:` imports |
 | `src/leagueFolder.mjs` | The disk half of `export-league` and `import-league`: reads a league folder's files (only those the mapping reads) and writes a league file's folder without overwriting anything |
 | `src/store.mjs` | The file back end: `createStore({ dataDir })`, data/<kind>/<season>/<file>.json. The CLI makes it and passes it to `openLeague`; the pipeline never makes a store |
 | `src/rankingGrades.mjs` | Ranking movement and prediction grading. Pure, no `node:` imports |

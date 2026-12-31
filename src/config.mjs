@@ -48,6 +48,7 @@ import { parseProspectBoard } from './prospectBoard.mjs';
 import { parseRivalries } from './rivalries.mjs';
 import { parseStorylines } from './storylines.mjs';
 import { SEASONS_FILE, parseSeasonIds } from './leagueFile.mjs';
+import { VOICE_FILE, parseVoice } from './voice.mjs';
 import {
   firstSet,
   leagueSettingsFromEnv,
@@ -277,6 +278,7 @@ export function loadConfig({
   rivalriesPath = join(workspaceConfigDir(workspaceRoot), 'rivalries.yml'),
   storylinesPath = join(workspaceConfigDir(workspaceRoot), 'storylines.yml'),
   seasonsPath = join(workspaceRoot, SEASONS_FILE),
+  voicePath = join(workspaceRoot, VOICE_FILE),
   workspaceEditorialPath = join(workspaceConfigDir(workspaceRoot), 'editorial.yml'),
   workspaceRankingsPath = join(workspaceConfigDir(workspaceRoot), 'rankings.yml'),
   workspacePromptsPath = workspacePromptsDir(workspaceRoot),
@@ -331,6 +333,7 @@ export function loadConfig({
       rivalries: existsSync(rivalriesPath) ? rivalriesPath : null,
       storylines: existsSync(storylinesPath) ? storylinesPath : null,
       seasons: existsSync(seasonsPath) ? seasonsPath : null,
+      voice: existsSync(voicePath) ? voicePath : null,
       editorialOverride,
       rankingsOverride,
     },
@@ -387,6 +390,9 @@ export function loadConfig({
     // What each season was about, in the operator's words, `{ '<season>': [line] }`
     // (src/storylines.mjs); {} when there is no config/storylines.yml.
     storylines: parseStorylines(existsSync(storylinesPath) ? readFileSync(storylinesPath, 'utf8') : null, { source: storylinesPath }),
+    // How the publication sounds, `{ guide, samples: [text] }` (src/voice.mjs);
+    // null when no config/voice.md declares it.
+    voice: parseVoice(existsSync(voicePath) ? readFileSync(voicePath, 'utf8') : null, { source: voicePath }),
     // The league ID each earlier season came from, `{ '<season>': '<league ID>' }`
     // (config/seasons.yml); {} when there is none.
     seasonIds: parseSeasonIds(existsSync(seasonsPath) ? readFileSync(seasonsPath, 'utf8') : null),

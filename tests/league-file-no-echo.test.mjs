@@ -115,6 +115,15 @@ test('a league file refusal never quotes the file: keys, names, kind and relayed
     'a storyline': (file) => {
       file.settings.declared.storylines = { storylines: { 2025: [MARKER] } };
     },
+    'a voice key': (file) => {
+      file.settings.voice = { guide: '', samples: [], [MARKER]: 1 };
+    },
+    'a voice guide': (file) => {
+      file.settings.voice = { guide: MARKER, samples: [] };
+    },
+    'a voice sample': (file) => {
+      file.settings.voice = { guide: '', samples: ['Fine.', MARKER] };
+    },
     'a storyline in a season summary': (file) => {
       file.seasons['2026'].summary = { summary: { season: '2026', missing: [], storylines: [MARKER] } };
     },

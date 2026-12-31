@@ -1080,7 +1080,7 @@ Two kinds of settings, in two places:
 
 - **Your league's own settings** live in your league folder: `.env`,
   `config/rookie-draft.yml`, `config/guillotine.yml`, `config/rivalries.yml`,
-  `config/storylines.yml` and your prospect board.
+  `config/storylines.yml`, `config/voice.md` and your prospect board.
   Setup writes the first ones for you.
 - **The house style** — `config/editorial.yml`, `config/rankings.yml` and the
   prompts — ships with Fantasy Pressbox. To change it for one league, put a
@@ -1566,6 +1566,37 @@ storylines:
   season's editions, which
   [may use them](#last-season-in-this-seasons-editions).
 
+### `config/voice.md` — how your publication sounds
+
+Optional, and any league format: a short guide to the voice you want, and up to
+three sample passages written in it. Copy the commented example that comes with
+the package (`config/voice.example.md` in the installed package's folder) into
+your league folder as `config/voice.md`, and write your own:
+
+```markdown
+Dry and unhurried. Short sentences. State the score, then the one detail that
+makes it worse.
+
+## Sample 1
+
+Punt Intended won by two points and left thirty on the bench.
+```
+
+No edition uses it yet. For now it is checked, saved with your league, and
+carried by `export-league`, `import-league` and `migrate`.
+
+- **Everything before the first `## Sample` line is the guide**, up to 1,000
+  characters. Each `## Sample` line starts one sample, up to 3 of them and 800
+  characters each. Any other heading is part of the text around it, and anything
+  inside `<!-- -->` is ignored.
+- **You choose the samples.** Nothing is picked from your saved editions.
+- **A mistake stops the command, naming the section** (`sample 2`) and, when it
+  is too long, its length and the limit. The message never repeats your words.
+- **Your words stay yours.** A sample can be about real people, so it lives only
+  in your league folder and in a league file you export yourself.
+- **`doctor` says whether a voice is declared**, how long the guide is and how
+  many samples there are.
+
 ### Trade values — fetched for you
 
 The trade report quotes market values from
@@ -1795,9 +1826,9 @@ fantasy-pressbox import-league my-league.fantasy-pressbox.json --workspace ~/lea
 ```
 
 The file holds `data/` (except the player list in `data/cache/`) and the
-league's settings from `.env` and `config/` (including `config/rivalries.yml`
-and `config/storylines.yml`, which are your own writing about real people, so
-send the file only to people you would tell). It never holds your AI keys, ESPN
+league's settings from `.env` and `config/` (including `config/rivalries.yml`,
+`config/storylines.yml` and `config/voice.md`, which are your own writing and can
+be about real people, so send the file only to people you would tell). It never holds your AI keys, ESPN
 cookies, `AI_PROVIDER`, `AI_MODEL`, `DATA_DIR`, `OUTPUT_DIR` or `DEBUG`: those
 lines are dropped as `.env` is read, and `export-league` lists the ones it left
 out. For an ESPN league, the saved pages go in without their members' IDs and
@@ -1808,8 +1839,8 @@ seasons, `config/seasons.yml` can say which ID each one came from, one line a
 season with the ID in quotes, such as `2025: "000000000000000001"`. The file
 carries it, and `doctor` lists the seasons on file with their IDs. Version 0.6.1
 and older cannot open a league file that names an earlier season's ID, holds
-`LAST_PLACE`, or has a season summary or storylines, and version 0.7.0 cannot
-open one with a season summary or storylines: update the package first. They can
+`LAST_PLACE`, or has a season summary, storylines or a voice, and version 0.7.0
+cannot open one with a season summary, storylines or a voice: update the package first. They can
 open any other.
 
 `import-league` writes a new league folder from the file; add your AI
