@@ -23,9 +23,8 @@ highest-scoring legal lineup is counted for it.
 How sure each statement is:
 
 - **Sleeper says**: on a Sleeper help page or in its API documentation.
-- **Checked**: read from Sleeper's public API on 2026-12-26, in one 12-team
-  redraft best ball league whose ID is published in an open-source project's
-  tests ([source 5](#sources)). Week 16 was being played, so one read showed
+- **Checked**: read from Sleeper's public API on 2026-12-26, in one public
+  12-team redraft best ball league. Week 16 was being played, so one read showed
   settled weeks, a week under way and weeks to come.
 - **Reported**: measured by other people's public projects, not by us.
 - **Not known**: nothing below settles it. Do not assume an answer.
@@ -36,14 +35,14 @@ How sure each statement is:
 |---|---|---|
 | Head-to-head | One opponent a week, a win-loss record | Yes. **Sleeper says** best ball is "head-to-head only" [1] |
 | Total points | Most points over the season | Not as a mode. **Sleeper says** a league that wants this reads the points in its standings [1] |
-| Tournament | Pods on total points, then single-week knockout rounds, as on Underdog [8] | No Sleeper page we read describes one. People do run contests across many ordinary Sleeper leagues [5] |
+| Tournament | Pods on total points, then single-week knockout rounds, as on Underdog [7] | No Sleeper page we read describes one. **Reported:** people do run contests across many ordinary Sleeper leagues |
 | With or without moves | Classic best ball is draft-only | Either. **Sleeper says** waivers, free agents and trades are off by default and the commissioner can turn them on at any time [1] |
 | Redraft or dynasty | Whether rosters carry over | Two separate settings, below |
 
 ## Telling that a Sleeper league is best ball
 
 - **Checked:** `league.settings.best_ball` is `1`. **Reported:** `0` in an
-  ordinary league [6], and it can be missing: one library handles a null [4].
+  ordinary league [5], and it can be missing: one library handles a null [4].
   No other value was seen. Read truthy as yes, and a missing one as no.
 - **Sleeper says** the commissioner changes it under "Lineup Type", for a new
   league or one in progress [1]. So it can change during a season, and a saved
@@ -56,7 +55,7 @@ How sure each statement is:
   `best_ball: 1`. A dynasty league with `best_ball: 1` was not seen, but
   nothing in the settings rules it out.
 - **Reported:** two live leagues with `settings.type: 3`, one best ball and one
-  not, gave every team a `matchup_id` of its own [6]. Another project reads
+  not, gave every team a `matchup_id` of its own [5]. Another project reads
   type 3 as Chopped, Sleeper's own guillotine league [3]. So best ball can be
   combined with that too. We have not checked such a league.
 
@@ -88,11 +87,11 @@ This decides the design.
 |---|---|---|
 | After the week settles | The best lineup, in slot order | **Checked:** that lineup's total |
 | During the week | A placeholder that does not follow the scores | **Checked:** the placeholder's total, below the real best lineup for all 12 teams, by up to 44 points |
-| Before the week | A placeholder: the current one, repeated | 0. **Reported:** one roster had all eight as `"0"`, an empty slot [6] |
+| Before the week | A placeholder: the current one, repeated | 0. **Reported:** one roster had all eight as `"0"`, an empty slot [5] |
 
 Three other projects measured the same thing, and one compared it with the
 score Sleeper's own app showed during the week: the app shows the best lineup
-so far, the API does not [3][5][7].
+so far, the API does not [3][6].
 
 So, for a best ball league:
 
@@ -146,8 +145,8 @@ Run on the checked league with the code at `e7aa5db`. All four are closed:
 
 **Not known to exist there.** ESPN's page on league types (updated 2026-08-11)
 lists Standard and League Manager leagues, and neither it nor the scoring page
-mentions best ball [9][10]. ESPN has published a guide to playing best ball
-[11], but the page did not load, so what it says about ESPN's own leagues is
+mentions best ball [8][9]. ESPN has published a guide to playing best ball
+[10], but the page did not load, so what it says about ESPN's own leagues is
 not known. A library that reads both platforms writes `best_ball = FALSE` for
 every ESPN league [4]. Nothing to detect, so nothing is planned.
 
@@ -420,10 +419,9 @@ Read 2026-12-26.
    [dynastygeneral 523](https://github.com/greenpantsisaiah/dynastygeneral/pull/523) (also the fixture),
    [sleeper-nytman 148](https://github.com/JoshSumner/sleeper-nytman/pull/148)
 4. ffscrapr, [`sleeper_league.R`](https://github.com/ffverse/ffscrapr/blob/main/R/sleeper_league.R) and [`espn_league.R`](https://github.com/ffverse/ffscrapr/blob/main/R/espn_league.R)
-5. [flexspotff 145](https://github.com/chrisparsons83/flexspotff/pull/145), twelve best ball leagues run as one contest; its tests name the league we checked
-6. browser-harness, [notes on Sleeper's API](https://github.com/browser-use/browser-harness/blob/main/agent-workspace/domain-skills/sleeper/scraping.md)
-7. [nfl-draft-helper 129](https://github.com/carnade/nfl-draft-helper/pull/129)
-8. Fantasy Life, [Underdog contest guide](https://www.fantasylife.com/articles/best-ball/best-ball-contest-guide-five-strategies-for-five-contests-on-underdog), read in search results only
-9. ESPN help, [League types](https://support.espn.com/hc/en-us/articles/46844252151572-League-Types-in-ESPN-Fantasy) (updated 2026-08-11)
-10. ESPN help, [Scoring formats](https://support.espn.com/hc/en-us/articles/360003914032-Scoring-Formats) (updated 2026-11-12)
-11. ESPN, [How to play best ball](https://africa.espn.com/fantasy/football/insider/story/_/id/40673495/how-play-best-ball-fantasy-football-roster-rules-guide) (404 when read)
+5. browser-harness, [notes on Sleeper's API](https://github.com/browser-use/browser-harness/blob/main/agent-workspace/domain-skills/sleeper/scraping.md)
+6. [nfl-draft-helper 129](https://github.com/carnade/nfl-draft-helper/pull/129)
+7. Fantasy Life, [Underdog contest guide](https://www.fantasylife.com/articles/best-ball/best-ball-contest-guide-five-strategies-for-five-contests-on-underdog), read in search results only
+8. ESPN help, [League types](https://support.espn.com/hc/en-us/articles/46844252151572-League-Types-in-ESPN-Fantasy) (updated 2026-08-11)
+9. ESPN help, [Scoring formats](https://support.espn.com/hc/en-us/articles/360003914032-Scoring-Formats) (updated 2026-11-12)
+10. ESPN, [How to play best ball](https://africa.espn.com/fantasy/football/insider/story/_/id/40673495/how-play-best-ball-fantasy-football-roster-rules-guide) (404 when read)
