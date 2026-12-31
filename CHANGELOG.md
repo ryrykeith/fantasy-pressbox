@@ -3,7 +3,7 @@
 Every published version of `fantasy-pressbox`, newest first. Each release is
 also tagged `v<version>` with a GitHub release.
 
-## Unreleased
+## 0.8.0
 
 - **Added**: `fantasy-pressbox season-summary` prints a finished season's facts
   and saves them in `data/season-summary/<season>/summary.json`: the champion and
@@ -73,17 +73,19 @@ also tagged `v<version>` with a GitHub release.
     files.
 - **Changes for 0.7.0 users**
   - **0.7.0 and older cannot open a league file that holds a season summary,
-    storylines or a voice,** and neither can the website until it moves to this
-    version.
+    storylines or a voice,** and neither can the website until it moves to 0.8.0.
     `next-season` saves a summary, so a league moved with it exports such a file.
-    Update every computer that opens it first.
+    Update every computer that opens it first. 0.7.0 can still open any other
+    league file.
   - Four shipped prompt files changed: `system.md`, `weekly-power-rankings.md`,
     `survival-rankings.md` and `preseason-power-rankings.md`. A league folder with
     its own copy keeps working. Your own `system.md` still tells the AI that
     nothing from an earlier season is on file, and your own copy of either of the
     next two still calls a season's first ranking the first edition. With your own
-    `system.md`, a declared voice comes with a short note, not its full rules. To change
-    that, copy the shipped file again and redo your edits.
+    `system.md`, a declared voice comes with a short note, not its full rules. To
+    change that, copy the shipped file again and redo your edits.
+  - One config file changed: `editorial.yml` has the new `refer_to_last_season`
+    line. Your own copy works without it, and leaves the references on.
   - Without a summary, an earlier season's ranking on file or a declared voice,
     prompts are the same as in 0.7.0.
 
