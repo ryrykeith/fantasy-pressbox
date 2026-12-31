@@ -433,6 +433,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/nextSeason.mjs` | `planNextSeason` and `applyNextSeason`: a league file moved to the league's next season ([Moving to the next season](#moving-to-the-next-season)). No `node:` imports |
 | `src/nextSeasonFolder.mjs` | The disk half of `next-season`: what a move changes in a league folder, and writing it, the `.env` last |
 | `src/seasonSummary.mjs` | `buildSeasonSummary` and the lines `season-summary` prints ([The season summary](#the-season-summary)). No `node:` imports |
+| `src/lastSeason.mjs` | `readLastSeason`: the summary of the season before, cut to what one edition can use, with its teams matched to today's ([`prompt-design.md`](prompt-design.md#last-season)). No `node:` imports |
 | `src/storylines.mjs` | The declared storylines (`config/storylines.yml`): parsing and limits; a refusal never repeats a line. No `node:` imports |
 | `src/leagueFolder.mjs` | The disk half of `export-league` and `import-league`: reads a league folder's files (only those the mapping reads) and writes a league file's folder without overwriting anything |
 | `src/store.mjs` | The file back end: `createStore({ dataDir })`, data/<kind>/<season>/<file>.json. The CLI makes it and passes it to `openLeague`; the pipeline never makes a store |

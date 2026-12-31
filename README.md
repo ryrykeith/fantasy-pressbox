@@ -1141,6 +1141,8 @@ matches no shipped prompt (it would never be read).
 ### `config/editorial.yml` — how it sounds
 
 - `tone` and `roast_intensity` — the voice
+- `refer_to_last_season` — `true` or `false`: whether an edition may
+  [refer to last season](#last-season-in-this-seasons-editions)
 - `output.sleeper_max_chars` — the per-post character limit
 - `output.include_emoji` — emoji on or off everywhere
 - `ranking_emoji` — the emoji next to each rank, covered just below
@@ -1540,8 +1542,10 @@ storylines:
   in it goes in "double quotes". A line cannot hold both `"` and `'`.
 - **A mistake stops the command, naming the season and the line** by its place
   in the list (`2025, storyline 2`). The message never repeats your words.
-- **Your words stay yours.** They live only in your league folder, in the
-  summaries saved there, and in a league file you export yourself.
+- **Your words stay yours.** They live in your league folder, in the summaries
+  saved there, in a league file you export yourself, and in the prompts of next
+  season's editions, which
+  [may use them](#last-season-in-this-seasons-editions).
 
 ### Trade values — fetched for you
 
@@ -1739,6 +1743,27 @@ fantasy-pressbox season-summary --season 2024 --fetch    # one from before you h
   week twice, and without it the league's own settings are not known.
 - **Run it again any time.** The new summary replaces the old one, and your
   saved weeks are never changed.
+
+### Last season in this season's editions
+
+With a summary on file for the season just before this one, the rankings,
+previews and recaps (and their guillotine versions) may refer to it, at most
+twice in an edition. The command says so in one line when it builds the prompt.
+
+- **Only the summary is used.** The AI is told to state nothing it does not say,
+  and to use your storylines without adding to them. Earlier champions are
+  included when those seasons have a summary too.
+- **A renamed team** goes by its name now, with last season's beside it.
+- **A team whose manager's name is not the same** is marked, so last season is
+  credited to the team and never to whoever runs it now.
+- **Movement arrows never cross seasons.** A new season starts with none.
+- **To turn it off,** put `refer_to_last_season: false` in your league folder's
+  `config/editorial.yml`. Without a summary the setting does nothing.
+- **If you have your own `prompts/system.md`,** it keeps working, but it still
+  tells the AI that nothing from an earlier season is on file. To change that,
+  copy the shipped file again and redo your edits. Your own copy of
+  `weekly-power-rankings.md` or `survival-rankings.md` likewise still calls each
+  season's first ranking the first Fantasy Pressbox edition.
 
 ### A league file
 

@@ -21,6 +21,7 @@ export const DEFAULT_EDITORIAL = {
   tone: 'humorous',
   roast_intensity: 'medium',
   output: { sleeper_max_chars: 900, include_emoji: true },
+  refer_to_last_season: true,
   // Eighteen entries, not twelve: a guillotine league normally starts with one
   // team per NFL regular-season week, and `rankEmoji` below repeats the last
   // entry past the end of the table — so a twelve-entry table gave an 18-team
@@ -864,6 +865,13 @@ function foldLayers(base, layers, options) {
   }, base);
 }
 
+/** Refuses a `refer_to_last_season` that is there and is not true or false. The value is not repeated. */
+function checkReferToLastSeason(layer, source) {
+  const value = layer?.refer_to_last_season;
+  if (value === undefined || typeof value === 'boolean') return;
+  throw new Error(`refer_to_last_season${source ? ` in ${source}` : ''} must be true or false.`);
+}
+
 /**
  * Resolves a run's editorial, ranking, guillotine and rookie-draft settings
  * from plain objects, merging them the way `loadConfig` always has.
@@ -895,6 +903,9 @@ export function resolveSettings({ defaults = {}, league = {}, overrides = {}, so
     ],
     { replaceKeys: EDITORIAL_REPLACE_KEYS },
   );
+  for (const [group, layers] of Object.entries({ defaults, league, overrides })) {
+    checkReferToLastSeason(layers.editorial, from(group, 'editorial'));
+  }
   const rankingLayers = [defaults.rankings, league.rankings, overrides.rankings];
   const merged = foldLayers(
     DEFAULT_RANKINGS,

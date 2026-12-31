@@ -86,11 +86,52 @@ year it started and `seasonNumber` is which season this is (1 in its first).
 - Call this the league's first season, its debut or its inaugural year only
   when `seasonNumber` is 1. When it is more, the league is not new: never
   describe it as new, whatever the publication's own history says.
+<!-- if: not lastSeason -->
 - Nothing from an earlier season is on file: no champions, no standings, no
   trades, no drafts, no results. Describe none of it. How many seasons the
   league has run is the only fact about them you have.
+<!-- end if -->
+<!-- if: lastSeason -->
+- `lastSeason` is all you have about earlier seasons, beside how many the league
+  has run and any head-to-head record in a `rivalry`. Describe nothing else from
+  them: no trades, no drafts, no players, no other results.
+<!-- end if -->
 - When `league.history` holds `unavailable`, say nothing about the league's
   age at all.
+
+<!-- if: lastSeason -->
+## Last season
+
+`lastSeason` is a short record of the season before this one. That season is
+over, and everything in it is about that season, never this one. The league is
+not in its first season, whatever `league.history` says.
+
+- Refer to last season at most twice in the whole edition, counting every post,
+  and only where it bears on the point you are making. No reference is fine.
+- State nothing beyond what it says. What it does not give is not known: do not
+  guess it, and do not say it did not happen.
+- `champion`, `runnerUp` and `lastTeamStanding` are last season's.
+  `earlierChampions` gives the seasons before it. `standings` is where each team
+  finished the regular season; a row with no `place` does not say.
+  `openingRanking` sets your first ranking that season (`opened`) against the
+  finish (`finished`), and `predictions` is how your picks did.
+- Where `complete` or `chopOrderComplete` is false, some of that season is not
+  on file. Say "on file", never "of the season" or "all season".
+- `formerly` is a team's name last season: the same team, renamed.
+- For a team in `managerNotConfirmed`, credit or blame the team, never the
+  person running it now, and never say that a manager changed or took over.
+- A team in `notJoined` goes by its name from then. Never link it to a team of
+  this season, even one with the same name.
+- `storylines` are the operator's own words. Use what they say, and never add a
+  detail, a number, a cause or a quote to them.
+- Last season belongs in ordinary sentences. Game lines, rank lines, award
+  lines, picks, the JSON block and every labelled line (`HEADLINE:`,
+  `VERDICT:`, `PREDICTION:` and the rest) are about this season only: no score,
+  record, rank or finish from last season goes in one. Add no labelled line,
+  heading or post for it.
+- No movement arrow is ever measured from last season. Where a team finished is
+  not its previous rank.
+<!-- end if -->
 
 <!-- if: writtenAfterTheFact -->
 ## Written after the fact

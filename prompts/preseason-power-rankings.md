@@ -13,6 +13,12 @@ not hint that you know how a week turned out. The value of this edition is
 that it is a sealed prediction the league can hold against you later, and that
 only works if it is honestly ignorant.
 
+<!-- if: lastSeason -->
+`lastSeason` is the one exception. It was over before this season began, so it
+gives nothing away, and a post may say where its team finished. Rank on the
+rosters you have been given, not on last season's finish.
+<!-- end if -->
+
 Judge teams on:
 
 - starting lineup quality in this league's exact format

@@ -76,7 +76,8 @@ import { tradedPicksOf, tradedPicksProjectionNote } from './tradePicks.mjs';
 import { findJsonBlock } from './validate.mjs';
 import { gradePredictions, withMovement, movementLabel } from './rankingGrades.mjs';
 import { createTeamIdentity, attachRosterIds, presentPreviousRankings, describeUnresolved } from './teamIdentity.mjs';
-import { describeRankingEdition, describeWeeks, rankingGap, withQuotability } from './rankingGap.mjs';
+import { LAST_SEASON_TASKS, readLastSeason } from './lastSeason.mjs';
+import { describeRankingEdition, describeWeeks, rankedInEarlierSeason, rankingGap, withQuotability } from './rankingGap.mjs';
 import { AS_OF_TASKS, analysisAsOf, isPastWeek, namesAsOfWeek } from './asOfWeek.mjs';
 import { resolveRivalries } from './rivalries.mjs';
 import { headToHead, readSavedSeasons } from './analysis/rivalry.mjs';
@@ -1363,6 +1364,30 @@ export async function prepareEdition({
   const leagueHistory = await readLeagueHistory(ctx);
   if (leagueHistory.unavailable) warn(`How long the league has run is not known: ${leagueHistory.unavailable}`);
 
+  // Last season, from its summary alone. It was over before any week of this
+  // one, so a past week's edition may have it too, under that week's names.
+  let lastSeason = null;
+  if (LAST_SEASON_TASKS.includes(task) && config.editorial?.refer_to_last_season !== false) {
+    const games = (upcomingAnalysis ?? weekAnalysis)?.games ?? [];
+    const read = readLastSeason({
+      store,
+      season: league.season,
+      teams: teamsShown(),
+      task,
+      pairs: games.map((game) => game.teams.map((side) => side.rosterId)),
+    });
+    if (read) {
+      lastSeason = read.lastSeason;
+      const left = read.storylinesLeftOut;
+      say(
+        `This edition may refer to the ${lastSeason.season} season, from its summary` +
+          `${left ? ` (${left} of its storylines did not fit)` : ''}.`,
+      );
+    }
+  }
+  const earlierRankedSeason =
+    RANKING_TASKS.includes(task) && !previousRankings ? rankedInEarlierSeason({ store, season: league.season }) : null;
+
   // A past week's picks as that week held them, each roster under one name
   // throughout the prompt; null, and said so, when they cannot be rebuilt.
   // The strength rating was built from the week's teams already.
@@ -1400,6 +1425,8 @@ export async function prepareEdition({
       ? { week, otherNames: asOf.otherNames, builtAfterWeek: league.lastScoredWeek, forwardLooking: Boolean(edition.forwardLooking) }
       : null,
     leagueHistory,
+    lastSeason,
+    earlierRankedSeason,
     weekAnalysis,
     upcomingAnalysis,
     weekUnderway,
