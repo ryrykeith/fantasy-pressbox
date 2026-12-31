@@ -247,7 +247,7 @@ test('a recorded playoff-week preview is graded like any other week, both bracke
     league: built.league,
     teams: built.teams,
   });
-  assert.equal(recorded, 'recorded');
+  assert.equal(recorded, true);
 
   // Monday night: Sleeper has scored week 15. The recap reads it as it reads any week.
   installFakeSleeper({ week15Points: (rosterId) => WEEK_15_SCORES[rosterId] });

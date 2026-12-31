@@ -1596,8 +1596,9 @@ function saveReply({ store, season, week, task, before, reply, log }) {
  * edition: replacing a different one is said through `log`, and the same text
  * again leaves it as it is.
  *
- * → 'recorded' when a block was filed (and the reply saved with it), 'saved'
- *   when only the reply was (or already is), and false when nothing was.
+ * → true when a block was filed (and the reply saved with it), 'saved' when only
+ *   the reply was (or already is), and false when nothing was. The website tests
+ *   a preview or ranking for exactly true.
  */
 export function recordEdition({
   task,
@@ -1662,7 +1663,7 @@ export function recordEdition({
   // later; the rankings and predictions files hold only what the block said.
   if (again) log.say(`This ${task} reply is already saved for week ${week}; it is kept as it is.`);
   else saveReply({ store, season: league.season, week, task, before, reply: { text, from, writtenBy, backfilled }, log });
-  return onlySaved ? 'saved' : 'recorded';
+  return onlySaved ? 'saved' : true;
 }
 
 /**

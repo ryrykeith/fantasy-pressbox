@@ -352,7 +352,7 @@ test('prepareEdition in memory builds the prompt the CLI writes, and recordEditi
     teams: prepared.teams,
     log: { say: (line) => said.push(line), warn() {} },
   });
-  assert.equal(recorded, 'recorded');
+  assert.equal(recorded, true);
   assert.ok(said.includes('Recording rankings for week 1.'));
   assert.equal(store.loadPreviousRankings('2026', 2).rankings[0].team, team);
 

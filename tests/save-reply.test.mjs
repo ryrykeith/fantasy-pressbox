@@ -79,7 +79,7 @@ test('a ranking or preview reply with no block is still refused, and one with a 
   }
   assert.throws(() => save({ task: 'rankings', text: RANKING }), /needs the `teams` argument/);
   const { result, store } = save({ task: 'rankings', text: RANKING, teams: TEAMS });
-  assert.equal(result, 'recorded');
+  assert.equal(result, true);
   assert.equal(store.loadEdition(FAKE_SEASON, 14, 'rankings').text, RANKING);
 });
 
@@ -114,7 +114,7 @@ test('rankings and previews say so too, and the same text again leaves what they
     store.data[kind][FAKE_SEASON]['week-14.json'][key] = '2026-12-15T09:00:00.000Z';
     const before = structuredClone(store.data);
     const again = save({ store, task, text, teams: TEAMS });
-    assert.equal(again.result, 'recorded');
+    assert.equal(again.result, true);
     assert.match(again.said, /already saved for week 14/);
     assert.deepEqual(store.data, before);
     assert.match(save({ store, task, text: `Hello. ${text}`, teams: TEAMS }).said, new RegExp(`It replaced the week 14 ${task} reply`));
