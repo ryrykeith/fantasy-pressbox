@@ -187,6 +187,8 @@ export const CONTEXT_BLOCK_FIELDS = [
   'previousWeekNotFinal',
   'tradesOff',
   'pickupsOff',
+  'lastPlaceGame',
+  'lastPlaceBattle',
 ];
 
 const IF_OPEN = /^<!--\s*if:\s*(.*?)\s*-->$/;

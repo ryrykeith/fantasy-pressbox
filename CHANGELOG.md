@@ -3,8 +3,85 @@
 Every published version of `fantasy-pressbox`, newest first. Each release is
 also tagged `v<version>` with a GitHub release.
 
-## Unreleased
+## 0.7.0
 
+- **Added**: `fantasy-pressbox next-season <league ID>` moves a league folder to
+  its next season and keeps its history. It checks that the new league is this
+  one, renewed, shows what will change, then asks.
+  - The new league ID goes in `.env`, and `config/seasons.yml` records the ID the
+    old season came from. A season or week set in `.env` is cleared, and declared
+    eliminations are set aside as `config/guillotine.<old season>.yml`.
+    Everything in `data/` and `output/` stays as it is.
+  - `--recreated` is for a league that was made again instead of renewed, and
+    `--yes` skips the question.
+  - An ESPN league keeps its ID, so leave the ID out. Its season in `.env` moves
+    to the new one.
+- **Added**: `doctor` lists the seasons on file, with the league ID each one came
+  from.
+- **Added**: `LAST_PLACE` in `.env` says how your league decides who finishes
+  last, which Sleeper does not report. It is off unless you set it, and `doctor`
+  says what is declared.
+  - `losers-bracket-lower-score-advances` and
+    `losers-bracket-higher-score-advances`: the losers bracket decides it, and the
+    team that scores less, or more, moves on there. Playoff previews, recaps and
+    image cards call the deciding game the last-place game, and a recap says who
+    finished last. The games on the way to it say that the lower scorer is headed
+    there. If Sleeper's bracket shows the other team moved on, the edition warns
+    you and still goes by the setting.
+  - `bottom-two-total-points`: the two lowest regular-season teams add up their
+    points over every playoff week, and the lower total finishes last. Playoff
+    previews and recaps say where the two totals stand, bye weeks counted, who is
+    behind and, once the last week is scored, who finished last. With a week or a
+    score missing they give no totals, and warn you which week it is.
+  - Setup, `next-season`, `export-league` and `import-league` all keep it.
+- **Changed**: a league file can say which league ID each earlier season came
+  from, and how last place is decided.
+- **Changed**: short recaps and previews have new labelled lines. Both open with
+  a `HEADLINE:`. A recap's awards post starts with an `AWARDS` line and closes
+  with a `VERDICT:`, and its bench pain award gives the points the swap would
+  have gained. In a best ball week that is not final, a recap's new lines go by
+  the scores so far. Full-length and iMessage prompts are the same as before,
+  unless you set `LAST_PLACE`.
+- **For people building on `fantasy-pressbox/core`**: new exports
+  `planNextSeason`, which reads the new league and changes nothing,
+  `applyNextSeason`, which returns the league file moved to it, and
+  `NextSeasonError`, whose `code` says why a move is refused.
+  - **League files have schema version 2**, which adds `league.seasonIds`
+    (`{ "<season>": "<league ID>" }`). `parseLeagueFile` always returns version 2.
+    `serializeLeagueFile` writes version 1 when `seasonIds` is empty and there is
+    no `settings.lastPlace`, so 0.6.1 can open the file.
+  - **`settings.lastPlace`** in a league file is `LAST_PLACE`: one of its three
+    values. The key is left out when the setting is off, and `parseLeagueFile`
+    drops a null. The config an edition is built from calls it `lastPlace` and
+    has null when it is off: pass `settings.lastPlace ?? null`.
+  - `inspectLeague` takes `seasonIds`, and its report has `seasons`: each season
+    on file with its league ID.
+- **For people building on `fantasy-pressbox/core`**: `replyCards` makes three new
+  kinds of card. No existing kind, field or note code changed. The contract, with
+  a sample of each, is `docs/plans/image-cards.md`.
+  - **`recap-cover`** and **`preview-cover`** come first in `cards`. They have the
+    opening's headline and every game of the week, also one the reply skipped,
+    with the playoff round and byes. A recap's also has how the picks did and the
+    final placings.
+  - **`recap-awards`** comes last: the awards post's verdict, every award with its
+    team, value and unit, and in the playoffs the next round's games.
+  - **A losers-bracket game's `label` can be `last place`**, in a league that
+    declared it with `LAST_PLACE`. It is null for every other losers-bracket game.
+  - **Both covers end with `lastPlaceBattle`**, for a league with
+    `LAST_PLACE=bottom-two-total-points`: the two teams, their totals so far, who
+    is behind and by how much, and whether it is decided. It is null in every
+    other league, and when the battle cannot be followed.
+  - **Ignore a card kind you do not know.** Later versions can add more.
+  - All three need at least one post matched to one of the week's games. Without
+    one, `status` is `none`.
+  - **`cardFacts` has new keys.** For a preview or recap: `roundName`,
+    `lastRound`, `gameLabels`, `byes` and `lastPlaceBattle`. For a recap also:
+    `notFinal`, `picks`, `placings`, `awards` and `nextRound`. `cardFacts` saved
+    by an earlier version gives the cards it gave before, and none of the new ones.
+  - **A reply written with an earlier version's prompt now gets `missing_label`
+    notes** for the lines it never had. Its cover has a null `headline`, and its
+    awards card a null `verdict`. With no `AWARDS` line there is no awards card.
+  - Load prompts and code from the same version.
 - **For people building on `fantasy-pressbox/core`**: new `keepSettledWeeks({
   from, into, league })` copies the finished weeks a build fetched from its store
   into the league's own. The command line already saves them; this is for a
@@ -17,6 +94,14 @@ also tagged `v<version>` with a GitHub release.
     grows: an invented 12-team, 17-week season went from about 0.3 MB to 2.6 MB.
   - Stores have two new methods, `snapshotWeeks(season)` and
     `marketWeeks(season)`, which `keepSettledWeeks` calls on `from`.
+- **Changes for 0.6.1 users**
+  - **0.6.1 and older cannot open a league file that names an earlier season's
+    league ID or has `LAST_PLACE`.** Update every computer that opens it first.
+    They can still open any other league file.
+  - Two shipped prompt files changed, and no config file did: `weekly-preview.md`
+    and `weekly-recap.md`. A league folder with its own copy of either keeps
+    working, without the new labelled lines or anything about last place. To get
+    them, copy the shipped file again and redo your edits.
 
 ## 0.6.1
 

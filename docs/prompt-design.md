@@ -175,6 +175,16 @@ image card. The second number is the one `replyCards` checks (`LIMITS` in
 `src/replyCards.mjs`), so change the two together. Text over it gets a note and
 is never cut.
 
+**Some lines are there to be read back.** `replyCards` makes a cover card from
+the opening of a short recap or preview, and an awards card from a short recap's
+awards post, so those posts have labelled lines too. The opening starts with a
+`HEADLINE:` (asked for at 60, checked at 70). The awards post's first line after
+the edition header is `AWARDS` and nothing else, which is how the post is found,
+and its one closing sentence is a `VERDICT:` (50 and 60). The opening's body and
+the award lines have no limit, because no card shows them. The award lines still
+have to agree with the card, so the prompt says which number to print for bench
+pain: `pointsGained`, not the player's own `points`.
+
 **Full must stay unchanged.** `--length full` is the way back for a league that
 liked the longer posts, so it has to give the prompt they had.
 `tests/edition-length.test.mjs` compares its instructions byte for byte with
@@ -254,6 +264,32 @@ or waiver report `bestBall.depth` says that players outside the projected lineup
 can score, and with bye exposure `bestBall.byeExposure` says whose byes are
 counted.
 
+**The last-place game.** In a league that declared its losers bracket decides
+last place (`LAST_PLACE`), a playoff preview or recap carries `lastPlaceGame:
+{ note }` when a game it covers has to do with that. The losers-bracket rules in
+both prompts are in a `not lastPlaceGame and not lastPlaceBattle` block, which
+forbids mentioning last place, beside a `lastPlaceGame` one, which allows only
+what a game's `stakes` and `result` say, and a `lastPlaceBattle` one (below).
+
+**The total-points battle for last place.** With
+`LAST_PLACE=bottom-two-total-points`, a playoff preview or recap carries
+`lastPlaceBattle`: the rule (`note`), the two `teams` with their `totalPoints`,
+who is `behind` and by what `margin`, and `standing` and `stillToCome`, which say
+in words where it stands and what is left. Only `standing` ever says that a team
+finished last, and only once every playoff week is scored and the totals differ.
+
+- A total is null, never 0, before the first playoff week is scored and when a
+  week or a score is missing. A recap of a week that is not final calls it "so
+  far".
+- `meetThisWeek` says where it goes: in the game's own post, or in a short
+  `LAST-PLACE BATTLE` post after the losers-bracket games. That post has none of
+  the labels a game's post has and no `AWARDS` line, so `replyCards` makes no
+  card and no note of it.
+- It never goes in a preview's picks or JSON block.
+- When there is no battle to follow in a playoff week (the bracket or the seeds
+  cannot be read, or the league is on ESPN), a `lastPlaceBattle` entry in
+  `unavailable` says why, and the prompt's own rules are the ordinary ones.
+
 **Moves switched off.** A league with trades or pickups off carries `tradesOff` or
 `pickupsOff`, each `{ note }`. A section of `system.md` hangs on each: suggest no
 such move, whatever the edition's own prompt asks for, and report one already
@@ -272,8 +308,8 @@ never meet in one prompt.
   `closestGame` has `leader` and `trailer` in place of `winner` and `loser`, null
   when level or not known, and `highestLosingScore` is `highestTrailingScore`.
   Only the context is renamed (`outcomeView` and `awardFactsView` in
-  `src/promptContext.mjs`): the analysis, the saved week and the image cards keep
-  their names.
+  `src/promptContext.mjs`): the analysis and the saved week keep their names. So do
+  the image cards, except that the awards card also says `highestTrailingScore`.
 - A guillotine team is out this week only when `eliminationHistory` says so.
   Until then it is the lowest so far, and it still counts in `survivorCount`.
 - `previousPredictions` keeps its fields. The recap says that `correct` and

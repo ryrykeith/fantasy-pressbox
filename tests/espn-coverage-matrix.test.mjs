@@ -373,6 +373,8 @@ before(async () => {
     espnContext('recap', base, { league: { ...base.league, playoffSeeding: 'total_points_scored' } }),
     espnContext('recap', base, { league: { ...base.league, playoffSeeding: null } }),
     espnContext('rankings', base, { league: noReceptionStat }),
+    // A playoff week with LAST_PLACE=bottom-two-total-points, as src/edition.mjs passes it: tests/last-place-battle.test.mjs builds one whole.
+    espnContext('recap', base, { lastPlaceBattle: { unavailable: "ESPN's playoff brackets are not read." } }),
     espnContext('recap', base, { transactions: [tradeWithoutItems] }),
     espnContext('recap', base, { transactions: [], transactionsUnavailable: true }),
     espnContext('recap', base, { transactions: [] }),

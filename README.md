@@ -650,6 +650,15 @@ them, and the recap grades them. A playoff format with rounds longer than one
 week is not covered yet: the preview previews the games and says it could not
 read the bracket.
 
+If your league plays its losers bracket for last place, say so with `LAST_PLACE`
+in [`.env`](#configuration). Previews, recaps and image cards then call the
+deciding game the last-place game, and the games on the way to it say that the
+lower scorer is headed there.
+
+If your two lowest teams' total points over the playoff weeks decide it instead,
+`LAST_PLACE=bottom-two-total-points` has every playoff preview and recap follow
+the two totals. The preview makes no pick for that battle.
+
 In a **best ball** league nobody sets a lineup, so the preview names the players
 likeliest to count: each team's best lineup by points per game this season,
 leaving out anyone who is out or on bye. That is what they have averaged, not a
@@ -760,7 +769,9 @@ fantasy-pressbox rankings --format imessage
 
 Power rankings, previews, recaps and trade reports are **short by default**: a
 brief paragraph for each team, game or side of a trade, with labelled lines such
-as `VERDICT:`. For the longer posts, add `--length full`:
+as `VERDICT:`. Rankings, previews and recaps open with a `HEADLINE:`, and a
+recap's awards post closes with a `VERDICT:`. For the longer posts, add
+`--length full`:
 
 ```bash
 fantasy-pressbox rankings --length full
@@ -1080,6 +1091,35 @@ the one it was renewed from, and keeps the answer in `data/league-history/`.
 Set it for a league that was recreated rather than renewed (Sleeper sees only
 the new league) or an ESPN league (ESPN reports no earlier seasons). Setup
 shows what Sleeper says and asks.
+
+**`LAST_PLACE`** says how your league decides who finishes last. Sleeper reports
+none of it, so it is only known if you write it here. Leave it empty and nothing
+is said about last place. To choose a value: in your losers bracket, does the
+team that scores less move on, or the team that scores more? Or do your two
+lowest regular-season teams add up their points over the playoff weeks?
+
+| Value | What it means |
+|---|---|
+| `losers-bracket-lower-score-advances` | The losers bracket decides last place, and the team that scores less moves on. The last-place game is the bracket's final. |
+| `losers-bracket-higher-score-advances` | The losers bracket decides last place, and the team that scores more moves on. The last-place game is the one for the lowest place, which can be played before the last week. |
+| `bottom-two-total-points` | The two lowest regular-season teams add up their points over every playoff week, and the lower total finishes last. |
+
+Any other value stops the command. Setup does not ask about it, but keeps what
+you wrote. It has no effect in an ESPN league or a league with no playoffs.
+`doctor` says what is declared.
+
+With either losers-bracket value, the lower scorer of the last-place game
+finishes last. If the scores and Sleeper's next round show the other team moved
+on, the edition warns you that the value may be the wrong way round, and still
+goes by what you wrote.
+
+With `bottom-two-total-points`, every playoff preview and recap says where the two
+teams' totals stand, who is behind and, once the last week is scored, who finished
+last. A week on a bye counts, because Sleeper scores those teams too. It goes in
+the two teams' game post in a week they meet, and otherwise in a short
+`LAST-PLACE BATTLE` post of its own. If a playoff week is not on file, the edition
+gives no totals and tells you which week to save. Totals that end level name
+nobody: Fantasy Pressbox does not know how your league breaks the tie.
 
 ### Overriding the house style for one league
 
@@ -1658,8 +1698,8 @@ Sleeper gives a league a new ID each season. If your folder holds earlier
 seasons, `config/seasons.yml` can say which ID each one came from, one line a
 season with the ID in quotes, such as `2025: "000000000000000001"`. The file
 carries it, and `doctor` lists the seasons on file with their IDs. Version 0.6.1
-and older can open a league file that names no earlier season's ID. They cannot
-open one that names any: update the package first.
+and older cannot open a league file that names an earlier season's ID or holds
+`LAST_PLACE`: update the package first. They can open any other.
 
 `import-league` writes a new league folder from the file; add your AI
 key to its `.env` again if you use `--generate`.
@@ -1800,7 +1840,9 @@ league files, settings, edition preparation, prompt building and reply checks,
 so the same prompts can be built outside the CLI. It is the only path the
 package exports; `tests/core-purity.test.mjs` keeps it free of Node APIs.
 
-`replyCards` reads a short edition's reply into the data for image cards. See
+`replyCards` reads a short edition's reply into the data for image cards: a cover
+for rankings, previews and recaps, one for each team, game, trade and side of a
+trade, and one for a recap's awards. See
 [`docs/plans/image-cards.md`](docs/plans/image-cards.md).
 
 ### Design

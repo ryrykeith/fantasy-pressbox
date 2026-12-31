@@ -27,6 +27,8 @@ const LIMITS = {
   rankings: { headline: 70, body: 200, verdict: 60 },
   preview: { body: 170 },
   recap: { headline: 30, body: 280, verdict: 60 },
+  gameCover: { headline: 70 },
+  awards: { verdict: 60 },
   deal: { headline: 30, decidedBy: 100, body: 130, wouldChange: 90 },
   side: { reason: 150, body: 200, verdict: 60 },
 };
@@ -463,30 +465,81 @@ const gameBetween = (games, a, b) =>
   a === b ? undefined : games.find(({ teams }) => [a, b].every((id) => teams.some((side) => side.rosterId === id)));
 
 /**
- * One card for each post about a game, from `makeCard(game, post, rest)`. The
- * game's `teams` are in the order the post names them.
- *
- * The opening, picks, awards and byes posts are not about one game, and get no
- * note. So a post gets one only when its labels say it is a game's; a game that
- * is left without a card always gets one.
+ * What each post is about: `game` when it is the first post on one of the
+ * week's games, with the `teams` it names and `rest`, its lines after them.
+ * `found` is how many of a game's labels it carries.
  */
-function gameCards({ task, posts, cardFacts, finder, note }, makeCard) {
-  const { games } = cardFacts;
+function matchPosts({ task, posts, cardFacts, finder }) {
   const labels = GAME_LABELS[task];
-  const idle = new Set((cardFacts.withoutGame ?? []).map((team) => team.rosterId));
   const covered = new Set();
-  const cards = [];
-  for (const { post, lines } of posts) {
+  return posts.map(({ post, lines }) => {
     const parts = readParts(lines, labels);
     const found = labels.filter((label) => parts[label] !== null).length;
     const { teams, rest } = gameHeader(lines, finder, labels, found > 0);
     const [a, b] = teams.map((team) => team.rosterId);
     const ambiguous = teams.some((team) => team.status === 'ambiguous');
-    const game = ambiguous || teams.length < 2 ? undefined : gameBetween(games, a, b);
+    const game = ambiguous || teams.length < 2 ? undefined : gameBetween(cardFacts.games, a, b);
+    const isRepeat = game !== undefined && covered.has(game);
+    if (game) covered.add(game);
+    return { post, lines, found, teams, rest, ambiguous, isRepeat, game: isRepeat ? undefined : game };
+  });
+}
 
-    if (game && !covered.has(game)) {
+/**
+ * The opening post, or undefined. It stands above the first post matched to a
+ * game: the first one there with a HEADLINE, unless it carries every label of a
+ * game's post, as a recap's does when a team in it is misspelled. Without one,
+ * it is the reply's first post, when that has none of a game's labels.
+ */
+function findOpening(matched, task) {
+  const written = matched.filter((entry) => entry.lines.length);
+  const above = written.slice(0, written.findIndex((entry) => entry.game));
+  const isGames = ({ found }) => found === GAME_LABELS[task].length;
+  return (
+    above.find((entry) => !isGames(entry) && readParts(entry.lines, ['headline']).headline !== null) ??
+    above.slice(0, 1).find(({ found }) => found === 0)
+  );
+}
+
+/** Were these facts saved with what a cover and an awards card say? Those from before 0.7.0 were not. */
+const hasCoverFacts = (cardFacts) => Object.hasOwn(cardFacts, 'roundName');
+
+/**
+ * The cover, from `makeCover(post, headline)`, then one card for each post
+ * about a game, from `makeCard(game, post, rest)`. That game's `teams` are in
+ * the order the post names them.
+ *
+ * Only a post matched to a game says the reply is about this week, so without
+ * one there is no cover, and no note about it. Nor is there with `cardFacts`
+ * saved before 0.7.0, which lack what a cover says.
+ *
+ * The opening, picks, awards and byes posts are not about one game, and get no
+ * unknown_team note. So a post gets one only when its labels say it is a
+ * game's; a game that is left without a card always gets one.
+ */
+function gameCards({ task, posts, cardFacts, finder, note }, makeCover, makeCard) {
+  const labels = GAME_LABELS[task];
+  const idle = new Set((cardFacts.withoutGame ?? []).map((team) => team.rosterId));
+  const matched = matchPosts({ task, posts, cardFacts, finder });
+  const cards = [];
+
+  const canCover = hasCoverFacts(cardFacts) && matched.some((entry) => entry.game);
+  const opening = canCover ? findOpening(matched, task) : undefined;
+  if (opening) {
+    const { headline } = readParts(opening.lines, ['headline']);
+    checkPart('headline', headline, LIMITS.gameCover.headline, opening.post, note);
+    cards.push(makeCover(opening.post, headline));
+  } else if (canCover) {
+    note('missing_label', null, 'headline', 'The opening post is missing, so there is no cover.');
+  }
+
+  const covered = new Set();
+  for (const entry of matched) {
+    const { post, found, teams, rest, ambiguous, isRepeat, game } = entry;
+    if (entry === opening) continue;
+    if (game) {
       covered.add(game);
-      const inOrder = [a, b].map((id) => game.teams.find((side) => side.rosterId === id));
+      const inOrder = teams.map((team) => game.teams.find((side) => side.rosterId === team.rosterId));
       cards.push(makeCard({ ...game, teams: inOrder }, post, rest));
       continue;
     }
@@ -494,29 +547,67 @@ function gameCards({ task, posts, cardFacts, finder, note }, makeCard) {
     if (teams.length ? !found : found < labels.length) continue;
     if (ambiguous) {
       note('ambiguous_team', post, 'team', 'More than one team could be the one this post names.');
-    } else if (game) {
+    } else if (isRepeat) {
       note('unknown_team', post, 'team', 'An earlier post is already about this game.');
     } else if (!teams.length) {
       note('unknown_team', post, 'team', "The post's header does not name two teams in the league.");
     } else if (teams.length === 1) {
-      if (!idle.has(a)) note('unknown_team', post, 'team', "The post's header names only one team in the league.");
+      if (!idle.has(teams[0].rosterId)) note('unknown_team', post, 'team', "The post's header names only one team in the league.");
     } else {
       note('unknown_team', post, 'team', 'The two teams this post names do not play each other this week.');
     }
   }
-  for (const game of games) {
+  for (const game of cardFacts.games) {
     if (covered.has(game) || !game.teams.every((side) => finder.named(side.team).status === 'found')) continue;
     note('unknown_team', null, 'team', `No post was matched to ${game.teams.map((side) => side.team).join(' and ')}.`);
   }
   return cards;
 }
 
+/**
+ * Every game of the week as a cover lists them, each with its `label`:
+ * winners-bracket games (the championship first), losers-bracket games, then
+ * the rest, otherwise in the order of `cardFacts.games`.
+ */
+function coverGames({ games, gameLabels }) {
+  const labels = new Map(gameLabels.map(({ matchupId, label }) => [matchupId, label]));
+  const place = ({ bracket, label }) => {
+    if (bracket === 'winners') return label === 'championship' ? 0 : 1;
+    return bracket === 'losers' ? 2 : 3;
+  };
+  return games
+    .map((game) => ({ ...game, label: labels.get(game.matchupId) ?? null }))
+    .sort((a, b) => place(a) - place(b));
+}
+
+/** A cover's battle for last place; null too with facts an earlier build saved without the key. */
+const battleOf = (cardFacts) => cardFacts.lastPlaceBattle ?? null;
+
 function previewCards({ posts, block, cardFacts, note }) {
   const finder = teamFinder(cardFacts.teams);
   const predictions = predictionsByGame(block, cardFacts.games, finder, note);
   const { rankedWeek, rankOf } = quotedRanking(cardFacts);
 
-  return gameCards({ task: 'preview', posts, cardFacts, finder, note }, (game, post, rest) => {
+  const makeCover = (post, headline) => ({
+    kind: 'preview-cover',
+    post,
+    week: cardFacts.week,
+    leagueName: cardFacts.leagueName,
+    roundName: cardFacts.roundName,
+    underway: cardFacts.underway,
+    headline,
+    games: coverGames(cardFacts).map(({ matchupId, bracket, label, rivalry, teams }) => ({
+      matchupId,
+      bracket,
+      label,
+      rivalry,
+      teams: teams.map(({ rosterId, team, record, seed }) => ({ rosterId, team, record, seed })),
+    })),
+    byes: cardFacts.byes,
+    lastPlaceBattle: battleOf(cardFacts),
+  });
+
+  return gameCards({ task: 'preview', posts, cardFacts, finder, note }, makeCover, (game, post, rest) => {
     const { body, watch } = readParts(rest, GAME_LABELS.preview);
     checkPart('body', body, LIMITS.preview.body, post, note);
     const watched = watchedStarters(watch, game.teams, post, note);
@@ -644,9 +735,75 @@ function usableScore(value) {
   return typeof score === 'number' && score >= 0 && score <= 999 ? score : null;
 }
 
+/** A line that says only AWARDS, or AWARDS SO FAR. Case, emoji and punctuation do not count. */
+const isAwardsLine = (line) => {
+  const words = fold(line)
+    .replace(/[\d#*]\u20e3/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  return words === 'awards' || words === 'awards so far';
+};
+
+/**
+ * Is AWARDS the first line of words under the edition header? A line that names
+ * a team is not one, so a team called Awards keeps its game's post.
+ */
+function isAwardsPost({ lines }, finder) {
+  const namesTeam = (line) => finder.inMatchup(line).length > 0;
+  const first = lines.find((line) => namesTeam(line) || (hasWords(line) && !isEditionHeader(line)));
+  return first !== undefined && isAwardsLine(first) && !namesTeam(first);
+}
+
+/**
+ * The awards card, or null with no awards post. Only `verdict` is read from the
+ * post: its award lines stay as text, and the awards come from the league data.
+ */
+function awardsCard(awardsPost, { week, notFinal, awards, nextRound }, note) {
+  if (!awardsPost) {
+    if (awards.length) note('missing_label', null, 'verdict', 'The awards post is missing, so there is no awards card.');
+    return null;
+  }
+  const { post, lines } = awardsPost;
+  const { verdict } = readParts(lines, ['verdict']);
+  checkPart('verdict', verdict, LIMITS.awards.verdict, post, note);
+  return { kind: 'recap-awards', post, week, notFinal, verdict, awards, nextRound };
+}
+
+/**
+ * The cover, the games' cards, then the awards card.
+ *
+ * An awards post lists teams, and its VERDICT would make it read as a game's
+ * post, so every one is taken out before posts are matched to games. The last
+ * one is the card's. Like a cover, the card needs a post matched to a game.
+ */
 function recapCards({ posts, cardFacts, note }) {
   const finder = teamFinder(cardFacts.teams);
-  return gameCards({ task: 'recap', posts, cardFacts, finder, note }, (game, post, rest) => {
+  const awardsPosts = new Set(hasCoverFacts(cardFacts) ? posts.filter((post) => isAwardsPost(post, finder)) : []);
+  const otherPosts = posts.filter((post) => !awardsPosts.has(post));
+  const makeCover = (post, headline) => ({
+    kind: 'recap-cover',
+    post,
+    week: cardFacts.week,
+    leagueName: cardFacts.leagueName,
+    roundName: cardFacts.roundName,
+    lastRound: cardFacts.lastRound,
+    notFinal: cardFacts.notFinal,
+    headline,
+    games: coverGames(cardFacts).map(({ matchupId, bracket, tie, winnerRosterId, margin, teams }) => ({
+      matchupId,
+      bracket,
+      tie,
+      winnerRosterId,
+      margin,
+      teams: teams.map(({ rosterId, team, score }) => ({ rosterId, team, score })),
+    })),
+    byes: cardFacts.byes,
+    picks: cardFacts.picks,
+    placings: cardFacts.placings,
+    lastPlaceBattle: battleOf(cardFacts),
+  });
+
+  const cards = gameCards({ task: 'recap', posts: otherPosts, cardFacts, finder, note }, makeCover, (game, post, rest) => {
     const { headline, body, verdict } = readParts(rest, GAME_LABELS.recap);
     checkPart('headline', headline, LIMITS.recap.headline, post, note);
     checkPart('body', body, LIMITS.recap.body, post, note);
@@ -668,6 +825,9 @@ function recapCards({ posts, cardFacts, note }) {
       pick: game.pick,
     };
   });
+  if (!hasCoverFacts(cardFacts) || !cards.some((card) => card.kind === 'recap')) return cards;
+  const awards = awardsCard([...awardsPosts].at(-1), cardFacts, note);
+  return awards ? [...cards, awards] : cards;
 }
 
 /* ----------------------------------------------------------------- trades */

@@ -49,6 +49,7 @@ import {
 import { copyLeagueWorkspace, isLeagueWorkspace, requireLeagueWorkspace } from './workspace.mjs';
 import { describeFormat, hasFutureDraftCapital, UNDETECTABLE_LEAGUE } from './format.mjs';
 import { describeScoringSummary, describeUnmodelledScoring } from './scoringReport.mjs';
+import { describeLastPlace } from './lastPlace.mjs';
 import { describeEliminationLedger, describeProviderChops } from './eliminationReport.mjs';
 import { describeDraftOrder } from './rookieDraft.mjs';
 import { describeProspectBoard } from './prospectBoard.mjs';
@@ -504,6 +505,10 @@ async function commandDoctor(config) {
   for (const line of describeEliminationLedger(readEliminationLedger({ ...ctx, throughWeek: week }))) {
     say(`  ${line}`);
   }
+
+  // How the league decides last place, when it declares that (LAST_PLACE).
+  const lastPlace = describeLastPlace(config.lastPlace, { league, provider: providerDisplayName(league.provider) });
+  if (lastPlace) say(`  ${lastPlace}`);
 
   // The declared rookie draft order, for the formats where picks carry over.
   // Sleeper cannot report this rule, so doctor says plainly what was declared

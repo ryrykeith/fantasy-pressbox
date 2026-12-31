@@ -1,4 +1,6 @@
-import { projectPlayoffField } from './playoffField.mjs';
+import { byScore, lastPlaceGame, movedTheOtherWay } from './lastPlaceGame.mjs';
+import { settlesByTotalPoints } from './lastPlaceBattle.mjs';
+import { isRegularSeasonOver, projectPlayoffField } from './playoffField.mjs';
 
 /**
  * One playoff week, read off the league's brackets: which games are played,
@@ -12,6 +14,8 @@ import { projectPlayoffField } from './playoffField.mjs';
  * scored more or the team that advanced (docs/sleeper-data.md, "Playoff
  * brackets"), so nothing here calls it a consolation bracket or a toilet bowl.
  * A place comes from a field Sleeper does not document (`p`), and says so.
+ * The one exception is a league that declared its losers bracket decides last
+ * place (`lastPlace`): src/analysis/lastPlaceGame.mjs finds that game.
  */
 
 /** Round names counted back from the last round of the winners bracket. */
@@ -26,6 +30,13 @@ const LOSERS_STAKES_UNKNOWN =
   "What a losers-bracket game decides is not known: Sleeper does not document whether a losers-bracket row's w " +
   'is the team that scored more or the team that advanced, so neither winning nor losing one can be said to ' +
   'move a team up, down or out.';
+
+const LOSERS_STAKES_DECLARED =
+  'What a losers-bracket game decides is known only where its stakes say so, from the rule the league declared for ' +
+  'last place. Sleeper reports no such rule. What any other losers-bracket game decides is not known.';
+
+const LOSERS_DO_NOT_DECIDE_LAST =
+  "No losers-bracket game decides last place in this league: two teams' total points over the playoff weeks do.";
 
 const PLACE_UNDOCUMENTED =
   'The place a game decides comes from a field Sleeper does not document (p). It has matched the bracket ' +
@@ -114,6 +125,20 @@ function seedsFor({ league, teams, brackets, unknowns }) {
   return seeds;
 }
 
+/**
+ * The league's two lowest seeds, the better one first, for a league that
+ * settles last place by their total points: `{ teams }`, or `{ unavailable }`
+ * when the seeds cannot be trusted (`whyNoSeeds`) or are not final yet.
+ */
+function bottomTwoOf({ league, teams, seeds, whyNoSeeds }) {
+  if (!seeds) return { unavailable: whyNoSeeds };
+  if (!isRegularSeasonOver(league)) {
+    return { unavailable: 'The last regular-season week is not scored yet, so the final seeds are not known.' };
+  }
+  const lowest = [...teams].sort((a, b) => seeds.get(a.rosterId) - seeds.get(b.rosterId)).slice(-2);
+  return { teams: lowest.map(({ rosterId, name }) => ({ rosterId, name, seed: seeds.get(rosterId) })) };
+}
+
 function rosterIdsIn(games) {
   return (games ?? []).flatMap((game) => game.slots.map((slot) => slot.rosterId)).filter(Number.isInteger);
 }
@@ -125,6 +150,7 @@ function rosterIdsIn(games) {
  * @param {number} input.week
  * @param {object[]} input.teams    Teams with rosterId, name, record, seasonPointsFor
  * @param {object[]} input.rosters  this week's WeekData rosters (rosterId, pairingKey)
+ * @param {string|null} input.lastPlace  config.lastPlace: how the league declared last place is decided
  *
  * @returns `{ unavailable }` naming why there is no bracket week (before the
  *   playoffs, a round of more than one week, no bracket saved, past the last
@@ -134,9 +160,14 @@ function rosterIdsIn(games) {
  *   games      every bracket game this week: { bracket, round, match,
  *              matchupId, teams: [{ rosterId, name, seed }], stakes }. A
  *              winners game's stakes are { label, decides: 'advance' |
- *              'place', place?, eliminates }; a losers game's are 'unknown'
+ *              'place', place?, eliminates }; a losers game's are 'unknown',
+ *              except under a declared lastPlace: the deciding game's are
+ *              { label: 'last place', decides: 'lastPlace', eliminates }, and an
+ *              earlier one on the way to it { label: null, decides:
+ *              'towardLastPlace', nextDecides, eliminates }, nextDecides when
+ *              the game it leads to is the deciding one
  *   byes       teams with no game this week that a later row names directly:
- *              { rosterId, name, seed, bracket, round, match, opponent }
+ *              { rosterId, name, seed, bracket, round, match, label?, opponent }
  *   waiting    per game, whom it sends where next: winners games as
  *              { winner, loser }, losers games as Sleeper's routes { w, l };
  *              each a { round, match, label?, opponent } or null
@@ -145,6 +176,11 @@ function rosterIdsIn(games) {
  *   undecided  teams in no game this week that may still fill a slot Sleeper
  *              has not filled (slot.from set, no roster yet): neither waiting
  *              nor out, and said so in `unknowns`
+ *   lastPlace  { advances: 'lower' | 'higher' }, only when the league declared a
+ *              losers-bracket rule and the bracket shows which game decides it
+ *   bottomTwo  { teams: [{ rosterId, name, seed }, ...] }, the two lowest seeds,
+ *              or { unavailable }; only when the league declared that their
+ *              total points decide last place (lastPlaceBattle.mjs)
  *   unknowns   what could not be worked out or is not known, in words
  *
  * `opponent` is `{ rosterId, name, seed }` once a slot is filled, else
@@ -152,7 +188,7 @@ function rosterIdsIn(games) {
  * filled from. A losers-bracket slot's text names only the two teams it can
  * be ("one of A or B"), because what decides which is not known.
  */
-export function bracketWeek({ brackets, league, week, teams = [], rosters = [] }) {
+export function bracketWeek({ brackets, league, week, teams = [], rosters = [], lastPlace = null }) {
   const why = whyNoBracketWeek({ brackets, league, week });
   if (why) return { unavailable: why };
 
@@ -162,8 +198,14 @@ export function bracketWeek({ brackets, league, week, teams = [], rosters = [] }
   if (!brackets.losers) unknowns.push(`No losers bracket was saved with week ${week}; only the winners bracket is reported.`);
 
   const byBracket = { winners: brackets.winners, losers: brackets.losers ?? [] };
+  const deciding = lastPlaceGame(brackets.losers, lastPlace);
   const teamsById = new Map(teams.map((team) => [team.rosterId, team]));
-  const seeds = seedsFor({ league, teams, brackets: byBracket, unknowns });
+  const seedUnknowns = [];
+  const seeds = seedsFor({ league, teams, brackets: byBracket, unknowns: seedUnknowns });
+  unknowns.push(...seedUnknowns);
+  const bottomTwo = settlesByTotalPoints(lastPlace)
+    ? bottomTwoOf({ league, teams, seeds, whyNoSeeds: seedUnknowns[0] })
+    : null;
 
   const teamOf = (rosterId) => {
     if (!teamsById.has(rosterId)) unknowns.push(`The bracket names roster ${rosterId}, which is not a team in the league.`);
@@ -191,7 +233,12 @@ export function bracketWeek({ brackets, league, week, teams = [], rosters = [] }
   };
 
   const stakesOf = (game) => {
-    if (game.bracket === 'losers') return 'unknown';
+    if (game.bracket === 'losers') {
+      if (game.match === deciding?.match) return { label: 'last place', decides: 'lastPlace', eliminates: false };
+      const leadsTo = deciding?.leadsTo.get(game.match);
+      if (leadsTo === undefined) return 'unknown';
+      return { label: null, decides: 'towardLastPlace', nextDecides: leadsTo === deciding.match, eliminates: false };
+    }
     if (game.place !== null) {
       return { label: placeName(game.place), decides: 'place', place: game.place, eliminates: false };
     }
@@ -270,7 +317,7 @@ export function bracketWeek({ brackets, league, week, teams = [], rosters = [] }
           bracket,
           round: game.round,
           match: game.match,
-          ...(bracket === 'winners' ? { label: labelOf(game) } : {}),
+          ...(bracket === 'winners' ? { label: labelOf(game) } : game.match === deciding?.match ? { label: 'last place' } : {}),
           opponent: other ? describeSlot(other, bracket) : null,
         });
       });
@@ -316,11 +363,12 @@ export function bracketWeek({ brackets, league, week, teams = [], rosters = [] }
   }
 
   if (games.some((game) => game.bracket === 'losers') || byes.some((bye) => bye.bracket === 'losers')) {
-    unknowns.push(LOSERS_STAKES_UNKNOWN);
+    unknowns.push(deciding ? LOSERS_STAKES_DECLARED : LOSERS_STAKES_UNKNOWN);
+    if (bottomTwo?.teams) unknowns.push(LOSERS_DO_NOT_DECIDE_LAST);
   }
   const losersByes = byes.filter((bye) => bye.bracket === 'losers');
   if (losersByes.length && seeds) {
-    unknowns.push(describeLosersByes(losersByes, byBracket.losers, seeds));
+    unknowns.push(describeLosersByes(losersByes, byBracket.losers, seeds, deciding?.advances));
   }
   if (byBracket.winners.some((game) => game.place !== null && game.round >= round)) unknowns.push(PLACE_UNDOCUMENTED);
 
@@ -333,6 +381,8 @@ export function bracketWeek({ brackets, league, week, teams = [], rosters = [] }
     waiting,
     eliminated,
     undecided,
+    ...(deciding ? { lastPlace: { advances: deciding.advances } } : {}),
+    ...(bottomTwo ? { bottomTwo } : {}),
     unknowns: [...new Set(unknowns)],
   };
 }
@@ -351,10 +401,13 @@ export function bracketWeek({ brackets, league, week, teams = [], rosters = [] }
  * `unknowns`; a tie with no w, or a game without both scores and no w, has no
  * result. A losers-bracket game is reported by its scores only: its w is not
  * read as a result (see LOSERS_STAKES_UNKNOWN), and its next pairing is named
- * only once Sleeper fills it.
+ * only once Sleeper fills it. Under a declared `lastPlace` a game that decides
+ * last place, or leads there, also gets an `outcome` by its scores.
  *
  * @param {object} input   as bracketWeek's, plus
  * @param {Map<number, number>|object} input.points  this week's points by roster id
+ * @param {Set<number>} input.unreported  rosters whose score the provider did not
+ *        report, which `points` may hold as 0; read only for an `outcome`
  *
  * @returns `{ unavailable }` as bracketWeek, else:
  *
@@ -362,7 +415,10 @@ export function bracketWeek({ brackets, league, week, teams = [], rosters = [] }
  *   games      bracketWeek's games with each side's `points`, and for a
  *              winners game `result: { winner, loser, decidedBy: 'sleeper' |
  *              'scores' | null, byScores? }` (byScores: the side the scores
- *              had ahead, when Sleeper's w disagrees). Losers games get no result
+ *              had ahead, when Sleeper's w disagrees). Losers games get no result;
+ *              one with known stakes gets `outcome: { lower, higher }`, or
+ *              `{ unknown: 'notFinal' | 'missing' | 'tie' | 'disagrees' }`,
+ *              'disagrees' when Sleeper sent the other scorer on
  *   waiting    bracketWeek's, over the filled bracket
  *   byes       bracketWeek's, over the filled bracket: each opponent is a team
  *              once this week has decided it
@@ -379,7 +435,16 @@ export function bracketWeek({ brackets, league, week, teams = [], rosters = [] }
  *              its result and earlier rounds' from Sleeper's recorded w and l
  *   unknowns   what could not be worked out or is not known, in words
  */
-export function bracketResults({ brackets, league, week, teams = [], rosters = [], points = {} }) {
+export function bracketResults({
+  brackets,
+  league,
+  week,
+  teams = [],
+  rosters = [],
+  points = {},
+  unreported = new Set(),
+  lastPlace = null,
+}) {
   const why = whyNoBracketWeek({ brackets, league, week });
   if (why) return { unavailable: why };
 
@@ -463,11 +528,30 @@ export function bracketResults({ brackets, league, week, teams = [], rosters = [
         };
   const filled = { winners: brackets.winners.map(fill), losers: brackets.losers };
 
-  const current = bracketWeek({ brackets: filled, league, week, teams, rosters });
+  const current = bracketWeek({ brackets: filled, league, week, teams, rosters, lastPlace });
+
+  /** How a game that has to do with last place came out, by its scores and never by Sleeper's w or l. */
+  const outcomeOf = (game) => {
+    if (!final) return { unknown: 'notFinal' };
+    const reportedScoreOf = (rosterId) => (unreported.has(rosterId) ? null : scoreOf(rosterId));
+    const row = brackets.losers.find((entry) => entry.match === game.match);
+    const scored = byScore(row, reportedScoreOf);
+    if (!scored) {
+      const known = row.slots.every((slot) => Number.isInteger(slot.rosterId) && reportedScoreOf(slot.rosterId) !== null);
+      return { unknown: known ? 'tie' : 'missing' };
+    }
+    if (movedTheOtherWay({ losers: brackets.losers, row, advances: current.lastPlace.advances, scoreOf: reportedScoreOf })) {
+      return { unknown: 'disagrees' };
+    }
+    const sideOf = (rosterId) => game.teams.find((side) => side?.rosterId === rosterId);
+    return { lower: sideOf(scored.lower), higher: sideOf(scored.higher) };
+  };
   const withPoints = (side) => (Number.isInteger(side?.rosterId) ? { ...side, points: scoreOf(side.rosterId) } : side);
   const games = current.games.map((game) => {
     const sides = game.teams.map(withPoints);
-    if (game.bracket === 'losers') return { ...game, teams: sides };
+    if (game.bracket === 'losers') {
+      return { ...game, teams: sides, ...(game.stakes === 'unknown' ? {} : { outcome: outcomeOf(game) }) };
+    }
     const outcome = outcomes.get(game.match) ?? { winner: null, loser: null, decidedBy: null };
     const sideOf = (rosterId) => sides.find((side) => side?.rosterId === rosterId) ?? null;
     return {
@@ -492,7 +576,7 @@ export function bracketResults({ brackets, league, week, teams = [], rosters = [
         .filter((row) => row.round === round + 1 && row.slots.every((slot) => Number.isInteger(slot.rosterId)))
         .flatMap((row) => row.slots.map((slot) => ({ rosterId: slot.rosterId, pairingKey: `${bracket} ${row.match}` }))),
     );
-    const ahead = bracketWeek({ brackets: filled, league, week: week + 1, teams, rosters: standIn });
+    const ahead = bracketWeek({ brackets: filled, league, week: week + 1, teams, rosters: standIn, lastPlace });
     next = {
       round: ahead.round,
       roundName: ahead.roundName,
@@ -565,6 +649,8 @@ export function bracketResults({ brackets, league, week, teams = [], rosters = [
       (team, index, all) => all.findIndex((other) => other.rosterId === team.rosterId) === index,
     ),
     placings,
+    ...(current.lastPlace ? { lastPlace: current.lastPlace } : {}),
+    ...(current.bottomTwo ? { bottomTwo: current.bottomTwo } : {}),
     unknowns: [...new Set([...current.unknowns, ...unknowns, ...nextUnknowns])],
   };
 }
@@ -592,15 +678,22 @@ function slotCandidates(rows, slot, seen) {
 /**
  * Which way the losers bracket's byes lean, stated without a conclusion:
  * the lowest seeds getting them fits a bracket where losing advances, and
- * the highest fits one where winning does, but Sleeper says neither.
+ * the highest fits one where winning does, but Sleeper says neither. Where
+ * the league declared which it is (`advances`), that is said instead.
  */
-function describeLosersByes(losersByes, losers, seeds) {
+function describeLosersByes(losersByes, losers, seeds, advances = null) {
   const byeSeeds = losersByes.map((bye) => bye.seed).sort((a, b) => a - b);
   const bracketSeeds = [...new Set(rosterIdsIn(losers).map((id) => seeds.get(id)))].sort((a, b) => a - b);
   const list = byeSeeds.join(' and ');
   const lowest = bracketSeeds.slice(-byeSeeds.length).join(',') === byeSeeds.join(',');
   const highest = bracketSeeds.slice(0, byeSeeds.length).join(',') === byeSeeds.join(',');
   const lean = lowest ? `the lowest ${byeSeeds.length} seeds in it` : highest ? `the highest ${byeSeeds.length} seeds in it` : null;
+  if (advances) {
+    return (
+      `Sleeper gave the losers bracket's byes to seeds ${list}${lean ? `, ${lean}` : ''}. It does not say how teams ` +
+      `move on there: the league declared that the team that scores ${advances === 'lower' ? 'less' : 'more'} does.`
+    );
+  }
   return (
     `Sleeper gave the losers bracket's byes to seeds ${list}${lean ? `, ${lean}` : ''}. That does not settle ` +
     'whether its teams advance by winning or by losing, and nothing here assumes either.'

@@ -107,9 +107,19 @@ WEEK <n> PREVIEW • 1/8
    avoid 0-2, a take of yours that has already aged badly.
 <!-- end length -->
 <!-- length: short -->
-1. **Opening.** Two to four sentences on the one storyline that actually
-   matters this week — a rematch, an unbeaten team, someone trying to avoid
-   0-2, a take of yours that has already aged badly.
+1. **Opening.** A line beginning `HEADLINE:` comes first, then a body: two to
+   four sentences on the one storyline that actually matters this week — a
+   rematch, an unbeaten team, someone trying to avoid 0-2, a take of yours that
+   has already aged badly. The headline names no result for this week's games.
+<!-- if: weekUnderway -->
+   The week has begun, so the headline goes by the points so far: nobody has won
+   or lost.
+<!-- end if -->
+<!-- if: previousWeekNotFinal -->
+   Last week is not final: the headline calls its scores "so far" or leaves them
+   out.
+<!-- end if -->
+   Everything else the opening is asked to say goes in the body.
 <!-- end length -->
 2-7. **One post per matchup.** Order them from least to most interesting so
    the best game lands late.
@@ -161,7 +171,17 @@ Then, in prose and in this order:
 <!-- length: short -->
 Then a body, a line beginning `WATCH:` and a line beginning `PREDICTION:`.
 
-These are short posts with a fixed layout. Every matchup post looks like this:
+These are short posts with a fixed layout. The opening looks like this:
+
+```
+WEEK <n> PREVIEW • 1/8
+
+HEADLINE: <one line>
+
+<body>
+```
+
+Every matchup post looks like this:
 
 ```
 WEEK <n> PREVIEW • 2/8
@@ -184,15 +204,16 @@ PREDICTION: <both teams and a projected score>
 
 | Part | Aim for | Never more than |
 |---|---|---|
-| Body | 140 characters | 170 characters |
+| `HEADLINE:` in the opening | 60 characters | 70 characters |
+| Body of a matchup post | 140 characters | 170 characters |
 
-- Count spaces, punctuation and emoji. Write to the first number; the second is
-  a hard limit.
+- Count spaces, punctuation and emoji, but not the label itself. Write to the
+  first number; the second is a hard limit.
 - A label starts its own line, spelled exactly as above, and its text ends with
   that line. Leave a blank line between parts.
-- The body is one or two sentences making one argument: the best single reason
-  this game goes the way you say, or the one thing the underdog needs. Do not
-  walk through both teams' last week.
+- A matchup post's body is one or two sentences making one argument: the best
+  single reason this game goes the way you say, or the one thing the underdog
+  needs. Do not walk through both teams' last week.
 <!-- if: not bestBall -->
 - `WATCH:` gives the one player on each side who decides this game,
   named only from the two teams' `starters`, in the order the header lists the
@@ -217,8 +238,8 @@ PREDICTION: <both teams and a projected score>
   in only if it fits.
 - Never drop the words that keep a fact true, such as "so far" or the weeks a
   record covers. If they do not fit, leave the fact out.
-- The limit is for matchup posts. Keep the opening, any byes post and the picks
-  post brief, but say in them what the sections here ask for.
+- The opening's body, any byes post and the picks post have no limit of their
+  own. Keep them brief, but say in them what the sections here ask for.
 <!-- end length -->
 
 Predictions are not optional and not hedged. Pick a winner. You will be graded
@@ -276,6 +297,7 @@ where one is known.
   from `bracket.byes`: the team, its seed, and its next game from
   `waitsFor`. A team on a bye has no game this week. Do not preview it as if
   it had one, and make no pick for it.
+<!-- if: not lastPlaceGame and not lastPlaceBattle -->
 - **Losers-bracket games get their own section**, after the winners
   bracket, under a header that calls them the losers bracket. They are not
   playoff games. Never call them that, and never mix them in with the winners
@@ -284,6 +306,51 @@ where one is known.
   edge and why. Do not say what winning or losing one earns, avoids or risks.
   Do not call the bracket a consolation bracket or a toilet bowl, and do not
   say a team is playing for pride, for a pick or to avoid last place.
+<!-- end if -->
+<!-- if: lastPlaceGame -->
+- **Losers-bracket games get their own section**, after the winners
+  bracket, under a header that calls them the losers bracket. They are not
+  playoff games. Never call them that, and never mix them in with the winners
+  bracket. Do not call the bracket a consolation bracket or a toilet bowl, and
+  do not say a team is playing for pride or for a pick.
+- **This league's losers bracket decides last place.** That is the league's own
+  rule, in `lastPlaceGame`; do not present it as something Sleeper reports.
+  - The game whose `round` is `last-place game` decides it. Call it that, and
+    say that the lower scorer finishes last.
+  - Where another game's `stakes` say which scorer goes on toward that game,
+    say so.
+  - When a game's `stakes` is `unknown`, preview it as a game between two
+    teams: who has the edge and why. Do not say what winning or losing it
+    earns, avoids or risks.
+<!-- end if -->
+<!-- if: lastPlaceBattle -->
+- **Losers-bracket games get their own section**, after the winners
+  bracket, under a header that calls them the losers bracket. They are not
+  playoff games. Never call them that, and never mix them in with the winners
+  bracket. Their `stakes` is `unknown`, and the `losersBracketStakes` entry in
+  `unavailable` says why. Preview them as games between two teams: who has the
+  edge and why. Do not say what winning or losing one earns, avoids or risks.
+  Do not call the bracket a consolation bracket or a toilet bowl, and do not
+  say a team is playing for pride or for a pick.
+- **Two teams' total points decide last place in this league.** That is the
+  league's own rule, in `lastPlaceBattle`; do not present it as something
+  Sleeper reports. Say in one line what the battle is, then where it stands from
+  `standing`, and what this week can change from `stillToCome`.
+  - Print the totals as written, and work out none yourself. Where `totalPoints`
+    is null there is no total: never call it 0.
+  - No game decides last place on its own, and nobody has finished last yet.
+  - **When `meetThisWeek` is `true`**, it goes in the post of the game between
+    the two, ahead of anything else in the body. Say there that the totals
+    decide it, not the game alone.
+  - **When `meetThisWeek` is `false`**, it gets a short post of its own, right
+    after the losers-bracket games. The first line after the edition header is
+    `LAST-PLACE BATTLE` and nothing else; then two or three sentences. Give that
+    post no `HEADLINE:`, `WATCH:`, `KEY QUESTION:`, `PREDICTION:` or `VERDICT:`
+    line. It counts in `x/total`.
+  - Either team still gets its own game post or byes line. A team on a bye, or
+    listed as out, still scores toward its total.
+  - Make no pick for the battle, and put nothing about it in the JSON block.
+<!-- end if -->
 - **`bracket.eliminated`** lists the teams whose season is over. Mention them
   at most in passing. They have no game.
 - **`bracket.unknowns`** lists what is not known about this bracket. Claim

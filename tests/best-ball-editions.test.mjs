@@ -268,10 +268,18 @@ test('an unsettled week\'s games and awards name a leader and a trailer, and the
   // Settled, the same facts keep the names they always had, in the same order.
   assert.deepEqual(Object.keys(settled.context.thisWeek.games[0]), ['winner', 'loser', 'margin', 'teams']);
   assert.equal(settled.context.thisWeek.awardFacts, settled.weekAnalysis.awards);
-  // The analysis and the image cards do not change with the words.
+  // The analysis and the image cards do not change with the words, except that
+  // the card facts say the week is not final and nobody has lost yet.
   assert.equal(unsettled.weekAnalysis.games[0].winner, 'Punt Intended');
   assert.deepEqual(unsettled.weekAnalysis.awards, settled.weekAnalysis.awards);
-  assert.deepEqual(unsettled.cardFacts, settled.cardFacts);
+  assert.ok(unsettled.cardFacts.awards.some((award) => award.key === 'highestTrailingScore'));
+  assert.deepEqual(unsettled.cardFacts, {
+    ...settled.cardFacts,
+    notFinal: true,
+    awards: settled.cardFacts.awards.map((award) =>
+      award.key === 'highestLosingScore' ? { ...award, key: 'highestTrailingScore' } : award,
+    ),
+  });
 });
 
 test('level, or with a score not known, an unsettled game has no leader and no trailer', () => {

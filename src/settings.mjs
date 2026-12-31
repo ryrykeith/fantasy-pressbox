@@ -1071,6 +1071,32 @@ export function parseLeagueFirstSeason(value, { source = `${LEAGUE_FIRST_SEASON_
   );
 }
 
+/** The .env key that declares how the league decides last place, which no provider reports. */
+export const LAST_PLACE_KEY = 'LAST_PLACE';
+
+/** The ways a league can decide last place. */
+export const LAST_PLACE_VALUES = Object.freeze([
+  'losers-bracket-lower-score-advances',
+  'losers-bracket-higher-score-advances',
+  'bottom-two-total-points',
+]);
+
+/**
+ * Reads LAST_PLACE, or refuses it: one of LAST_PLACE_VALUES, or null when
+ * absent or empty (nothing is said about last place). The refusal does not
+ * quote the value.
+ */
+export function parseLastPlace(value, { source = `${LAST_PLACE_KEY} in .env` } = {}) {
+  const text = value === undefined || value === null ? '' : String(value).trim().toLowerCase();
+  if (text === '') return null;
+  if (LAST_PLACE_VALUES.includes(text)) return text;
+  throw new Error(
+    `${source} is not a way to decide last place.\n\n` +
+      `Set ${LAST_PLACE_KEY} to one of: ${LAST_PLACE_VALUES.join(', ')}.\n\n` +
+      'Or remove the line, and nothing is said about last place.',
+  );
+}
+
 /**
  * Which league a folder's .env names, without its secrets:
  * `{ provider, id, season, route }`.

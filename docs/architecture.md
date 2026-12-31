@@ -112,8 +112,8 @@ or between machines. `export-league [file]` writes one from a league folder
 the website uses.
 
 This is the current shape, version 2. A file is **written at the lowest version
-that can hold it**: with `league.seasonIds` empty it is written as version 1,
-which is this shape without the `seasonIds` key. In memory a file is always at
+that can hold it**: with `league.seasonIds` empty and no `settings.lastPlace` it
+is written as version 1, which is this shape without those keys. In memory a file is always at
 the current version, with `seasonIds` present.
 
 ```json
@@ -165,7 +165,9 @@ the current version, with `seasonIds` present.
   `firstSeason` (`LEAGUE_FIRST_SEASON`, a year; optional in the file, so a
   file written before it existed reads it as null, and not in the required
   settings keys; the cached season chain in `data/league-history/` stays out
-  of the file), `espnRoute` (`ESPN_ROUTE`), `tone` (`PRESSBOX_TONE`, else `tone` in
+  of the file), `lastPlace` (`LAST_PLACE`, one of `LAST_PLACE_VALUES`; the one
+  setting whose key is left out, not null, when it is off), `espnRoute`
+  (`ESPN_ROUTE`), `tone` (`PRESSBOX_TONE`, else `tone` in
   `editorial.yml`), `maxChars` (`POST_MAX_LENGTH`, else
   `SLEEPER_POST_MAX_LENGTH`, else `editorial.yml`), and `rankEmoji`:
   `none` when emoji are off (`INCLUDE_EMOJI`), `custom` with the table when
@@ -196,9 +198,9 @@ the current version, with `seasonIds` present.
   version 1 had no `league.seasonIds`, so it reads as an empty map. The JSON is read with `parseJsonSafely` at
   `LEAGUE_JSON_LIMITS`.
 - **Older packages.** A package that reads only version 1 (0.6.1 and older) can
-  open a file that names no earlier season's league ID, however many seasons it
-  holds, because that file is written as version 1. It refuses a file that names
-  one, which is version 2. `serializeLeagueFile` picks the version
+  open a file that names no earlier season's league ID and has no `lastPlace`,
+  however many seasons it holds, because that file is written as version 1. It
+  refuses a file with either, which is version 2. `serializeLeagueFile` picks the version
   (`atLowestVersion`) and never drops a value to reach a lower one. A new key or
   kind of history needs a version above 1, is left out while empty or unset, and
   only a file that holds it is written at that version.
@@ -350,7 +352,9 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/analysis/byeExposure.mjs` | The bye-week table (`parseByeWeekTable`), `byeWeekFor` and `upcomingByeExposure` |
 | `src/analysis/standings.mjs` | Current seeds and standings order: wins (a tie is half a win), then points-for. `formatRecord` is how every record is printed: wins-losses, with -ties only when there are any. No `node:` imports |
 | `src/analysis/playoffField.mjs` | The projected playoff field and the bubble that decides it |
-| `src/analysis/bracket.mjs` | One playoff week off the saved brackets (`bracketWeek`): each game's seeds, matchup id and stakes, byes and whom they wait for, where each game sends its teams next, who is out, and what is not known. One week per round only (`playoffRoundType` 0); a losers-bracket game's stakes are `unknown`. Pure, no `node:` imports |
+| `src/analysis/bracket.mjs` | One playoff week off the saved brackets (`bracketWeek`): each game's seeds, matchup id and stakes, byes and whom they wait for, where each game sends its teams next, who is out, and what is not known. One week per round only (`playoffRoundType` 0); a losers-bracket game's stakes are `unknown`, unless the league declared that the bracket decides last place. Pure, no `node:` imports |
+| `src/analysis/lastPlaceBattle.mjs` | The total-points battle for last place (`LAST_PLACE=bottom-two-total-points`): the two lowest seeds' totals over the playoff weeks, byes counted, who is behind, whether it is decided, and which week or score is missing. Pure, no `node:` imports |
+| `src/analysis/lastPlaceGame.mjs` | Which losers-bracket game decides last place and which games lead to it, from the bracket's shape and the declared direction (`LAST_PLACE`), and whether a filled round shows the other scorer moved on. Pure, no `node:` imports |
 | `src/rivalries.mjs` | The declared rivalries (`config/rivalries.yml`): parsing, limits through the safe-input rules, and each team resolved to a roster id through `src/teamIdentity.mjs`. No `node:` imports |
 | `src/analysis/rivalry.mjs` | Two teams' head-to-head record from saved snapshots across every saved season, read through the store: record, total points, last meeting, streak and biggest margin, matched by roster id. Counts only settled weeks with both teams' sides saved, says which seasons and weeks that covers, names the seasons it does not, and is `unavailable` ("no meeting saved"), never 0-0, without a meeting. Pure, no `node:` imports |
 | `src/tankWatch.mjs` | The tank-watch edition: its refusals (dynasty only, declared rule, start week) and the race/stakes/cliff/movement view of the projected draft order |
@@ -361,6 +365,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/fantasycalc/client.mjs` | FantasyCalc trade values: query from the league's format and scoring, fetch, normalize. FantasyCalc field names stop here, as Sleeper's stop at `src/sleeper/` |
 | `src/eliminationReport.mjs` | The elimination ledger as `doctor` prints it |
 | `src/scoringReport.mjs` | The scoring-profile lines `doctor` prints |
+| `src/lastPlace.mjs` | How a league decides last place (`LAST_PLACE`), as the line `doctor` prints. No `node:` imports |
 | `src/inspect.mjs` | `inspectLeague` and `inspectLeagueFile`: one status report for `doctor` and the website. `format.detected` can be `guillotine` (a league Sleeper runs as Chopped); with nothing declared, the weekly editions are then the survival ones. `league.bestBall` is the provider's answer now, else the newest saved week's, else null. No `node:` imports |
 | `src/storeCore.mjs` | The store's methods (raw, snapshots, rankings, predictions, market values, tank watch, imported league, and each recorded edition's whole reply) over a back end, and `createMemoryStore`. No `node:` imports |
 | `src/leagueFile.mjs` | The league file: one versioned JSON file holding a league's history and settings, which the website and the CLI share ([The league file](#the-league-file)). Schema, validator, migration, the folder mapping both ways, and the stripping of people from saved ESPN pages. No `node:` imports |
@@ -379,8 +384,8 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/pipeline.mjs` | Opening the league, resolving and capturing a week, and the `read*` helpers over saved history |
 | `src/options.mjs` | `EDITIONS` and `OPTIONS`, the descriptors both surfaces read: each edition's command, formats, and whether it is recordable or forward-looking; each option's flag, values, default, help line, the editions it changes, and whether only the CLI offers it. `parseArgs` is built from them. No `node:` imports |
 | `src/edition.mjs` | The steps of an edition, shared by the CLI and the website: `prepareEdition` (every refusal, open, resolve the week, capture, build the context and the prompt), `openLeagueOnSurface` (the league opened for a surface: `refuseCliOnly` first, so off the command line an ESPN league on `ESPN_ROUTE=fetch` is refused before any client exists; the CLI passes `surface: 'cli'`, and `fantasy-pressbox/core` exports it as `openLeague`) and `recordEdition` (file a reply's machine-readable tail, then keep the whole reply). No `node:` imports, directly or through anything it imports |
-| `src/cardFacts.mjs` | `buildCardFacts`: what the image cards need and the prompt does not carry (roster ids, points per game, ranks, structured trade items, picks matched across renames), for rankings, previews, recaps and trade reports. Plain JSON that `prepareEdition` returns beside `context`; it never enters the prompt, and an unknown fact is null. No `node:` imports |
-| `src/replyCards.mjs` | `replyCards`: a short edition's reply read into image cards, with a note for each part it could not use. Rankings, previews, recaps and trade reports; every other edition is `unsupported`. A preview's or recap's post is matched to its game by both team names, and a post that is not about one game (opening, picks, awards, byes) gets no card and no note. A trade report's post is matched by its `TRADE` number and its teams, and its letter grade is the one value read from the prose. Words come from the reply, whole; numbers come from `cardFacts` and the reply's JSON block. The contract is `docs/plans/image-cards.md`. No `node:` imports |
+| `src/cardFacts.mjs` | `buildCardFacts`: what the image cards need and the prompt does not carry (roster ids, points per game, ranks, structured trade items, picks matched across renames, and for the cover and awards cards the playoff round, byes, placings, next round, the total-points battle for last place and each award's team), for rankings, previews, recaps and trade reports. Plain JSON that `prepareEdition` returns beside `context`; it never enters the prompt, and an unknown fact is null. No `node:` imports |
+| `src/replyCards.mjs` | `replyCards`: a short edition's reply read into image cards, with a note for each part it could not use. Rankings, previews, recaps and trade reports; every other edition is `unsupported`. A preview's or recap's post is matched to its game by both team names, and once one is, the opening makes a cover card and a recap's `AWARDS` post an awards card. A picks or byes post gets no card and no note. A trade report's post is matched by its `TRADE` number and its teams, and its letter grade is the one value read from the prose. Words come from the reply, whole; numbers come from `cardFacts` and the reply's JSON block. The contract is `docs/plans/image-cards.md`. No `node:` imports |
 | `src/cli.mjs` | Commands and human-facing output: finds the league folder, calls `prepareEdition`/`recordEdition`, writes files, and makes the optional AI call. `--help` is built from the descriptors |
 | `src/rooting.mjs` | The rooting report's platform-free half: `weightsFromOrder`, `buildRootingReport` and the written-down reasons a league is left out ([The rooting report](#the-rooting-report)). Pure, no `node:` imports, no prompt |
 | `src/sleeper/rooting.mjs` | The rooting report's Sleeper half: a person's leagues by username, one league's teams, and each counted league's matchup turned into `buildRootingReport`'s input. Reached through `src/providers.mjs` |
@@ -1347,10 +1352,19 @@ replyCards(reply, { task, context, cardFacts }) → { status, label, cards, note
   JSON block gives new ranks and predictions. A trade's letter grade is the only
   value read from the prose, so a wrong score in a post never becomes a score on
   a card. The card's text is still the writer's own.
+- **A preview or recap has to match the week first.** Its cover and awards cards
+  are made only when at least one post was matched to one of the week's games.
+  Otherwise last week's reply, pasted by mistake, would put its headline over
+  this week's scores. `cardFacts` saved before 0.7.0 gives neither card.
 - **`cardFacts` never enters the prompt.** It is plain JSON, so a caller can
   save it with `context` until the reply is pasted. It is null for an edition
   with no cards. A full or iMessage edition has it, but its reply is
   `unsupported`.
+- **An award's roster ids are kept beside it, not in it.** The award facts go
+  into the prompt as they are, so a week's analysis holds the ids apart, in
+  `awardRosterIds` (`computeAwardFacts` in `src/analysis/week.mjs`), and only
+  `cardFacts` reads them. Two teams that share a name each keep their own
+  award.
 - **Nothing is guessed or cut.** An unknown fact is null. A part that is
   missing, over its limit or not matched to a team comes back as a note, and
   text over a limit is returned whole.
@@ -1471,6 +1485,10 @@ back:
   the starters and top 5 bench players the snapshot holds;
 - a best ball week saved with lineup efficiency, potential points or the awards
   built on them is read without them (`withoutLineupJudgements`).
+
+A recap also works out `awardRosterIds` for a week saved before they were
+(`withAwardRosterIds`), from the names in that week's own analysis. A name two
+teams shared gives null.
 
 ### Best ball weeks
 

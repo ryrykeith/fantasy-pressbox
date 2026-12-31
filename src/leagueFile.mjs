@@ -9,8 +9,8 @@
  *     writtenBy: { package, version, surface },
  *     writtenAt,
  *     league: { provider, leagueId, seasonIds: { <season>: <league ID> } },
- *     settings: { displayName, format, season, week, firstSeason, espnRoute, tone,
- *                 roastIntensity, postFormat, maxChars, rankEmoji,
+ *     settings: { displayName, format, season, week, firstSeason, lastPlace?,
+ *                 espnRoute, tone, roastIntensity, postFormat, maxChars, rankEmoji,
  *                 editorial, rankings,
  *                 declared: { eliminations, rookieDraft, prospects, rivalries } },
  *     seasons: { <season>: { raw, import, snapshots, rankings, predictions,
@@ -18,9 +18,10 @@
  *   }
  *
  * A file is written at the lowest version that can hold it, so that older
- * releases can still open it. With `league.seasonIds` empty it is written as
- * version 1, which is this shape without that key; otherwise as version 2.
- * Read, either one is given at the current version, with `seasonIds` present.
+ * releases can still open it. With `league.seasonIds` empty and no
+ * `settings.lastPlace` it is written as version 1, which is this shape without
+ * those keys; otherwise as version 2. Read, either one is given at the current
+ * version, with `seasonIds` present.
  *
  * Its seasons mirror the store (src/storeCore.mjs) one to one: each history
  * kind is a store kind, and each entry is one file of it, named without
@@ -33,7 +34,9 @@
  * is not the current one, came from an ID that is not known.
  *
  * A setting is what the league folder declares, and null when it declares
- * nothing (the package's default applies). `editorial` and `rankings` are the
+ * nothing (the package's default applies). `lastPlace` alone is left out when
+ * it is not declared, because older releases refuse a key they do not know.
+ * `editorial` and `rankings` are the
  * league's own config/editorial.yml (less the keys the named settings carry)
  * and config/rankings.yml; `declared` holds config/guillotine.yml's
  * eliminations, config/rookie-draft.yml, every config/prospects.<year>.yml and
@@ -67,11 +70,14 @@ import { RIVALRIES_FILE, parseRivalryTable, rivalryTable } from './rivalries.mjs
 import { PROVIDER_NAMES, providerDisplayName } from './providers.mjs';
 import {
   ESPN_ROUTES,
+  LAST_PLACE_KEY,
+  LAST_PLACE_VALUES,
   LEAGUE_FIRST_SEASON_KEY,
   LEAGUE_ID_KEYS,
   firstSet,
   isSingleEmoji,
   leagueSettingsFromEnv,
+  parseLastPlace,
   parseLeagueFirstSeason,
   resolveRankingChoice,
   resolveSettings,
@@ -105,6 +111,7 @@ export const LEAGUE_FILE_ENV_KEYS = Object.freeze([
   'FANTASY_WEEK',
   'ESPN_ROUTE',
   LEAGUE_FIRST_SEASON_KEY,
+  LAST_PLACE_KEY,
 ]);
 
 const WEEK_NAME = /^week-(\d+)$/;
@@ -146,11 +153,11 @@ const SETTINGS_KEYS = [
   'declared',
 ];
 /**
- * Settings added after schemaVersion 1 shipped. A file may leave them out (they
- * read as null), so they are not in SETTINGS_KEYS: requiring them would make
- * every earlier file invalid.
+ * Settings added after schemaVersion 1 shipped. A file may leave them out
+ * (`firstSeason` then reads as null, and `lastPlace` stays out), so they are not
+ * in SETTINGS_KEYS: requiring them would make every earlier file invalid.
  */
-const OPTIONAL_SETTINGS_KEYS = ['firstSeason'];
+const OPTIONAL_SETTINGS_KEYS = ['firstSeason', 'lastPlace'];
 const DECLARED_KEYS = ['eliminations', 'rookieDraft', 'prospects', 'rivalries'];
 const POST_FORMATS = optionNamed('format').values;
 
@@ -322,6 +329,9 @@ function checkSettings(settings, league) {
     if (!Number.isInteger(settings.firstSeason) || settings.firstSeason < MIN_SEASON || settings.firstSeason > MAX_SEASON) {
       throw new LeagueFileError(`${field}.firstSeason`, `is not a season (a year from ${MIN_SEASON} to ${MAX_SEASON}, or null)`);
     }
+  }
+  if (settings.lastPlace !== undefined && settings.lastPlace !== null && !LAST_PLACE_VALUES.includes(settings.lastPlace)) {
+    throw new LeagueFileError(`${field}.lastPlace`, `must be one of ${LAST_PLACE_VALUES.join(', ')}, or left out`);
   }
   if (settings.espnRoute !== null) {
     if (league.provider !== 'espn') throw new LeagueFileError(`${field}.espnRoute`, 'is only for an ESPN league');
@@ -497,7 +507,7 @@ const MIGRATIONS = {
  */
 function atLowestVersion(file) {
   const { seasonIds, ...league } = file.league;
-  if (Object.keys(seasonIds).length > 0) return { ...file, schemaVersion: 2 };
+  if (Object.keys(seasonIds).length > 0 || file.settings.lastPlace !== undefined) return { ...file, schemaVersion: 2 };
   return { ...file, schemaVersion: 1, league };
 }
 
@@ -555,7 +565,9 @@ export function validateLeagueFile(value) {
   checkSeasonIds(file.league.seasonIds, { leagueId: file.league.leagueId, season: file.settings.season });
   checkSeasons(file.seasons);
 
-  const settings = { ...file.settings, firstSeason: file.settings.firstSeason ?? null };
+  // A null `lastPlace` is a setting switched off, so the key goes (atLowestVersion).
+  const { lastPlace = null, ...others } = file.settings;
+  const settings = { ...others, firstSeason: others.firstSeason ?? null, ...(lastPlace === null ? {} : { lastPlace }) };
   const seasons = {};
   for (const [season, kinds] of Object.entries(file.seasons)) {
     seasons[season] = Object.fromEntries(HISTORY.map(({ key }) => [key, kinds[key] ?? {}]));
@@ -831,6 +843,15 @@ function firstSeasonFromEnv(env) {
   }
 }
 
+/** LAST_PLACE from .env, or null when off; a value that is not one of LAST_PLACE_VALUES refuses the folder. */
+function lastPlaceFromEnv(env) {
+  try {
+    return parseLastPlace(firstSet(env, [LAST_PLACE_KEY]));
+  } catch (error) {
+    throw new LeagueFileError(null, error.message, { whole: true });
+  }
+}
+
 /** The named settings and the rest of editorial.yml, from the .env values and the parsed editorial.yml. */
 function settingsFromFolder(env, league, layers) {
   const editorial = isMap(layers.editorial) ? { ...layers.editorial } : {};
@@ -872,6 +893,7 @@ function settingsFromFolder(env, league, layers) {
     season: league.season,
     week: week === null ? null : envInteger('FANTASY_WEEK', week),
     firstSeason: firstSeasonFromEnv(env),
+    lastPlace: lastPlaceFromEnv(env),
     espnRoute: league.provider === 'espn' && firstSet(env, ['ESPN_ROUTE']) !== null ? league.route : null,
     tone,
     roastIntensity: named.roastIntensity,
@@ -1059,6 +1081,7 @@ export function workspaceFromLeagueFile(value) {
   if (settings.season !== null) env.push(envLine('LEAGUE_SEASON', settings.season));
   if (settings.week !== null) env.push(envLine('FANTASY_WEEK', settings.week));
   if (settings.firstSeason !== null) env.push(envLine(LEAGUE_FIRST_SEASON_KEY, settings.firstSeason));
+  if (settings.lastPlace !== undefined) env.push(envLine(LAST_PLACE_KEY, settings.lastPlace));
   if (settings.format !== null) env.push(envLine('LEAGUE_FORMAT', settings.format));
   if (settings.displayName !== null) env.push(envLine('LEAGUE_DISPLAY_NAME', settings.displayName));
   if (settings.espnRoute !== null) env.push(envLine('ESPN_ROUTE', settings.espnRoute));
