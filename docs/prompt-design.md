@@ -175,6 +175,16 @@ image card. The second number is the one `replyCards` checks (`LIMITS` in
 `src/replyCards.mjs`), so change the two together. Text over it gets a note and
 is never cut.
 
+**Some lines are there to be read back.** `replyCards` makes a cover card from
+the opening of a short recap or preview, and an awards card from a short recap's
+awards post, so those posts have labelled lines too. The opening starts with a
+`HEADLINE:` (asked for at 60, checked at 70). The awards post's first line after
+the edition header is `AWARDS` and nothing else, which is how the post is found,
+and its one closing sentence is a `VERDICT:` (50 and 60). The opening's body and
+the award lines have no limit, because no card shows them. The award lines still
+have to agree with the card, so the prompt says which number to print for bench
+pain: `pointsGained`, not the player's own `points`.
+
 **Full must stay unchanged.** `--length full` is the way back for a league that
 liked the longer posts, so it has to give the prompt they had.
 `tests/edition-length.test.mjs` compares its instructions byte for byte with
@@ -272,8 +282,8 @@ never meet in one prompt.
   `closestGame` has `leader` and `trailer` in place of `winner` and `loser`, null
   when level or not known, and `highestLosingScore` is `highestTrailingScore`.
   Only the context is renamed (`outcomeView` and `awardFactsView` in
-  `src/promptContext.mjs`): the analysis, the saved week and the image cards keep
-  their names.
+  `src/promptContext.mjs`): the analysis and the saved week keep their names. So do
+  the image cards, except that the awards card also says `highestTrailingScore`.
 - A guillotine team is out this week only when `eliminationHistory` says so.
   Until then it is the lowest so far, and it still counts in `survivorCount`.
 - `previousPredictions` keeps its fields. The recap says that `correct` and

@@ -5,31 +5,34 @@ also tagged `v<version>` with a GitHub release.
 
 ## Unreleased
 
-- **Added**: `cardFacts` for a preview or recap holds what the coming cover and
-  awards cards need: the playoff round, byes, placings and next round's games,
-  and for a recap whether the week is final, how the picks did, and each award
-  with its team's roster id.
-- **Added**: `replyCards` makes a cover card from the opening post of a short
-  recap (`recap-cover`) or preview (`preview-cover`), first in `cards`. It has
-  the headline and every game of the week, also one the reply skipped, with
-  playoff byes; a recap's also has how the picks did and the final placings. No
-  other card changes. A reply with no `HEADLINE:` in its opening gets its cover
-  with `headline` null and a `missing_label` note. One that matches none of the
-  week's games gets no cover, and neither does `cardFacts` saved by an earlier
-  version.
-- **Added**: `replyCards` makes a `recap-awards` card from the `AWARDS` post of a
-  short recap, last in `cards`: its verdict, every award with its team, value and
-  unit, and in the playoffs the next round's games. An awards post that lists two
-  opponents is never read as their game's post. One with no `VERDICT:` gets its
-  card with `verdict` null and a `missing_label` note. A recap with awards to
-  give and no `AWARDS` post gets that note and no awards card.
-- **Changed**: a short recap or preview opens with a `HEADLINE:` line, and a
-  short recap's awards post starts with an `AWARDS` line and closes with a
-  `VERDICT:` line. In a best ball week that is not final, they go by the scores
-  so far. The bench pain award's number is the points the swap would have
-  gained. Full-length and iMessage prompts are the same as before.
-  - `prompts/weekly-recap.md` and `prompts/weekly-preview.md` changed. A league
-    folder with its own copy of either keeps working, without the new lines.
+- **Changed**: short recaps and previews have new labelled lines. Both open with
+  a `HEADLINE:`. A recap's awards post starts with an `AWARDS` line and closes
+  with a `VERDICT:`, and its bench pain award gives the points the swap would
+  have gained. In a best ball week that is not final, a recap's new lines go by
+  the scores so far. Full-length and iMessage prompts are the same as before.
+  - Two shipped prompt files changed: `weekly-preview.md` and `weekly-recap.md`.
+    A league folder with its own copy of either keeps working, without the new
+    lines. To get them, copy the shipped file again and redo your edits.
+- **For people building on `fantasy-pressbox/core`**: `replyCards` makes three new
+  kinds of card. No existing kind, field or note code changed. The contract, with
+  a sample of each, is `docs/plans/image-cards.md`.
+  - **`recap-cover`** and **`preview-cover`** come first in `cards`. They have the
+    opening's headline and every game of the week, also one the reply skipped,
+    with the playoff round and byes. A recap's also has how the picks did and the
+    final placings.
+  - **`recap-awards`** comes last: the awards post's verdict, every award with its
+    team, value and unit, and in the playoffs the next round's games.
+  - **Ignore a card kind you do not know.** Later versions can add more.
+  - All three need at least one post matched to one of the week's games. Without
+    one, `status` is `none`.
+  - **`cardFacts` has new keys.** For a preview or recap: `roundName`,
+    `lastRound`, `gameLabels` and `byes`. For a recap also: `notFinal`, `picks`,
+    `placings`, `awards` and `nextRound`. `cardFacts` saved by an earlier version
+    gives the cards it gave before, and none of the new ones.
+  - **A reply written with an earlier version's prompt now gets `missing_label`
+    notes** for the lines it never had. Its cover has a null `headline`, and its
+    awards card a null `verdict`. With no `AWARDS` line there is no awards card.
+  - Load prompts and code from the same version.
 
 ## 0.6.1
 

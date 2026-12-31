@@ -760,7 +760,9 @@ fantasy-pressbox rankings --format imessage
 
 Power rankings, previews, recaps and trade reports are **short by default**: a
 brief paragraph for each team, game or side of a trade, with labelled lines such
-as `VERDICT:`. For the longer posts, add `--length full`:
+as `VERDICT:`. Rankings, previews and recaps open with a `HEADLINE:`, and a
+recap's awards post closes with a `VERDICT:`. For the longer posts, add
+`--length full`:
 
 ```bash
 fantasy-pressbox rankings --length full
@@ -1800,7 +1802,9 @@ league files, settings, edition preparation, prompt building and reply checks,
 so the same prompts can be built outside the CLI. It is the only path the
 package exports; `tests/core-purity.test.mjs` keeps it free of Node APIs.
 
-`replyCards` reads a short edition's reply into the data for image cards. See
+`replyCards` reads a short edition's reply into the data for image cards: a cover
+for rankings, previews and recaps, one for each team, game, trade and side of a
+trade, and one for a recap's awards. See
 [`docs/plans/image-cards.md`](docs/plans/image-cards.md).
 
 ### Design

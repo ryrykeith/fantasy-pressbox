@@ -290,7 +290,8 @@ No field was added, removed or renamed. What changes is what some hold:
 - **A recap card does not say that its week is not final.** One built before
   Sleeper settles the week still has a `winnerRosterId`, a `margin` and
   `topScorers`, all as they stood. Look for `context.weekNotFinal`, and label the
-  card "so far".
+  card "so far". From 0.7.0 the recap's cover and awards cards do say it, in
+  `notFinal` ([image-cards.md](plans/image-cards.md#cover-and-awards-cards)).
 - Trade cards and ranking cards are unchanged.
 
 Three notes are reworded, in any league. Their codes are the same:
@@ -384,7 +385,8 @@ fields below are only there when they apply.
 Those names change only in the context. The saved week's `analysis`, `cardFacts`,
 `replyCards` and `previousPredictions` keep their fields and values, so an
 unsettled recap card still has a `winnerRosterId`
-([above](#image-cards-cardfacts-and-replycards)).
+([above](#image-cards-cardfacts-and-replycards)). The `awards` added to `cardFacts`
+in 0.7.0 are the exception: they say `highestTrailingScore` too.
 
 **`unavailable` entries**
 

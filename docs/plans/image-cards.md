@@ -4,7 +4,7 @@ The contract between core and the website. Status: built and released in 0.5.0. 
 
 **Changed since the website accepted it: no field name and no shape.** [Clarified while building](#clarified-while-building) says when a field is null and what order things come in. The `rankings-cover` sample has new values, because the accepted one showed only two of its teams. Every sample is now compared with what `replyCards` returns, in the `tests/reply-cards*.test.mjs` files.
 
-**Added 2026-12-30, coming in 0.7.0: three card kinds, `recap-cover`, `recap-awards` and `preview-cover`.** They are not built yet, and the website has to accept them before release. Everything about them is marked "coming in 0.7.0": the new rows in section 2, [Cover and awards cards](#cover-and-awards-cards-coming-in-070) in section 3, and their three samples in section 6, which no test compares with `replyCards` yet. No existing kind, field or note code changes. Four things differ from the website's request:
+**Added in 0.7.0: three card kinds, `recap-cover`, `recap-awards` and `preview-cover`.** They are built, and the website has to accept them before that release. [Cover and awards cards](#cover-and-awards-cards) describes them, section 2 has their posts, and section 6 has a sample of each. No existing kind, field or note code changes. Four things differ from the website's request:
 
 - A cover or awards card needs at least one post matched to one of the week's games.
 - The opening and awards posts are found by stricter rules than "an unmatched post with a `HEADLINE:`".
@@ -39,29 +39,23 @@ Limits count characters the way `checkPosts` does: an emoji made of several code
 |---|---|---|
 | Rankings | Opening | `HEADLINE:` 70, then body |
 | | Each team | body 200, `VERDICT:` 60 |
-| Preview | Each game | body 170, `WATCH:`, `PREDICTION:` as now |
-| Recap | Each game | `HEADLINE:` 30, body 280, `VERDICT:` 60 |
+| Preview | Opening | `HEADLINE:` 70, then body |
+| | Each game | body 170, `WATCH:`, `PREDICTION:` as now |
+| Recap | Opening | `HEADLINE:` 70, then body |
+| | Each game | `HEADLINE:` 30, body 280, `VERDICT:` 60 |
+| | Awards | `AWARDS` line, the award lines, `VERDICT:` 60 |
 | Trade | Deal, first | `TRADE 1` line, one `<TEAM> GET:` line per side, `HEADLINE:` 30, `DECIDED BY:` 100, body 130, `WOULD CHANGE:` 90 |
 | | Each side | `TRADE 1` line, team line, `GRADE:`, `REASON:` 150, body 200, `VERDICT:` 60 |
 
 - Rankings have no tiers post in short.
 - Opening, awards and picks posts stay, shorter. The recap keeps the prediction record.
+- `AWARDS` stands alone on the first line after the edition header. The awards post's `VERDICT:` is its one closing sentence, not an extra one.
+- In a preview or recap, the opening's body, the award lines, and any picks or byes post have no limit here. They are not on a card and stay as text.
+- The labelled lines in a preview's or recap's opening, and in the awards post, are new in 0.7.0.
 - `WATCH: Sam Example / Al Placeholder` names one starter from each team, in the order the header lists them. A team with no lineup set is left out.
 - `KEY QUESTION:` is dropped from short previews.
 - The prompt asks for less than each limit, and replaces the longer list of what each post must cover.
 - The model decides both trade grades before writing the deal post, since that post now comes first.
-
-**Coming in 0.7.0.** Three more posts get labelled parts:
-
-| Edition | Post | Parts |
-|---|---|---|
-| Recap | Opening | `HEADLINE:` 70 (the prompt asks for 60), then body as now |
-| Recap | Awards | an `AWARDS` line, the award lines, `VERDICT:` 60 (the prompt asks for 50) |
-| Preview | Opening | `HEADLINE:` 70 (the prompt asks for 60), then body as now |
-
-- `AWARDS` stands alone on the first line after the edition header. `VERDICT:` is the post's one closing sentence, not an extra one.
-- The opening's body and the award lines have no limit here and are not on the card. They stay as text.
-- Full-length and iMessage prompts do not change.
 
 ## 3. Export
 
@@ -71,7 +65,7 @@ replyCards(reply, { task, context, cardFacts })
 ```
 
 - Pure and browser-safe. Keep `context` and `cardFacts` from `prepareEdition` until the reply is pasted.
-- `status`: `ready` (at least one card), `none` (no card could be made), `unsupported` (another edition, a full-length or iMessage edition, or no `cardFacts` for this edition).
+- `status`: `ready` (at least one card), `none` (no card could be made, as when no post of a preview or recap matched one of the week's games), `unsupported` (another edition, a full-length or iMessage edition, or no `cardFacts` for this edition).
 - `label`: the catch-up line to show on or above the images, or null.
 - Every card has `kind` and `post`, its 1-based post number. Posts with no card stay as text.
 - A post is matched by team name: whole name, ignoring case and curly or straight quotes. Side posts also use the trade number.
@@ -89,7 +83,7 @@ replyCards(reply, { task, context, cardFacts })
 
 ### Clarified while building
 
-No field name or shape has changed. These say when a field is null, and what order things come in:
+No field name or shape has changed. These say when a field is null, and what order things come in. The last six are about the [cover and awards cards](#cover-and-awards-cards):
 
 - `lastWeek` is null for a team that had no game the week before, such as one coming off a playoff bye.
 - `recordIncludesGame` can be null when the data does not say either way. Treat it like false.
@@ -105,6 +99,12 @@ No field name or shape has changed. These say when a field is null, and what ord
 - Each `watch` stands alone: a name that cannot be used leaves the other team's in place.
 - A rankings reply with no opening post has team cards and no cover.
 - In a best ball league, `starters` in `cardFacts` holds the players the prompt listed as likely to count, in the same shape, and is null when it listed none. Nobody sets a lineup there, so do not call a `watch` player a starter.
+- `awards` is empty when any team's score that week is not known, since that score could turn any of them.
+- An award's `player` is null when his name is not on file, and its `position` when that is not.
+- `picks` on a recap cover counts by the scores so far when `notFinal` is true, like `winnerRosterId`.
+- `placings` leaves out both places of a game whose result is not known, so it can have gaps, or be empty in the last round.
+- When `notFinal` is null, `placings` is empty and `nextRound` is null, as in an unfinished week.
+- When a reply has more than one awards post, the last makes the card. None of them is matched to a game or gets an `unknown_team` note.
 
 ### Notes
 
@@ -112,7 +112,7 @@ Each is `{ code, post, field, reason }`. `post` is null when the note is about t
 
 | Code | Meaning | Card? |
 |---|---|---|
-| `missing_label` | A labelled part or the body is not there, or `WATCH` leaves out a team | Yes, that field is null. No cover when the whole opening is missing |
+| `missing_label` | A labelled part or the body is not there, or `WATCH` leaves out a team. With `post` null, the whole opening (`headline`) or awards post (`verdict`) is missing | Yes, that field is null. No cover when the whole opening is missing, and no awards card when the whole awards post is |
 | `over_length` | A part is over its limit; the text is never cut | Yes, full text |
 | `invalid_value` | A grade, rank or predicted score cannot be used | Yes, that field is null |
 | `unknown_player` | A WATCH name is not one of the players listed for that team | Yes, that team's `watch` is null |
@@ -122,7 +122,7 @@ Each is `{ code, post, field, reason }`. `post` is null when the note is about t
 | `missing_block` | The JSON block is absent or unreadable | Rankings: none. Previews: yes, `prediction` is null |
 | `collapsed` | The reply lost its blank lines | Yes |
 
-### Cover and awards cards (coming in 0.7.0)
+### Cover and awards cards
 
 **The site must ignore a card kind it does not know.** That lets a later version add kinds without breaking it.
 
@@ -206,7 +206,7 @@ What is missing:
 
 ## 4. Tests
 
-In `tests/reply-cards*.test.mjs`, `tests/card-facts.test.mjs` and `tests/edition-length.test.mjs`. The proposal's list, plus: a team in two trades, a rename between pick and result, a median league, a team named only with a number or emoji, one name inside another, a losers-bracket game, a preview already underway, a catch-up edition, a custom prompt file, and full prompts compared byte for byte with the ones from before (`tests/fixtures/full-prompts/`).
+In `tests/reply-cards*.test.mjs`, `tests/card-facts.test.mjs` and `tests/edition-length.test.mjs`. The proposal's list, plus: a team in two trades, a rename between pick and result, a median league, a team named only with a number or emoji, one name inside another, a losers-bracket game, a preview already underway, a catch-up edition, a custom prompt file, and full prompts compared byte for byte with the ones from before (`tests/fixtures/full-prompts/`). For the cover and awards cards: another week's reply, a first game post with a misspelled team, an awards post that names two opponents, a reply and `cardFacts` from before 0.7.0, two teams with one name, and an unfinished week.
 
 ## 5. What had to land first
 
@@ -402,7 +402,7 @@ A full result wraps the cards. `cards` is left empty here to save space; this re
 }
 ```
 
-The next three are coming in 0.7.0. They follow one invented 12-team league, the one in `tests/fixtures/playoff-league.mjs`, through its playoffs.
+The next three follow one invented 12-team league, the one in `tests/fixtures/playoff-league.mjs`, through its playoffs.
 
 ### recap-cover
 
