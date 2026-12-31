@@ -263,7 +263,7 @@ test('a playoff week under way keeps its bracket stakes, and its recorded picks 
   }));
   const { store, league, teams } = begun;
   const text = `The picks.\n%%%\n\`\`\`json\n${JSON.stringify(picks)}\n\`\`\``;
-  assert.equal(recordEdition({ task: 'preview', week, text, store, league, teams }), true);
+  assert.equal(recordEdition({ task: 'preview', week, text, store, league, teams }), 'recorded');
 
   installFakeSleeper({ week15Points: (rosterId) => WEEK_15_SCORES[rosterId], lastScoredLeg: week });
   const recap = await build({ env, week, task: 'recap', store });

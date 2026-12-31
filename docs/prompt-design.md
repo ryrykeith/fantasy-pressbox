@@ -398,7 +398,9 @@ a block was found but would not parse, which recording reports as its own error.
 `stripJsonBlock` removes the same block from the human-facing copy.
 
 This is what makes the copy-and-paste workflow have a memory: the user runs
-`record` on the reply, and the block is filed.
+`record` on the reply, and the block is filed. A reply with no block is saved
+whole and files nothing: to the model, "not recorded" means that nothing it
+writes is graded or measured later.
 
 ## Editing prompts
 

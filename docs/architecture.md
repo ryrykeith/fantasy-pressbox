@@ -143,9 +143,10 @@ the current version, with `seasonIds` present.
   without `.json`: `seasons["2026"].rankings["week-3"]` is
   `data/rankings/2026/week-3.json`. An import writes each file back as the
   store writes it, so a folder exported and imported again has the same
-  `data/` files byte for byte. `editions` holds each recorded reply's whole
-  text (`week-<n>-<task>`), which `record` and `--generate` save from
-  0.2.0; history recorded before then has none. `summary` is the store's
+  `data/` files byte for byte. `editions` holds each saved reply's whole
+  text (`week-<n>-<task>`), one a week for each edition, which `record` and
+  `--generate` save: previews and rankings from 0.2.0, every edition after
+  0.7.0. Any package that reads version 1 reads them all. `summary` is the store's
   `season-summary`, with one entry, `summary`
   ([The season summary](#the-season-summary)).
 - **Each season can name its league ID.** Sleeper gives a league a new ID every
@@ -440,13 +441,13 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/rankingGrades.mjs` | Ranking movement and prediction grading. Pure, no `node:` imports |
 | `src/teamIdentity.mjs` | Which roster a published team name means, across renames |
 | `src/asOfWeek.mjs` | A past week's league, for a rankings, preview or recap edition built after a later week is scored: records counted from the saved weeks through it (a preview's through the week before; where the league's `medianGame` is set, two results a week, the second against the median of the scores in the raw bundle, and a week with a score missing is left out), each roster as that week's matchup data lists it, no injury tag unless the week's own live snapshot saved one, and each roster under the name a live snapshot of the week recorded (else today's), with its other names and the weeks they were seen. `src/pipeline.mjs#readLeagueAsOf` reads it from disk. Market values, pick ownership and the strength rating are still today's. No `node:` imports |
-| `src/catchUp.mjs` | Which missed editions `catch-up` builds: the weeks each of rankings, previews and recaps is missing (no recorded ranking, no recorded predictions, no recap prompt or recorded recap), `--editions` and `--weeks` read, and the build order, oldest week first. Rankings chain, so without `--generate` only the oldest missing one is planned. No `node:` imports |
+| `src/catchUp.mjs` | Which missed editions `catch-up` builds: the weeks each of rankings, previews and recaps is missing (no recorded ranking, no recorded predictions, no recap prompt or saved recap), `--editions` and `--weeks` read, and the build order, oldest week first. Rankings chain, so without `--generate` only the oldest missing one is planned. No `node:` imports |
 | `src/promptContext.mjs` | Assembles the model's facts and instructions. `catchUpLabel` is the line posted above an edition built for a past week (`Week 9 power rankings (catch-up edition)`): the prompt file tells the operator to post it first, and `--generate` prepends it to the finished posts |
 | `src/generate.mjs` | Optional Anthropic / OpenAI call |
 | `src/validate.mjs` | Post splitting, length checking, post formatting (`formatPost`, `looksCollapsed`) and the reply's JSON block (`extractJsonBlock`, `stripJsonBlock`) |
 | `src/pipeline.mjs` | Opening the league, resolving and capturing a week, and the `read*` helpers over saved history |
-| `src/options.mjs` | `EDITIONS` and `OPTIONS`, the descriptors both surfaces read: each edition's command, formats, and whether it is recordable or forward-looking; each option's flag, values, default, help line, the editions it changes, and whether only the CLI offers it. `parseArgs` is built from them. No `node:` imports |
-| `src/edition.mjs` | The steps of an edition, shared by the CLI and the website: `prepareEdition` (every refusal, open, resolve the week, capture, build the context and the prompt), `openLeagueOnSurface` (the league opened for a surface: `refuseCliOnly` first, so off the command line an ESPN league on `ESPN_ROUTE=fetch` is refused before any client exists; the CLI passes `surface: 'cli'`, and `fantasy-pressbox/core` exports it as `openLeague`) and `recordEdition` (file a reply's machine-readable tail, then keep the whole reply). No `node:` imports, directly or through anything it imports |
+| `src/options.mjs` | `EDITIONS` and `OPTIONS`, the descriptors both surfaces read: each edition's command, formats, whether its reply files a block for next week (`recordable`) or can be saved (`savesReply`, every edition), and whether it is forward-looking; each option's flag, values, default, help line, the editions it changes, and whether only the CLI offers it. `parseArgs` is built from them. No `node:` imports |
+| `src/edition.mjs` | The steps of an edition, shared by the CLI and the website: `prepareEdition` (every refusal, open, resolve the week, capture, build the context and the prompt), `openLeagueOnSurface` (the league opened for a surface: `refuseCliOnly` first, so off the command line an ESPN league on `ESPN_ROUTE=fetch` is refused before any client exists; the CLI passes `surface: 'cli'`, and `fantasy-pressbox/core` exports it as `openLeague`) and `recordEdition` (file a reply's machine-readable tail when its edition has one, then keep the whole reply; it returns `'recorded'`, `'saved'` when there was only the reply to keep, or `false`). No `node:` imports, directly or through anything it imports |
 | `src/cardFacts.mjs` | `buildCardFacts`: what the image cards need and the prompt does not carry (roster ids, points per game, ranks, structured trade items, picks matched across renames, and for the cover and awards cards the playoff round, byes, placings, next round, the total-points battle for last place and each award's team), for rankings, previews, recaps and trade reports. Plain JSON that `prepareEdition` returns beside `context`; it never enters the prompt, and an unknown fact is null. No `node:` imports |
 | `src/replyCards.mjs` | `replyCards`: a short edition's reply read into image cards, with a note for each part it could not use. Rankings, previews, recaps and trade reports; every other edition is `unsupported`. A preview's or recap's post is matched to its game by both team names, and once one is, the opening makes a cover card and a recap's `AWARDS` post an awards card. A picks or byes post gets no card and no note. A trade report's post is matched by its `TRADE` number and its teams, and its letter grade is the one value read from the prose. Words come from the reply, whole; numbers come from `cardFacts` and the reply's JSON block. The contract is `docs/plans/image-cards.md`. No `node:` imports |
 | `src/cli.mjs` | Commands and human-facing output: finds the league folder, calls `prepareEdition`/`recordEdition`, writes files, and makes the optional AI call. `--help` is built from the descriptors |
@@ -1337,8 +1338,8 @@ later drafts get no tier and no slot. `context.prospectBoard` carries only the
 entries some held 1st is around (`tradeProspectBoard`).
 
 The edition gets no standings table and no transaction colour. Its `teams`
-already carries every record, and its subject is who holds which pick. It is
-not recorded, so it has no movement.
+already carries every record, and its subject is who holds which pick. Its
+order is not filed, so it has no movement.
 
 ### Five-year plan
 
@@ -1368,7 +1369,9 @@ from `cliff`), merged per position over the shipped defaults and validated in
 `src/settings.mjs`. "Today's starter points" are the points today's starters
 scored as starters in the settled weeks; a player with no known age or no
 curve is counted in `pointsWithoutStage` rather than in the share. The
-edition is not recorded, so it has no movement.
+edition files no block, so it has no movement. Its saved reply is one a week,
+whichever team it is for: the file name older packages accept has no room for
+a team.
 
 ### Rivalries in the editions
 

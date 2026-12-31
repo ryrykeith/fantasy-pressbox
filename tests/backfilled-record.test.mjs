@@ -182,7 +182,7 @@ function record(task, week, block, { store, prepared }) {
     from: 'pasted',
     log: { say: (line) => said.push(line), warn: () => {} },
   });
-  assert.equal(recorded, true, said.join('\n'));
+  assert.equal(recorded, 'recorded', said.join('\n'));
   return said;
 }
 

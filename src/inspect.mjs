@@ -150,6 +150,20 @@ function gradability({ store, season, week }) {
 }
 
 /**
+ * The recaps whose reply is saved, by week: `{ task, saved: [{ week, savedAt,
+ * from, writtenBy }] }`, `task` being the recap of the league's format. A recap
+ * files no block, so `coverage` (what was recorded) never lists one.
+ */
+function savedRecaps({ store, season, formatType }) {
+  const task = formatType === 'guillotine' ? 'chop-recap' : 'recap';
+  const saved = (season ? store.savedEditionWeeks(season, task) : []).map((week) => {
+    const reply = store.loadEdition(season, week, task);
+    return { week, savedAt: reply?.savedAt ?? null, from: reply?.from ?? null, writtenBy: reply?.writtenBy ?? null };
+  });
+  return { task, saved };
+}
+
+/**
  * The report.
  *
  * @param store          a file store or memory store
@@ -168,7 +182,8 @@ function gradability({ store, season, week }) {
  * @param teams          the league's teams now, `[{ rosterId, name, manager }]`,
  *                       when the caller has them; else the latest saved week's
  *
- * → `{ league, format, season, seasons, week, espn, lastWeek, missingWeeks, coverage, seasonLong, rankings, gradable, thisWeek, rivalries, problems }`
+ * → `{ league, format, season, seasons, week, espn, lastWeek, missingWeeks, coverage, seasonLong, recaps, rankings, gradable, thisWeek, rivalries, problems }`
+ *   `recaps` is `{ task, saved }`, the recaps whose reply is saved (savedRecaps).
  *   `seasons` lists every season on file with its league ID (seasonsOnFile).
  *   `rankings` is `{ task, newest, missingWeeks }` (rankingHistory), or null
  *   without a completed week or a weekly ranking edition for the format.
@@ -361,6 +376,7 @@ export function inspectLeague({
     missingWeeks,
     coverage,
     seasonLong,
+    recaps: savedRecaps({ store, season: seasonName, formatType }),
     rankings,
     gradable,
     thisWeek: { week: week?.number ?? null, missing },
@@ -373,11 +389,12 @@ export function inspectLeague({
 const dateOf = (iso) => (typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : iso);
 
 /**
- * The command that saves missing weeks. Spelled out here, not taken from
- * src/welcome.mjs: this module is part of core, which reads no process or node:
- * modules (tests/core-purity.test.mjs).
+ * The commands that save missing weeks and a reply. Spelled out here, not
+ * taken from src/welcome.mjs: this module is part of core, which reads no
+ * process or node: modules (tests/core-purity.test.mjs).
  */
 const CATCH_UP_COMMAND = 'fantasy-pressbox catch-up';
+const RECORD_COMMAND = 'fantasy-pressbox record <file>';
 
 const row = (label, text) => `  ${label.padEnd(18)} ${text}`;
 const CONTINUED = ' '.repeat(21);
@@ -388,7 +405,7 @@ const period = (p) => (p === null ? 'unknown' : `scoring period ${p}`);
 /**
  * The report as the lines doctor prints, in sections so a caller can print
  * only some of them (doctor keeps its own League, Teams and Format lines):
- * `{ league, format, seasons, week, espn, coverage, rivalries, next }`, each a list of lines. A
+ * `{ league, format, seasons, week, espn, coverage, recaps, rivalries, next }`, each a list of lines. A
  * section with nothing to say is an empty list.
  */
 export function describeInspection(report) {
@@ -485,6 +502,12 @@ export function describeInspection(report) {
     );
   }
 
+  // Which recaps are kept, once there is a finished week to recap.
+  const recapLines = [];
+  const { recaps } = report;
+  if (recaps.saved.length) recapLines.push(row('Saved recaps', describeWeeks(recaps.saved.map((recap) => recap.week))));
+  else if (lastWeek) recapLines.push(row('Saved recaps', `none yet; \`${RECORD_COMMAND} --task ${recaps.task}\` saves one`));
+
   const nextLines = [];
   if (missingWeeks.length) {
     nextLines.push(
@@ -527,6 +550,7 @@ export function describeInspection(report) {
     week: weekLines,
     espn: espnLines,
     coverage: coverageLines,
+    recaps: recapLines,
     rivalries: rivalryLines,
     next: nextLines,
   };

@@ -38,7 +38,10 @@ const ORDINARY_FORMATS = ['dynasty', 'redraft'];
  * - `formats` are the league formats that allow it. The refusals that enforce
  *   this (src/edition.mjs, src/tankWatch.mjs, src/futureStock.mjs,
  *   src/fiveYearPlan.mjs) keep their own wording; tests/options.test.mjs checks they agree with this list.
- * - `recordable`: its reply can be filed for next week (RECORDABLE_TASKS).
+ * - `recordable`: its reply ends in a block that is filed for next week
+ *   (RECORDABLE_TASKS): predictions to grade, or an order to measure from.
+ * - `savesReply`: its whole reply can be saved (recordEdition), whether or not
+ *   it files a block. True for every edition the package builds or records.
  * - `forwardLooking`: it is about the week about to be played, not the one
  *   that just finished.
  */
@@ -117,10 +120,20 @@ export const EDITIONS = Object.freeze(
       ...edition,
       formats: Object.freeze([...edition.formats]),
       recordable: RECORDABLE_TASKS.includes(edition.name),
+      savesReply: edition.command !== null || RECORDABLE_TASKS.includes(edition.name),
       forwardLooking: FORWARD_LOOKING_TASKS.includes(edition.name),
     }),
   ),
 );
+
+/**
+ * Every edition `record` takes: the ones that file a block first, in
+ * RECORDABLE_TASKS' order, then the ones whose reply is only saved.
+ */
+export const SAVED_REPLY_TASKS = Object.freeze([
+  ...RECORDABLE_TASKS,
+  ...EDITIONS.filter((edition) => edition.savesReply && !edition.recordable).map((edition) => edition.name),
+]);
 
 /**
  * The editions of a league's weekly routine, in the order they are run: the
@@ -150,6 +163,18 @@ export const editionForCommand = (command) =>
 
 /** Every edition a command builds, by name. */
 const BUILT_EDITIONS = EDITIONS.filter((edition) => edition.command).map((edition) => edition.name);
+
+/** `names` joined by commas, broken into `--help` lines of at most `width` characters. */
+function helpList(names, width = 60) {
+  const lines = [''];
+  names.forEach((name, index) => {
+    const word = index < names.length - 1 ? `${name},` : name;
+    const line = lines.at(-1);
+    if (line && line.length + 1 + word.length > width) lines.push(word);
+    else lines[lines.length - 1] = line ? `${line} ${word}` : word;
+  });
+  return lines;
+}
 
 /**
  * Every option that changes what an edition does, plus the command line's own.
@@ -257,9 +282,9 @@ const OPTION_LIST = [
     flag: '--task',
     kind: 'text',
     value: '<name>',
-    values: RECORDABLE_TASKS,
+    values: SAVED_REPLY_TASKS,
     default: null,
-    help: 'Which edition a recorded file is (used with record)',
+    help: ['Which edition a recorded file is (used with record):', ...helpList(SAVED_REPLY_TASKS)],
     editions: [],
     commands: ['record'],
   },

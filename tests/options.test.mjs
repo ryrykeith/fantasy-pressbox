@@ -32,6 +32,7 @@ import {
   EDITIONS,
   OPTIONS,
   RECORDABLE_TASKS,
+  SAVED_REPLY_TASKS,
   editionForCommand,
   editionOptions,
   optionNamed,
@@ -142,7 +143,11 @@ test('recordable and forward-looking come from the lists recordBlock and resolve
     EDITIONS.filter((edition) => edition.forwardLooking).map((edition) => edition.name),
     ['preview', 'survival-preview'],
   );
-  assert.deepEqual(optionNamed('task').values, RECORDABLE_TASKS);
+  // Every edition's reply can be saved, and record takes every one of them.
+  assert.ok(EDITIONS.every((edition) => edition.savesReply === true));
+  assert.deepEqual([...SAVED_REPLY_TASKS].sort(), EDITIONS.map((edition) => edition.name).sort());
+  assert.deepEqual(optionNamed('task').values, SAVED_REPLY_TASKS);
+  for (const task of SAVED_REPLY_TASKS) assert.match(optionNamed('task').help.join(' '), new RegExp(`\\b${task}\\b`));
 });
 
 /** Whether the refusals that run before a league is opened let `task` through for a declared `formatType`. */
@@ -347,7 +352,7 @@ test('prepareEdition in memory builds the prompt the CLI writes, and recordEditi
     teams: prepared.teams,
     log: { say: (line) => said.push(line), warn() {} },
   });
-  assert.equal(recorded, true);
+  assert.equal(recorded, 'recorded');
   assert.ok(said.includes('Recording rankings for week 1.'));
   assert.equal(store.loadPreviousRankings('2026', 2).rankings[0].team, team);
 
