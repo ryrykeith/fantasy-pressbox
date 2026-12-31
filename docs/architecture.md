@@ -146,8 +146,8 @@ the current version, with `seasonIds` present.
   store writes it, so a folder exported and imported again has the same
   `data/` files byte for byte. `editions` holds each saved reply's whole
   text (`week-<n>-<task>`), one a week for each edition, which `record` and
-  `--generate` save: previews and rankings from 0.2.0, every edition after
-  0.7.0. Any package that reads version 1 reads them all. `summary` is the store's
+  `--generate` save: previews and rankings from 0.2.0, every edition from
+  0.8.0. Any package that reads version 1 reads them all. `summary` is the store's
   `season-summary`, with one entry, `summary`
   ([The season summary](#the-season-summary)).
 - **Each season can name its league ID.** Sleeper gives a league a new ID every
