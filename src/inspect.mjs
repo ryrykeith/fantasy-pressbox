@@ -18,7 +18,7 @@ import { storeDataFromLeagueFile } from './leagueFile.mjs';
 import { checkRivalries, parseRivalryTable } from './rivalries.mjs';
 import { createTeamIdentity } from './teamIdentity.mjs';
 import { EDITIONS, RECORDABLE_TASKS, weeklyEditions } from './options.mjs';
-import { getProvider } from './providers.mjs';
+import { getProvider, providerDisplayName } from './providers.mjs';
 import { createMemoryStore } from './storeCore.mjs';
 import { describeRankingEdition, describeWeeks, rankedAfterWeek, rankingGap } from './rankingGap.mjs';
 
@@ -30,6 +30,46 @@ const SEASON_LONG_LABELS = { 'preseason-rankings': 'preseason', postseason: 'fin
 const WEEKLY_RANKING_TASKS = ['rankings', 'survival-rankings'];
 
 const asId = (value) => (value === null || value === undefined ? null : String(value));
+
+/**
+ * The league ID `year` is declared to have come from (config/seasons.yml,
+ * league.seasonIds), or null. A provider that keeps a league's ID gives it a
+ * new one only when the league is made again, so there a season with no line of
+ * its own came from the ID of the next season that has one.
+ */
+function declaredIdFor({ provider, seasonIds, year }) {
+  if (seasonIds[year]) return seasonIds[year];
+  if (!year || !getProvider(provider).keepsLeagueId) return null;
+  const later = Object.keys(seasonIds).filter((declared) => declared > year).sort();
+  return later.length ? seasonIds[later[0]] : null;
+}
+
+/**
+ * Every season on file with the league ID it came from: `{ season, leagueId,
+ * from }`, oldest first. `from` is 'declared' (config/seasons.yml,
+ * league.seasonIds), 'saved page' (an imported league page names its league),
+ * 'current' (the league's ID now), 'kept' (the provider keeps a league's ID, so
+ * every season came from it), or null with a null `leagueId` when nothing on
+ * file says. Where each season has its own ID, the ID now is the current
+ * season's only: `liveSeason` when the provider was asked, else the newest
+ * season reported on or on file, unless a season as late is declared to have
+ * come from another ID.
+ */
+function seasonsOnFile({ store, provider, leagueId, seasonIds, season, liveSeason }) {
+  const saved = store.historySeasons();
+  const newest = [...saved, ...(season ? [season] : [])].sort().pop() ?? null;
+  const superseded = Object.keys(seasonIds).some((year) => year >= newest);
+  const current = liveSeason ?? (superseded ? null : newest);
+  return saved.map((year) => {
+    if (seasonIds[year]) return { season: year, leagueId: seasonIds[year], from: 'declared' };
+    const page = asId(store.loadImportedLeague(year)?.leagueId);
+    if (page) return { season: year, leagueId: page, from: 'saved page' };
+    if (leagueId && year === current) return { season: year, leagueId, from: 'current' };
+    const kept = getProvider(provider).keepsLeagueId ? (declaredIdFor({ provider, seasonIds, year }) ?? leagueId) : null;
+    if (kept) return { season: year, leagueId: kept, from: 'kept' };
+    return { season: year, leagueId: null, from: null };
+  });
+}
 
 /** The week number an active week is reported for, or null. */
 const isWeek = (value) => Number.isInteger(value) && value > 0;
@@ -115,6 +155,8 @@ function gradability({ store, season, week }) {
  * @param store          a file store or memory store
  * @param provider       'sleeper' or 'espn' — what the folder or file declares
  * @param leagueId       the league ID the folder or file declares
+ * @param seasonIds      the league ID each other season came from, `{ '<season>': '<league ID>' }`
+ *                       (config/seasons.yml, league.seasonIds)
  * @param season         the season to report on; null when none is known
  * @param declaredFormat the declared format type (LEAGUE_FORMAT, settings.format), or null
  * @param displayName    the declared display name, or null
@@ -126,7 +168,8 @@ function gradability({ store, season, week }) {
  * @param teams          the league's teams now, `[{ rosterId, name, manager }]`,
  *                       when the caller has them; else the latest saved week's
  *
- * → `{ league, format, season, week, espn, lastWeek, missingWeeks, coverage, seasonLong, rankings, gradable, thisWeek, rivalries, problems }`
+ * → `{ league, format, season, seasons, week, espn, lastWeek, missingWeeks, coverage, seasonLong, rankings, gradable, thisWeek, rivalries, problems }`
+ *   `seasons` lists every season on file with its league ID (seasonsOnFile).
  *   `rankings` is `{ task, newest, missingWeeks }` (rankingHistory), or null
  *   without a completed week or a weekly ranking edition for the format.
  *   `league.bestBall` is true, false, or null when it is not known. It is a
@@ -140,6 +183,7 @@ export function inspectLeague({
   store,
   provider = 'sleeper',
   leagueId = null,
+  seasonIds = {},
   season = null,
   declaredFormat = null,
   displayName = null,
@@ -160,16 +204,22 @@ export function inspectLeague({
   const pages = importer && seasonName ? importer.readSavedPages({ store, season: seasonName }) : null;
 
   // Which league. The folder decides it, so a provider (or a saved page) that
-  // names another is a mismatch, never quietly followed.
-  const expectedId = asId(leagueId);
-  for (const [actual, from] of [
-    [asId(live?.league?.id), 'the provider'],
-    [asId(pages?.league?.leagueId), 'the saved league page'],
+  // names another is a mismatch, never quietly followed. An earlier season is
+  // held to the ID it is declared to have come from.
+  const currentId = asId(leagueId);
+  const liveSeason = asId(live?.league?.season);
+  for (const [actual, from, year] of [
+    [asId(live?.league?.id), 'the provider', liveSeason ?? seasonName],
+    [asId(pages?.league?.leagueId), 'the saved league page', seasonName],
   ]) {
+    const declaredId = declaredIdFor({ provider, seasonIds, year });
+    const expectedId = declaredId ?? currentId;
     if (expectedId && actual && actual !== expectedId) {
       problems.push({
         code: 'league-mismatch',
-        message: `This is league ${expectedId}, but ${from} reports league ${actual}. A folder or file holds one league.`,
+        message: declaredId
+          ? `Season ${year} is declared as league ${expectedId}, but ${from} reports league ${actual}.`
+          : `This is league ${expectedId}, but ${from} reports league ${actual}. A folder or file holds one league.`,
       });
     }
   }
@@ -301,9 +351,10 @@ export function inspectLeague({
   }
 
   return {
-    league: { provider, id: expectedId, name: name.value, nameFrom: name.from, bestBall: bestBallOf(live?.league, snapshots) },
+    league: { provider, id: currentId, name: name.value, nameFrom: name.from, bestBall: bestBallOf(live?.league, snapshots) },
     format,
     season: seasonName,
+    seasons: seasonsOnFile({ store, provider, leagueId: currentId, seasonIds, season: seasonName, liveSeason }),
     week,
     espn,
     lastWeek,
@@ -337,7 +388,7 @@ const period = (p) => (p === null ? 'unknown' : `scoring period ${p}`);
 /**
  * The report as the lines doctor prints, in sections so a caller can print
  * only some of them (doctor keeps its own League, Teams and Format lines):
- * `{ league, format, week, espn, coverage, rivalries, next }`, each a list of lines. A
+ * `{ league, format, seasons, week, espn, coverage, rivalries, next }`, each a list of lines. A
  * section with nothing to say is an empty list.
  */
 export function describeInspection(report) {
@@ -355,6 +406,17 @@ export function describeInspection(report) {
         (league.bestBall ? '; best ball' : ''),
     ),
   ];
+
+  const howKnown = {
+    declared: ' (declared)',
+    'saved page': ' (from the saved league page)',
+    current: ' (the ID now)',
+    kept: ` (${providerDisplayName(league.provider)} keeps one ID)`,
+  };
+  const seasonLines = report.seasons.map(({ season, leagueId, from }, index) => {
+    const text = `${season}: ${leagueId ? `league ${leagueId}${howKnown[from]}` : 'league ID not known'}`;
+    return index === 0 ? row('Seasons on file', text) : `${CONTINUED}${text}`;
+  });
 
   const weekLines = [];
   if (week) {
@@ -461,6 +523,7 @@ export function describeInspection(report) {
   return {
     league: leagueLines,
     format: formatLines,
+    seasons: seasonLines,
     week: weekLines,
     espn: espnLines,
     coverage: coverageLines,
@@ -481,6 +544,7 @@ export function inspectLeagueFile(file, { live = null } = {}) {
     store: createMemoryStore(storeDataFromLeagueFile(file)),
     provider: league.provider,
     leagueId: league.leagueId,
+    seasonIds: league.seasonIds,
     season: settings.season ?? seasons[seasons.length - 1] ?? null,
     declaredFormat: settings.format,
     displayName: settings.displayName,

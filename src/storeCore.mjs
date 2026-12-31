@@ -34,6 +34,9 @@
  *   locate(kind, season, file)       → where that file is, saved or not
  */
 
+/** The kinds that are history, not caches: what a league file carries (src/leagueFile.mjs, HISTORY). */
+const HISTORY_KINDS = ['raw', 'import', 'snapshots', 'rankings', 'predictions', 'market', 'tank-watch', 'editions'];
+
 const WEEK_FILE = /^week-(\d+)\.json$/;
 
 /** A player ID safe to use as a file name: a provider's IDs are digits, or a team code for a defense. */
@@ -147,6 +150,16 @@ export function createStoreOver(backend) {
       return seasons('snapshots')
         .filter((season) => /^\d{4}$/.test(season) && weeksIn(list('snapshots', season)).length > 0)
         .sort((a, b) => Number(a) - Number(b));
+    },
+    /** Every season with history of any kind on file (caches aside), oldest first, as strings. */
+    historySeasons() {
+      const found = new Set();
+      for (const kind of HISTORY_KINDS) {
+        for (const season of seasons(kind)) {
+          if (/^\d{4}$/.test(season) && list(kind, season).some((file) => file.endsWith('.json'))) found.add(season);
+        }
+      }
+      return [...found].sort((a, b) => Number(a) - Number(b));
     },
     /**
      * Every name each roster has been captured under this season, week by week.

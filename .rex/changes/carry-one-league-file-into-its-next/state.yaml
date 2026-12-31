@@ -1,0 +1,47 @@
+schema: "rex/v2"
+items:
+  "1b57dd64-bdfd-46d2-b687-a2ea70791dc5":
+    status: "completed"
+    startedAt: "2026-12-31T00:45:36.323Z"
+    completedAt: "2026-12-31T00:58:05.169Z"
+    endedAt: "2026-12-31T00:58:05.169Z"
+    activeIntervals: [{"end":"2026-12-31T00:58:05.169Z","start":"2026-12-31T00:45:36.323Z"}]
+    lastModified: "2026-12-31T00:58:05.169Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
+  "1de149b4-270d-4531-b535-694660e4f362":
+    status: "completed"
+    startedAt: "2026-12-31T01:12:56.535Z"
+    completedAt: "2026-12-31T01:12:56.535Z"
+    endedAt: "2026-12-31T01:12:56.535Z"
+    activeIntervals: [{"end":"2026-12-31T01:12:56.535Z","start":"2026-12-31T01:12:56.535Z"}]
+    appliedAt: "2026-12-31T01:12:56.535Z"
+    appliedAmendsHash: "50e58e7720e91952ac48efe97097a935bbcb24349a759b48cec7d09e8d31a83d"
+    createdAt: "2026-12-30T23:58:12.810Z"
+    lastModified: "2026-12-31T01:12:56.535Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
+  "a0ea87d3-2337-4b02-a986-28b17ca7f6fb":
+    status: "completed"
+    startedAt: "2026-12-31T01:00:41.987Z"
+    completedAt: "2026-12-31T01:12:56.535Z"
+    endedAt: "2026-12-31T01:12:56.535Z"
+    activeIntervals: [{"end":"2026-12-31T01:12:56.535Z","start":"2026-12-31T01:00:41.987Z"}]
+    lastModified: "2026-12-31T01:12:56.535Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
+  "c4f5eacd-ad77-4528-9699-9d6fd9b45045":
+    status: "completed"
+    startedAt: "2026-12-30T23:59:39.716Z"
+    completedAt: "2026-12-31T00:12:32.686Z"
+    endedAt: "2026-12-31T00:12:32.686Z"
+    activeIntervals: [{"end":"2026-12-31T00:12:32.686Z","start":"2026-12-30T23:59:39.716Z"}]
+    resolutionType: "code-change"
+    resolutionDetail: "League file version 2 with league.seasonIds / config/seasons.yml; inspectLeague and doctor list each season's league ID. Commit 6fdf8be."
+    lastModified: "2026-12-31T00:12:32.686Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
+  "dc1e6df9-afd1-4bef-8b43-1d4b013e26a8":
+    status: "completed"
+    startedAt: "2026-12-31T00:34:07.823Z"
+    completedAt: "2026-12-31T00:41:09.443Z"
+    endedAt: "2026-12-31T00:41:09.443Z"
+    activeIntervals: [{"end":"2026-12-31T00:41:09.443Z","start":"2026-12-31T00:34:07.823Z"}]
+    lastModified: "2026-12-31T00:41:09.443Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

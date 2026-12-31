@@ -63,3 +63,34 @@ export function parseEnvAllowlist(source, allowed) {
   }
   return { values, ignored };
 }
+
+/** `text` with `line` added at the end, in the line ending the text already uses. */
+export function appendLine(text, line) {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  return `${text}${text === '' || text.endsWith('\n') ? '' : eol}${line}${eol}`;
+}
+
+/**
+ * A .env file's text with `key` set to `value` ('' empties it), and every
+ * other line byte for byte as it was. The line changed is the last one with
+ * that key, which is the one parseEnv reads; it keeps its `export`, spacing,
+ * quotes and comment. A key that is not there is added at the end.
+ *
+ * An emptied line cannot keep a comment after it (parseEnvLine would read the
+ * comment as the value), so the comment goes on a line of its own above.
+ */
+export function setEnvValue(text, key, value) {
+  const lines = text.split('\n');
+  const at = lines.findLastIndex((line) => envLineKey(line) === key);
+  if (at === -1) return value === '' ? text : appendLine(text, `${key}=${value}`);
+  const [, head, rest, tail] = /^([^=]*=\s*?)(\S.*?)?(\s*)$/.exec(lines[at]);
+  const old = rest ?? '';
+  const quote = /^(["']).*\1$/.exec(old)?.[1] ?? '';
+  const comment = quote ? '' : (/\s+#.*$/.exec(old)?.[0] ?? '');
+  const eol = lines[at].endsWith('\r') ? '\r' : '';
+  lines[at] =
+    value === '' && comment
+      ? `${comment.trim()}${eol}\n${head.trimEnd()}${eol}`
+      : `${head}${quote}${value}${quote}${comment}${tail}`;
+  return lines.join('\n');
+}

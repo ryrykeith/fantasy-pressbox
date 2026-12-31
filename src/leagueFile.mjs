@@ -1,13 +1,14 @@
 /**
  * The league file: one versioned JSON file holding a league's history and
- * settings, which the website and the command line both read and write.
+ * settings, which the website and the command line both read and write. This
+ * is its current shape, version 2:
  *
  *   {
- *     schemaVersion: 1,
+ *     schemaVersion: 2,
  *     kind: 'fantasy-pressbox.league',
  *     writtenBy: { package, version, surface },
  *     writtenAt,
- *     league: { provider, leagueId },
+ *     league: { provider, leagueId, seasonIds: { <season>: <league ID> } },
  *     settings: { displayName, format, season, week, firstSeason, espnRoute, tone,
  *                 roastIntensity, postFormat, maxChars, rankEmoji,
  *                 editorial, rankings,
@@ -16,10 +17,20 @@
  *                            market, tankWatch, editions } },
  *   }
  *
+ * A file is written at the lowest version that can hold it, so that older
+ * releases can still open it. With `league.seasonIds` empty it is written as
+ * version 1, which is this shape without that key; otherwise as version 2.
+ * Read, either one is given at the current version, with `seasonIds` present.
+ *
  * Its seasons mirror the store (src/storeCore.mjs) one to one: each history
  * kind is a store kind, and each entry is one file of it, named without
  * `.json` — `seasons['2026'].rankings['week-3']` is
  * data/rankings/2026/week-3.json. `tankWatch` is the store's tank-watch.
+ *
+ * `league.leagueId` is the league's ID now. A provider may give a league a new
+ * ID each season, so `league.seasonIds` holds the ID each other season came
+ * from (config/seasons.yml in a league folder). A season that is not in it, and
+ * is not the current one, came from an ID that is not known.
  *
  * A setting is what the league folder declares, and null when it declares
  * nothing (the package's default applies). `editorial` and `rankings` are the
@@ -68,8 +79,11 @@ import {
 } from './settings.mjs';
 import { PACKAGE_NAME, PACKAGE_VERSION } from './version.mjs';
 
-export const LEAGUE_FILE_SCHEMA_VERSION = 1;
+export const LEAGUE_FILE_SCHEMA_VERSION = 2;
 export const LEAGUE_FILE_KIND = 'fantasy-pressbox.league';
+
+/** Where a league folder keeps `league.seasonIds`: one `<season>: "<league ID>"` line each. */
+export const SEASONS_FILE = 'config/seasons.yml';
 
 /**
  * The only .env keys a league file is built from. Every other line of a
@@ -209,14 +223,39 @@ function checkWrittenBy(value) {
   }
 }
 
+const LEAGUE_ID = /^\d{1,20}$/;
+const SEASON_IDS_FIELD = 'league.seasonIds';
+
+/**
+ * The league ID each season other than the current one came from. One ID is one
+ * season's: the same ID twice is refused, and so is the current ID
+ * (`leagueId`) or the declared current season (`season`), when given.
+ */
+function checkSeasonIds(value, { leagueId = null, season = null } = {}) {
+  mapAt(SEASON_IDS_FIELD, value, 'a table of season to league ID');
+  const seasonOf = new Map();
+  for (const [year, id] of Object.entries(value)) {
+    const at = `${SEASON_IDS_FIELD}.${shownText(year)}`;
+    seasonName(at, year);
+    // An ID written without quotes in YAML is a number, which may already have lost digits.
+    if (typeof id !== 'string' || !LEAGUE_ID.test(id)) {
+      throw new LeagueFileError(at, 'must be a league ID of 1 to 20 digits, in quotes');
+    }
+    if (year === season) throw new LeagueFileError(at, 'is the current season, whose league ID is league.leagueId');
+    if (id === leagueId) throw new LeagueFileError(at, 'is the current league ID (league.leagueId); each season has its own');
+    if (seasonOf.has(id)) throw new LeagueFileError(at, `is the same league ID as ${seasonOf.get(id)}; each season has its own`);
+    seasonOf.set(id, year);
+  }
+}
+
 function checkLeague(value) {
-  mapAt('league', value, 'a table of provider and leagueId');
-  onlyKeys('league', value, ['provider', 'leagueId']);
-  requireKeys('league', value, ['provider', 'leagueId']);
+  mapAt('league', value, 'a table of provider, leagueId and seasonIds');
+  onlyKeys('league', value, ['provider', 'leagueId', 'seasonIds']);
+  requireKeys('league', value, ['provider', 'leagueId', 'seasonIds']);
   if (!PROVIDER_NAMES.includes(value.provider)) {
     throw new LeagueFileError('league.provider', `must be one of ${PROVIDER_NAMES.join(', ')}`);
   }
-  if (value.leagueId !== null && (typeof value.leagueId !== 'string' || !/^\d{1,20}$/.test(value.leagueId))) {
+  if (value.leagueId !== null && (typeof value.leagueId !== 'string' || !LEAGUE_ID.test(value.leagueId))) {
     throw new LeagueFileError('league.leagueId', 'must be a league ID of 1 to 20 digits, or null');
   }
 }
@@ -438,10 +477,29 @@ function checkSeasons(seasons) {
 
 /**
  * Upgrades from each older schema version to the next. Keyed by the version
- * upgraded from; each returns the file at the next version. There is no older
- * version yet: v1 is the first.
+ * upgraded from; each returns the file at the next version. A step only adds:
+ * saved history is never changed.
  */
-const MIGRATIONS = {};
+const MIGRATIONS = {
+  // Version 2 says which league ID each earlier season came from. A version 1
+  // file never recorded it, so nothing is known yet.
+  1(file) {
+    if (!isMap(file.league)) return { ...file, schemaVersion: 2 };
+    if ('seasonIds' in file.league) throw new LeagueFileError(SEASON_IDS_FIELD, 'is not part of a version 1 league file');
+    return { ...file, schemaVersion: 2, league: { ...file.league, seasonIds: {} } };
+  },
+};
+
+/**
+ * A checked file as it is written: at the lowest version that can hold all of
+ * it. A later version adds its own test here, above the older ones, for
+ * whether a file needs it. A version only ever leaves out what is empty.
+ */
+function atLowestVersion(file) {
+  const { seasonIds, ...league } = file.league;
+  if (Object.keys(seasonIds).length > 0) return { ...file, schemaVersion: 2 };
+  return { ...file, schemaVersion: 1, league };
+}
 
 function migrate(value) {
   let file = value;
@@ -494,6 +552,7 @@ export function validateLeagueFile(value) {
   }
   checkLeague(file.league);
   checkSettings(file.settings, file.league);
+  checkSeasonIds(file.league.seasonIds, { leagueId: file.league.leagueId, season: file.settings.season });
   checkSeasons(file.seasons);
 
   const settings = { ...file.settings, firstSeason: file.settings.firstSeason ?? null };
@@ -634,7 +693,7 @@ export function newLeagueFile({ provider = 'sleeper', leagueId = null, surface, 
     kind: LEAGUE_FILE_KIND,
     writtenBy: writtenByFor(surface),
     writtenAt,
-    league: { provider, leagueId },
+    league: { provider, leagueId, seasonIds: {} },
     settings: blankSettings(),
     seasons: {},
   });
@@ -647,17 +706,19 @@ export function newLeagueFile({ provider = 'sleeper', leagueId = null, surface, 
  * over LEAGUE_JSON_LIMITS.maxBytes, which parseLeagueFile and import-league
  * would refuse to read back.
  *
+ * Written at the lowest schema version that can hold it (atLowestVersion).
+ *
  * Written without indentation: indenting more than doubled a full invented
  * season (2.6 MB unindented, 6.5 MB indented; scripts/measure-league-file.mjs),
  * and the file is for carrying a league, not for reading by eye.
  */
 export function serializeLeagueFile(file) {
-  const checked = validateLeagueFile(file);
-  const memberId = findMemberId(checked);
+  const written = atLowestVersion(validateLeagueFile(file));
+  const memberId = findMemberId(written);
   if (memberId) {
     throw new LeagueFileError(memberId, 'holds a value shaped like an ESPN member ID, which a league file never carries');
   }
-  const text = `${JSON.stringify(checked)}\n`;
+  const text = `${JSON.stringify(written)}\n`;
   const bytes = utf8Length(text);
   if (bytes > LEAGUE_JSON_LIMITS.maxBytes) {
     throw new LeagueFileError(
@@ -698,6 +759,7 @@ const CONFIG_FILES = {
   'config/rookie-draft.yml': 'rookieDraft',
   'config/guillotine.yml': 'guillotine',
   [RIVALRIES_FILE]: 'rivalries',
+  [SEASONS_FILE]: 'seasonIds',
 };
 const PROSPECTS_FILE = /^config\/prospects\.(\d{4})\.yml$/;
 const DATA_FILE = /^data\/([a-z-]+)\/(\d{4})\/([^/]+)\.json$/;
@@ -733,6 +795,22 @@ function readYamlEntry(path, text) {
     const message = withoutFileText(error.message, fileTexts(text, ...lineContents(text)));
     throw new LeagueFileError(null, `Could not read ${path}: ${message ?? 'it is not YAML this reader understands'}`);
   }
+}
+
+/**
+ * config/seasons.yml's text as the map of season to league ID, or {} when the
+ * league has none (`text` null). Refused as a league file's `league.seasonIds`
+ * is, except that the current ID and season are not compared here.
+ */
+export function parseSeasonIds(text) {
+  if (text === null || text === undefined) return {};
+  const seasonIds = readYamlEntry(SEASONS_FILE, text);
+  try {
+    checkSeasonIds(seasonIds);
+  } catch (error) {
+    throw inFolderTerms(error);
+  }
+  return seasonIds;
 }
 
 const TRUE_TEXT = /^(1|true|yes|on)$/i;
@@ -816,7 +894,7 @@ function settingsFromFolder(env, league, layers) {
  * `data/rankings/2026/week-3.json`). Reads an allowlist only:
  *   - from .env, LEAGUE_FILE_ENV_KEYS; every other line is dropped as it is read;
  *   - config/editorial.yml, rankings.yml, rookie-draft.yml, guillotine.yml,
- *     rivalries.yml and prospects.<YYYY>.yml;
+ *     rivalries.yml, seasons.yml and prospects.<YYYY>.yml;
  *   - data/<kind>/<YYYY>/<name>.json for every kind of history.
  * Everything else, data/cache/ among it, is listed in `skipped` and never
  * opened. A file that cannot be read refuses the whole folder, naming it.
@@ -888,7 +966,7 @@ export function leagueFileFromWorkspace(entries, { surface, writtenAt = new Date
     kind: LEAGUE_FILE_KIND,
     writtenBy: writtenByFor(surface),
     writtenAt,
-    league: { provider: league.provider, leagueId: league.id || null },
+    league: { provider: league.provider, leagueId: league.id || null, seasonIds: layers.seasonIds ?? {} },
     settings: boundingFileText(() => settingsFromFolder(env, league, layers), [env, layers, ...configTexts]),
     seasons: sortedSeasons(seasons),
   };
@@ -920,8 +998,12 @@ function boundingFileText(step, sources) {
   }
 }
 
-/** A refusal of a history entry, naming the data/ file it was read from. */
+/** A refusal of a history entry or a season's league ID, naming the file it was read from. */
 function inFolderTerms(error) {
+  if (error instanceof LeagueFileError && error.field?.startsWith(SEASON_IDS_FIELD)) {
+    const said = error.message.slice(SEASON_IDS_FIELD.length).replace(/^[. ]/, '');
+    return new LeagueFileError(error.field, `Could not read ${SEASONS_FILE}: ${said}`, { whole: true });
+  }
   const at = error instanceof LeagueFileError ? /^seasons\.(\d{4})\.(\w+)\.([^.]+)(?:\.(.+))?$/.exec(error.field ?? '') : null;
   const history = at ? HISTORY.find(({ key }) => key === at[2]) : null;
   if (!history) return error;
@@ -999,6 +1081,7 @@ export function workspaceFromLeagueFile(value) {
   if (settings.rankings) yaml('config/rankings.yml', settings.rankings);
   if (settings.declared.rookieDraft) yaml('config/rookie-draft.yml', settings.declared.rookieDraft);
   if (settings.declared.eliminations) yaml('config/guillotine.yml', { eliminations: settings.declared.eliminations });
+  if (Object.keys(league.seasonIds).length) yaml(SEASONS_FILE, league.seasonIds);
   if (settings.declared.rivalries) yaml(RIVALRIES_FILE, settings.declared.rivalries);
   for (const [year, board] of Object.entries(settings.declared.prospects)) yaml(`config/prospects.${year}.yml`, board);
 
