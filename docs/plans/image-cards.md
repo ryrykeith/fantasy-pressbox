@@ -4,6 +4,13 @@ The contract between core and the website. Status: built and released in 0.5.0. 
 
 **Changed since the website accepted it: no field name and no shape.** [Clarified while building](#clarified-while-building) says when a field is null and what order things come in. The `rankings-cover` sample has new values, because the accepted one showed only two of its teams. Every sample is now compared with what `replyCards` returns, in the `tests/reply-cards*.test.mjs` files.
 
+**Added 2026-12-30, coming in 0.7.0: three card kinds, `recap-cover`, `recap-awards` and `preview-cover`.** They are not built yet, and the website has to accept them before release. Everything about them is marked "coming in 0.7.0": the new rows in section 2, [Cover and awards cards](#cover-and-awards-cards-coming-in-070) in section 3, and their three samples in section 6, which no test compares with `replyCards` yet. No existing kind, field or note code changes. Four things differ from the website's request:
+
+- A cover or awards card needs at least one post matched to one of the week's games.
+- The opening and awards posts are found by stricter rules than "an unmatched post with a `HEADLINE:`".
+- `nextRound` is also null in an unfinished week.
+- `notFinal` is true for any week the provider has not scored, in every league, not only best ball.
+
 ## What changed from the proposal
 
 1. **A new `cardFacts` object.** The prompt context lacks several facts the cards need: points per game, power rank in trade reports, ties in records, structured trade items and picks matched across renames. `prepareEdition` returns them beside `context`. They never enter the prompt, so full prompts stay unchanged.
@@ -43,6 +50,18 @@ Limits count characters the way `checkPosts` does: an emoji made of several code
 - `KEY QUESTION:` is dropped from short previews.
 - The prompt asks for less than each limit, and replaces the longer list of what each post must cover.
 - The model decides both trade grades before writing the deal post, since that post now comes first.
+
+**Coming in 0.7.0.** Three more posts get labelled parts:
+
+| Edition | Post | Parts |
+|---|---|---|
+| Recap | Opening | `HEADLINE:` 70 (the prompt asks for 60), then body as now |
+| Recap | Awards | an `AWARDS` line, the award lines, `VERDICT:` 60 (the prompt asks for 50) |
+| Preview | Opening | `HEADLINE:` 70 (the prompt asks for 60), then body as now |
+
+- `AWARDS` stands alone on the first line after the edition header. `VERDICT:` is the post's one closing sentence, not an extra one.
+- The opening's body and the award lines have no limit here and are not on the card. They stay as text.
+- Full-length and iMessage prompts do not change.
 
 ## 3. Export
 
@@ -102,6 +121,88 @@ Each is `{ code, post, field, reason }`. `post` is null when the note is about t
 | `unsupported_trade` | Three or more teams, or contents unknown | No |
 | `missing_block` | The JSON block is absent or unreadable | Rankings: none. Previews: yes, `prediction` is null |
 | `collapsed` | The reply lost its blank lines | Yes |
+
+### Cover and awards cards (coming in 0.7.0)
+
+**The site must ignore a card kind it does not know.** That lets a later version add kinds without breaking it.
+
+In `cards`, a cover comes first and the awards card comes last. All the rules above hold for these kinds too: every number and team comes from `cardFacts`, never from prose, and only `headline` and `verdict` come from the reply.
+
+```
+recap-cover: { kind, post, week, leagueName, roundName, lastRound, notFinal, headline,
+  games: [{ matchupId, bracket, tie, winnerRosterId, margin, teams: [{ rosterId, team, score }] }],
+  byes: [{ rosterId, team, seed, bracket }],
+  picks: { right, wrong, ungraded } | null,
+  placings: [{ place, label, rosterId, team }] }
+
+recap-awards: { kind, post, week, notFinal, verdict,
+  awards: [{ key, rosterId, team, otherRosterId, otherTeam, player, position, value, unit }],
+  nextRound: { week, roundName, games: [{ bracket, label, teams: [{ rosterId, team, seed }] }] } | null }
+
+preview-cover: { kind, post, week, leagueName, roundName, underway, headline,
+  games: [{ matchupId, bracket, label, rivalry, teams: [{ rosterId, team, record, seed }] }],
+  byes: [{ rosterId, team, seed, bracket }] }
+```
+
+#### What each field means
+
+- `games` on a cover is every game that week from league data, also one the reply skipped or misnamed. Winners-bracket games come first (the championship before games for other places), then losers-bracket games, then games with no bracket. Otherwise they keep the order of `cardFacts.games`.
+- `teams` on a cover is in league-data order. Read `winnerRosterId`, never the position. In an unfinished week `winnerRosterId` is the leader so far, as on a `recap` card.
+- `tie`, `winnerRosterId`, `margin` and `score` are null when they are on a `recap` card. `record`, `seed`, `bracket`, `rivalry` and `underway` mean what they do on a `preview` card.
+- `roundName` is core's name for the round: `final`, `semifinal`, `quarterfinal`, or `round 1` and so on before those. It is null outside the playoffs and when the bracket could not be read. `lastRound` is true or false, and null whenever `roundName` is.
+- `notFinal` is true until the provider has scored the week, in any league, and null when the provider does not say. In a league that is not best ball the writer's words may still read as final, because only best ball prompts say "so far".
+- `byes` lists the teams the bracket has waiting, in either bracket. It is empty outside the playoffs and when the bracket could not be read. A team whose season is over, or one left over by an odd team count, is not a bye. `seed` is null when it is not known.
+- `picks` counts `pick.correct` over the games that have a recorded pick: true is `right`, false is `wrong`, and null (a tie, or no score) is `ungraded`. A game with no pick is not counted. `picks` is null when no game has one.
+- `placings` is filled only in the last round, once `notFinal` is false. Otherwise it is empty. `label` is `champion`, `runner-up`, `3rd place` and so on. Placings come from the bracket, so they can name a champion when the final was level, or when the bracket and the scores disagree. Lead with `placings`, not with the final's `winnerRosterId`.
+- `label` on a game is core's name for its stakes, such as `championship`, `third place` or `semifinal`, or null. It is null for every losers-bracket game for now, and when `bracket` is null.
+- `nextRound` is null outside the playoffs, in the last round, in an unfinished week (nobody has advanced yet), and when the bracket could not be read. A winners-bracket game in it always has two teams; one not decided yet has `rosterId`, `team` and `seed` null. A losers-bracket game is listed only once Sleeper has filled both sides.
+- Two teams can share a name. Their games, awards and placings still carry the right `rosterId`, so tell them apart by that.
+
+#### Awards
+
+`awards` has only the awards that are switched on in `editorial.awards` and that the week supports, in this order. It can be empty.
+
+| `key` | `value` | `unit` | Who |
+|---|---|---|---|
+| `teamOfTheWeek` | The team's score | `points` | `rosterId` |
+| `managerOfTheWeek` | Lineup efficiency | `efficiency` | `rosterId` |
+| `playerOfTheWeek` | The player's points | `points` | `player`, on `rosterId` |
+| `biggestBlowout` | The margin | `margin` | `rosterId` beat `otherRosterId` |
+| `closestGame` | The margin | `margin` | `rosterId` beat `otherRosterId` |
+| `highestLosingScore` | The team's score | `points` | `rosterId` |
+| `lowestScore` | The team's score | `points` | `rosterId` |
+| `lineupMalpractice` | Lineup efficiency | `efficiency` | `rosterId` |
+| `benchPain` | The points the swap would have gained | `points` | `player`, benched by `rosterId` |
+
+- When `notFinal` is true, `highestTrailingScore` takes the place of `highestLosingScore`, and in a `margin` award `rosterId` is the leader so far, not the winner.
+- In a tie, a `margin` award has `value: 0`. Both teams are given and neither won.
+- `efficiency` is a percentage to one decimal: 97.2, not 0.972.
+- `otherRosterId` and `otherTeam` are null for every award that is not a `margin` one. `player` and `position` are null for every award but `playerOfTheWeek` and `benchPain`.
+- `rosterId` or `otherRosterId` is null when it cannot be told, as in a week saved by an earlier version where two teams share the name.
+- Award roster ids are in `cardFacts` only. They never enter the context or the prompt, so full prompts stay unchanged.
+
+#### Finding the posts
+
+A cover or awards card is made only when **at least one post in the reply was matched to one of the week's games**. A recap has no JSON block to vouch for it, so last week's reply pasted by mistake would otherwise put its headline over this week's scores.
+
+1. **The awards post is found first, and taken out before posts are matched to games.** Its `VERDICT:` would otherwise make it look like a game's post. It is the last post whose first line of words after the edition header is only `AWARDS` and does not name a team. Case, emoji and punctuation do not count, and `AWARDS SO FAR` counts too. A byes post has no such line.
+2. **Posts are matched to games**, as now.
+3. **The opening is looked for only above the first post matched to a game.** It is the first post there with a `HEADLINE:` that does not carry every label of a game's post (`HEADLINE:` and `VERDICT:` in a recap, `WATCH:` and `PREDICTION:` in a preview). A recap's game posts have a `HEADLINE:` too, so one with a misspelled team must not be taken for the opening. Without such a post, it is the first post of the reply, when no game matches that post and it has none of a game's labels.
+
+What is missing:
+
+| Case | Card | Note |
+|---|---|---|
+| The opening has no `HEADLINE:` | Yes, `headline` is null | `missing_label`, with the post's number and field `headline` |
+| The awards post has no `VERDICT:` | Yes, `verdict` is null | `missing_label`, with the post's number and field `verdict` |
+| There is no opening | No cover | `missing_label`, with `post` null and field `headline` |
+| There is no awards post | No awards card | `missing_label`, with `post` null and field `verdict`. No note when there were no awards to give |
+| A part is over its limit | Yes, full text | `over_length`, as for other parts |
+| No post was matched to a game | None of these cards | None for these cards. The existing notes say which games were not matched |
+
+- `status` keeps its meaning: `ready` when there is at least one card. A cover or awards card cannot stand alone, so a reply that matches none of the week's games is `none`.
+- A reply written before 0.7.0 gets its cover with `headline: null`, and its awards card with `verdict: null` if it has the `AWARDS` line, with the `missing_label` notes above.
+- `cardFacts` saved by an earlier version gives the cards and notes it gave before, and none of the new ones. It cannot say what is unknown.
 
 ## 4. Tests
 
@@ -298,5 +399,207 @@ A full result wraps the cards. `cards` is left empty here to save space; this re
   "verdict": "Paid in 2028 money, which is not real yet.",
   "projectedLineup": { "before": 118.2, "after": 124.5, "change": 6.3 },
   "creditLine": null
+}
+```
+
+The next three are coming in 0.7.0. They follow one invented 12-team league, the one in `tests/fixtures/playoff-league.mjs`, through its playoffs.
+
+### recap-cover
+
+The last round. The tied losers-bracket game had a recorded pick, so it is the one `ungraded`.
+
+```json
+{
+  "kind": "recap-cover",
+  "post": 1,
+  "week": 17,
+  "leagueName": "The Example League",
+  "roundName": "final",
+  "lastRound": true,
+  "notFinal": false,
+  "headline": "Bench Mob came in third and left with the trophy",
+  "games": [
+    {
+      "matchupId": 2,
+      "bracket": "winners",
+      "tie": false,
+      "winnerRosterId": 9,
+      "margin": 6.56,
+      "teams": [
+        { "rosterId": 7, "team": "Rebuild Szn", "score": 121.9 },
+        { "rosterId": 9, "team": "Bench Mob", "score": 128.46 }
+      ]
+    },
+    {
+      "matchupId": 4,
+      "bracket": "winners",
+      "tie": false,
+      "winnerRosterId": 2,
+      "margin": 13.64,
+      "teams": [
+        { "rosterId": 2, "team": "Punt Intended", "score": 117.84 },
+        { "rosterId": 4, "team": "Sunday Scaries", "score": 104.2 }
+      ]
+    },
+    {
+      "matchupId": 1,
+      "bracket": "losers",
+      "tie": false,
+      "winnerRosterId": 12,
+      "margin": 10.38,
+      "teams": [
+        { "rosterId": 5, "team": "Pick Six Appeal", "score": 99.72 },
+        { "rosterId": 12, "team": "Sack Lunch", "score": 110.1 }
+      ]
+    },
+    {
+      "matchupId": 3,
+      "bracket": "losers",
+      "tie": true,
+      "winnerRosterId": null,
+      "margin": 0,
+      "teams": [
+        { "rosterId": 6, "team": "Kickoff Kings", "score": 84.3 },
+        { "rosterId": 10, "team": "Hail Mary Heroes", "score": 84.3 }
+      ]
+    }
+  ],
+  "byes": [],
+  "picks": { "right": 2, "wrong": 1, "ungraded": 1 },
+  "placings": [
+    { "place": 1, "label": "champion", "rosterId": 9, "team": "Bench Mob" },
+    { "place": 2, "label": "runner-up", "rosterId": 7, "team": "Rebuild Szn" },
+    { "place": 3, "label": "3rd place", "rosterId": 2, "team": "Punt Intended" },
+    { "place": 4, "label": "4th place", "rosterId": 4, "team": "Sunday Scaries" },
+    { "place": 5, "label": "5th place", "rosterId": 11, "team": "Taco Tuesday" },
+    { "place": 6, "label": "6th place", "rosterId": 1, "team": "Bye Week Blues" }
+  ]
+}
+```
+
+### recap-awards
+
+The first playoff week, with every award switched on.
+
+```json
+{
+  "kind": "recap-awards",
+  "post": 6,
+  "week": 15,
+  "notFinal": false,
+  "verdict": "The byes had the best week of anyone.",
+  "awards": [
+    { "key": "teamOfTheWeek", "rosterId": 9, "team": "Bench Mob", "otherRosterId": null, "otherTeam": null, "player": null, "position": null, "value": 131.4, "unit": "points" },
+    { "key": "managerOfTheWeek", "rosterId": 4, "team": "Sunday Scaries", "otherRosterId": null, "otherTeam": null, "player": null, "position": null, "value": 97.2, "unit": "efficiency" },
+    { "key": "playerOfTheWeek", "rosterId": 4, "team": "Sunday Scaries", "otherRosterId": null, "otherTeam": null, "player": "Al Placeholder", "position": "WR", "value": 38.2, "unit": "points" },
+    { "key": "biggestBlowout", "rosterId": 12, "team": "Sack Lunch", "otherRosterId": 3, "otherTeam": "Lowered Expectations", "player": null, "position": null, "value": 31.5, "unit": "margin" },
+    { "key": "closestGame", "rosterId": 5, "team": "Pick Six Appeal", "otherRosterId": 8, "otherTeam": "The Waiver Wire", "player": null, "position": null, "value": 21.5, "unit": "margin" },
+    { "key": "highestLosingScore", "rosterId": 1, "team": "Bye Week Blues", "otherRosterId": null, "otherTeam": null, "player": null, "position": null, "value": 102.2, "unit": "points" },
+    { "key": "lowestScore", "rosterId": 3, "team": "Lowered Expectations", "otherRosterId": null, "otherTeam": null, "player": null, "position": null, "value": 88.8, "unit": "points" },
+    { "key": "lineupMalpractice", "rosterId": 11, "team": "Taco Tuesday", "otherRosterId": null, "otherTeam": null, "player": null, "position": null, "value": 78.4, "unit": "efficiency" },
+    { "key": "benchPain", "rosterId": 11, "team": "Taco Tuesday", "otherRosterId": null, "otherTeam": null, "player": "Lee Sample", "position": "RB", "value": 17.3, "unit": "points" }
+  ],
+  "nextRound": {
+    "week": 16,
+    "roundName": "semifinal",
+    "games": [
+      {
+        "bracket": "winners",
+        "label": "semifinal",
+        "teams": [
+          { "rosterId": 7, "team": "Rebuild Szn", "seed": 1 },
+          { "rosterId": 4, "team": "Sunday Scaries", "seed": 4 }
+        ]
+      },
+      {
+        "bracket": "winners",
+        "label": "semifinal",
+        "teams": [
+          { "rosterId": 2, "team": "Punt Intended", "seed": 2 },
+          { "rosterId": 9, "team": "Bench Mob", "seed": 3 }
+        ]
+      },
+      {
+        "bracket": "winners",
+        "label": "fifth place",
+        "teams": [
+          { "rosterId": 1, "team": "Bye Week Blues", "seed": 6 },
+          { "rosterId": 11, "team": "Taco Tuesday", "seed": 5 }
+        ]
+      },
+      {
+        "bracket": "losers",
+        "label": null,
+        "teams": [
+          { "rosterId": 10, "team": "Hail Mary Heroes", "seed": 12 },
+          { "rosterId": 5, "team": "Pick Six Appeal", "seed": 7 }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Sleeper had filled one losers-bracket game when this was built, so the other two are left out.
+
+### preview-cover
+
+```json
+{
+  "kind": "preview-cover",
+  "post": 1,
+  "week": 15,
+  "leagueName": "The Example League",
+  "roundName": "quarterfinal",
+  "underway": false,
+  "headline": "Four teams play for a date with someone well rested",
+  "games": [
+    {
+      "matchupId": 1,
+      "bracket": "winners",
+      "label": "quarterfinal",
+      "rivalry": "The Leftovers Bowl",
+      "teams": [
+        { "rosterId": 4, "team": "Sunday Scaries", "record": "9-5", "seed": 4 },
+        { "rosterId": 11, "team": "Taco Tuesday", "record": "8-6", "seed": 5 }
+      ]
+    },
+    {
+      "matchupId": 3,
+      "bracket": "winners",
+      "label": "quarterfinal",
+      "rivalry": null,
+      "teams": [
+        { "rosterId": 1, "team": "Bye Week Blues", "record": "8-6", "seed": 6 },
+        { "rosterId": 9, "team": "Bench Mob", "record": "9-5", "seed": 3 }
+      ]
+    },
+    {
+      "matchupId": 2,
+      "bracket": "losers",
+      "label": null,
+      "rivalry": null,
+      "teams": [
+        { "rosterId": 3, "team": "Lowered Expectations", "record": "5-9", "seed": 9 },
+        { "rosterId": 12, "team": "Sack Lunch", "record": "6-8", "seed": 8 }
+      ]
+    },
+    {
+      "matchupId": 4,
+      "bracket": "losers",
+      "label": null,
+      "rivalry": null,
+      "teams": [
+        { "rosterId": 5, "team": "Pick Six Appeal", "record": "7-7", "seed": 7 },
+        { "rosterId": 8, "team": "The Waiver Wire", "record": "5-9", "seed": 10 }
+      ]
+    }
+  ],
+  "byes": [
+    { "rosterId": 7, "team": "Rebuild Szn", "seed": 1, "bracket": "winners" },
+    { "rosterId": 2, "team": "Punt Intended", "seed": 2, "bracket": "winners" },
+    { "rosterId": 10, "team": "Hail Mary Heroes", "seed": 12, "bracket": "losers" },
+    { "rosterId": 6, "team": "Kickoff Kings", "seed": 11, "bracket": "losers" }
+  ]
 }
 ```
