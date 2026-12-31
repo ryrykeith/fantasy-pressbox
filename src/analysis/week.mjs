@@ -268,7 +268,7 @@ export function withoutLineupJudgements(analysis) {
  * When the lineup cannot be known, `points` is null, there are no starters, and
  * `pointsUnavailable` says why.
  */
-function withBestLineupSoFar(roster, { slots, players }) {
+export function withBestLineupSoFar(roster, { slots, players }) {
   const setAside = new Set([...(roster.reserveIds ?? []), ...(roster.taxiIds ?? [])]);
   const { bench: everyone } = entriesFor({ ...roster, starterIds: [], starterPoints: [] }, players);
   const candidates = everyone.filter((entry) => !setAside.has(entry.id));

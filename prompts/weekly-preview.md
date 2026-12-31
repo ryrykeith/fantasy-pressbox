@@ -297,7 +297,7 @@ where one is known.
   from `bracket.byes`: the team, its seed, and its next game from
   `waitsFor`. A team on a bye has no game this week. Do not preview it as if
   it had one, and make no pick for it.
-<!-- if: not lastPlaceGame -->
+<!-- if: not lastPlaceGame and not lastPlaceBattle -->
 - **Losers-bracket games get their own section**, after the winners
   bracket, under a header that calls them the losers bracket. They are not
   playoff games. Never call them that, and never mix them in with the winners
@@ -322,6 +322,34 @@ where one is known.
   - When a game's `stakes` is `unknown`, preview it as a game between two
     teams: who has the edge and why. Do not say what winning or losing it
     earns, avoids or risks.
+<!-- end if -->
+<!-- if: lastPlaceBattle -->
+- **Losers-bracket games get their own section**, after the winners
+  bracket, under a header that calls them the losers bracket. They are not
+  playoff games. Never call them that, and never mix them in with the winners
+  bracket. Their `stakes` is `unknown`, and the `losersBracketStakes` entry in
+  `unavailable` says why. Preview them as games between two teams: who has the
+  edge and why. Do not say what winning or losing one earns, avoids or risks.
+  Do not call the bracket a consolation bracket or a toilet bowl, and do not
+  say a team is playing for pride or for a pick.
+- **Two teams' total points decide last place in this league.** That is the
+  league's own rule, in `lastPlaceBattle`; do not present it as something
+  Sleeper reports. Say in one line what the battle is, then where it stands from
+  `standing`, and what this week can change from `stillToCome`.
+  - Print the totals as written, and work out none yourself. Where `totalPoints`
+    is null there is no total: never call it 0.
+  - No game decides last place on its own, and nobody has finished last yet.
+  - **When `meetThisWeek` is `true`**, it goes in the post of the game between
+    the two, ahead of anything else in the body. Say there that the totals
+    decide it, not the game alone.
+  - **When `meetThisWeek` is `false`**, it gets a short post of its own, right
+    after the losers-bracket games. The first line after the edition header is
+    `LAST-PLACE BATTLE` and nothing else; then two or three sentences. Give that
+    post no `HEADLINE:`, `WATCH:`, `KEY QUESTION:`, `PREDICTION:` or `VERDICT:`
+    line. It counts in `x/total`.
+  - Either team still gets its own game post or byes line. A team on a bye, or
+    listed as out, still scores toward its total.
+  - Make no pick for the battle, and put nothing about it in the JSON block.
 <!-- end if -->
 - **`bracket.eliminated`** lists the teams whose season is over. Mention them
   at most in passing. They have no game.

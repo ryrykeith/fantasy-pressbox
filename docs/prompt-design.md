@@ -267,9 +267,28 @@ counted.
 **The last-place game.** In a league that declared its losers bracket decides
 last place (`LAST_PLACE`), a playoff preview or recap carries `lastPlaceGame:
 { note }` when a game it covers has to do with that. The losers-bracket rules in
-both prompts are in a `not lastPlaceGame` block, which forbids mentioning last
-place, beside a `lastPlaceGame` one, which allows only what a game's `stakes` and
-`result` say.
+both prompts are in a `not lastPlaceGame and not lastPlaceBattle` block, which
+forbids mentioning last place, beside a `lastPlaceGame` one, which allows only
+what a game's `stakes` and `result` say, and a `lastPlaceBattle` one (below).
+
+**The total-points battle for last place.** With
+`LAST_PLACE=bottom-two-total-points`, a playoff preview or recap carries
+`lastPlaceBattle`: the rule (`note`), the two `teams` with their `totalPoints`,
+who is `behind` and by what `margin`, and `standing` and `stillToCome`, which say
+in words where it stands and what is left. Only `standing` ever says that a team
+finished last, and only once every playoff week is scored and the totals differ.
+
+- A total is null, never 0, before the first playoff week is scored and when a
+  week or a score is missing. A recap of a week that is not final calls it "so
+  far".
+- `meetThisWeek` says where it goes: in the game's own post, or in a short
+  `LAST-PLACE BATTLE` post after the losers-bracket games. That post has none of
+  the labels a game's post has and no `AWARDS` line, so `replyCards` makes no
+  card and no note of it.
+- It never goes in a preview's picks or JSON block.
+- When there is no battle to follow in a playoff week (the bracket or the seeds
+  cannot be read, or the league is on ESPN), a `lastPlaceBattle` entry in
+  `unavailable` says why, and the prompt's own rules are the ordinary ones.
 
 **Moves switched off.** A league with trades or pickups off carries `tradesOff` or
 `pickupsOff`, each `{ note }`. A section of `system.md` hangs on each: suggest no

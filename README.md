@@ -655,6 +655,10 @@ in [`.env`](#configuration). Previews, recaps and image cards then call the
 deciding game the last-place game, and the games on the way to it say that the
 lower scorer is headed there.
 
+If your two lowest teams' total points over the playoff weeks decide it instead,
+`LAST_PLACE=bottom-two-total-points` has every playoff preview and recap follow
+the two totals. The preview makes no pick for that battle.
+
 In a **best ball** league nobody sets a lineup, so the preview names the players
 likeliest to count: each team's best lineup by points per game this season,
 leaving out anyone who is out or on bye. That is what they have averaged, not a
@@ -1107,8 +1111,15 @@ you wrote. It has no effect in an ESPN league or a league with no playoffs.
 With either losers-bracket value, the lower scorer of the last-place game
 finishes last. If the scores and Sleeper's next round show the other team moved
 on, the edition warns you that the value may be the wrong way round, and still
-goes by what you wrote. `bottom-two-total-points` is kept but no edition uses it
-yet.
+goes by what you wrote.
+
+With `bottom-two-total-points`, every playoff preview and recap says where the two
+teams' totals stand, who is behind and, once the last week is scored, who finished
+last. A week on a bye counts, because Sleeper scores those teams too. It goes in
+the two teams' game post in a week they meet, and otherwise in a short
+`LAST-PLACE BATTLE` post of its own. If a playoff week is not on file, the edition
+gives no totals and tells you which week to save. Totals that end level name
+nobody: Fantasy Pressbox does not know how your league breaks the tie.
 
 ### Overriding the house style for one league
 

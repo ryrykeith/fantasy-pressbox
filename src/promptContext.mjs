@@ -1723,6 +1723,86 @@ function lastPlaceGameView(bracket) {
   };
 }
 
+/** Where the two totals stand, in words; `behind` and `ahead` are `{ label, points }`, or null when level or not known. */
+function battleStanding(battle, { behind, ahead, recap, lastWeek }) {
+  const { fromWeek, toWeek, throughWeek, final, teams, margin, decided, gaps } = battle;
+  if (throughWeek === null) return 'No week that counts has been scored yet, so neither team has a total.';
+  if (gaps.length) {
+    return (
+      `The totals are not known: a score from ${gaps.map((gap) => `week ${gap.week}`).join(' and ')} is missing. ` +
+      `Give no total and do not say who is behind${recap && lastWeek ? ' or who finished last' : ''}.`
+    );
+  }
+  if (decided) {
+    return behind
+      ? `${behind.label} finished last: ${behind.points} points over ${weekSpan(fromWeek, toWeek)}, ${margin} fewer than ` +
+          `the ${ahead.points} of ${ahead.label}.`
+      : `The totals ended level at ${teams[0].points}, so nobody has finished last. How the league breaks that tie is not known.`;
+  }
+  const where = behind
+    ? `${behind.label} is behind ${ahead.label} by ${margin} through week ${throughWeek}: ${behind.points} to ${ahead.points}.`
+    : `The two are level at ${teams[0].points} through week ${throughWeek}.`;
+  return final ? where : `${where} Week ${throughWeek} is not final, so these are the totals so far and nobody has finished last.`;
+}
+
+/** What is still to come in the battle, in words, or null once every week is scored. */
+function battleToCome({ toWeek, throughWeek, final, margin }, { behind, ahead, recap, week }) {
+  if (week < toWeek) {
+    const rest = weekSpan(week + 1, toWeek);
+    const later = `${rest[0].toUpperCase()}${rest.slice(1)} still ${week + 1 === toWeek ? 'counts' : 'count'}.`;
+    if (recap || !behind) return later;
+    return `To go ahead this week, ${behind.label} has to outscore ${ahead.label} by more than ${margin}. ${later}`;
+  }
+  if (recap) return final ? null : `Week ${week} has to be scored before anyone finishes last.`;
+  const last = 'This is the last week that counts';
+  if (behind) {
+    return (
+      `${last}. To avoid finishing last, ${behind.label} has to outscore ${ahead.label} by more than ${margin}; ` +
+      `by exactly ${margin}, the totals end level.`
+    );
+  }
+  return margin === 0 || throughWeek === null ? `${last}: whichever of the two scores less finishes last.` : `${last}.`;
+}
+
+/**
+ * `context.lastPlaceBattle`: the league's own rule, the two teams and their
+ * totals, where the battle stands and what is still to come, in words
+ * (src/analysis/lastPlaceBattle.mjs). `games` are the week's: they say whether
+ * the two meet, and so which post it goes in. `underway` is a preview built
+ * after its week began.
+ */
+function lastPlaceBattleView(battle, { task, week, games, underway = false }) {
+  const { teams, behindRosterId } = battle;
+  const recap = task === 'recap';
+  // Only two teams that share a name need a seed to be told apart.
+  const sameName = teams[0].name === teams[1].name;
+  const labelled = (team) => ({ label: `${team.name}${sameName ? seedLabel(team) : ''}`, points: team.points });
+  const isLevel = behindRosterId === null;
+  const behind = isLevel ? null : labelled(teams.find((team) => team.rosterId === behindRosterId));
+  const ahead = isLevel ? null : labelled(teams.find((team) => team.rosterId !== behindRosterId));
+  const toCome = battleToCome(battle, { behind, ahead, recap, week });
+  return {
+    note:
+      'The league declared that its two lowest regular-season teams add up their points over every playoff week ' +
+      `(${weekSpan(battle.fromWeek, battle.toWeek)}), and that the lower total finishes last. A week on a bye counts ` +
+      "too. This is the league's own rule: Sleeper does not report it, and no game decides it on its own.",
+    totalsThroughWeek: battle.throughWeek,
+    teams: teams.map((team) => ({
+      team: team.name,
+      seed: team.seed,
+      totalPoints: team.points,
+      ...(recap ? { pointsThisWeek: team.latest } : {}),
+    })),
+    behind: behind?.label ?? null,
+    margin: battle.margin,
+    standing:
+      battleStanding(battle, { behind, ahead, recap, lastWeek: week === battle.toWeek }) +
+      (underway ? " This week's points so far are not counted here." : ''),
+    ...(toCome ? { stillToCome: toCome } : {}),
+    meetThisWeek: games.some((game) => teams.every((team) => game.teams.some((side) => side.rosterId === team.rosterId))),
+  };
+}
+
 /**
  * One bracket game's fields for `upcomingMatchups`: which bracket, its round
  * label, what it decides, and where its teams go next. A losers-bracket game
@@ -1986,6 +2066,7 @@ export function buildContext({
   likelyLineups = null,
   teamsOnBye = new Set(),
   bracket = null,
+  lastPlaceBattle = null,
   priorWeekAnalysis = null,
   previousRankings = null,
   skippedWeekSnapshots = null,
@@ -2282,6 +2363,9 @@ export function buildContext({
       context.bracket = bracketView(playoff);
       const lastPlaceGame = lastPlaceGameView(playoff);
       if (lastPlaceGame) context.lastPlaceGame = lastPlaceGame;
+      if (lastPlaceBattle && !lastPlaceBattle.unavailable) {
+        context.lastPlaceBattle = lastPlaceBattleView(lastPlaceBattle, { task, week, games: upcomingAnalysis.games, underway });
+      }
     }
     if (upcomingAnalysis.unpairedRosterIds?.length) {
       const nameOf = (rosterId) => teams.find((team) => team.rosterId === rosterId)?.name ?? `Roster ${rosterId}`;
@@ -2321,6 +2405,9 @@ export function buildContext({
       context.bracket = recapBracketView(results);
       const lastPlaceGame = lastPlaceGameView(results);
       if (lastPlaceGame) context.lastPlaceGame = lastPlaceGame;
+      if (lastPlaceBattle && !lastPlaceBattle.unavailable) {
+        context.lastPlaceBattle = lastPlaceBattleView(lastPlaceBattle, { task, week, games: weekAnalysis.games });
+      }
     }
     // Best ball only (src/analysis/week.mjs): the week is not settled.
     if (weekAnalysis.notFinal) {
@@ -2567,6 +2654,7 @@ export function buildContext({
     teamsWithNobodyLikely,
     likelyLineups,
     bracket: task === 'preview' || task === 'recap' ? bracket : null,
+    lastPlaceBattle,
     league,
     players,
     provider,
@@ -2635,6 +2723,7 @@ function describeMissingContext({
   teamsWithNobodyLikely = [],
   likelyLineups = null,
   bracket = null,
+  lastPlaceBattle = null,
   league = null,
   players = {},
   provider = providerOf(league),
@@ -2745,6 +2834,18 @@ function describeMissingContext({
     });
   }
 
+  // The league settles last place by two teams' total points, and that cannot
+  // be followed this week.
+  if (lastPlaceBattle?.unavailable) {
+    missing.push({
+      field: 'lastPlaceBattle',
+      why:
+        "This league settles last place by its two lowest regular-season teams' total points over the playoff weeks, " +
+        `but that cannot be followed this week: ${lastPlaceBattle.unavailable}`,
+      instruction: 'Say nothing about last place: not who is in danger of it, who is behind or who finished there.',
+    });
+  }
+
   // The losers bracket's games are covered; what they decide is not known,
   // except where the league's declared last-place rule says.
   const losersBracket =
@@ -2762,6 +2863,19 @@ function describeMissingContext({
         'than it says. Describe one whose `stakes` is `unknown` as a game between two teams and nothing more. Never ' +
         'call the bracket a consolation bracket, a toilet bowl or a playoff, and invent no prize, punishment, payout or ' +
         'draft position that turns on it.',
+    });
+  } else if (losersBracket && context.lastPlaceBattle) {
+    missing.push({
+      field: 'losersBracketStakes',
+      why:
+        "Sleeper does not document whether a losers-bracket game's recorded winner is the team that scored " +
+        'more or the team that advanced, so what winning or losing a losers-bracket game earns is not known. ' +
+        "What is known is that none of them decides last place: the two teams' totals in `lastPlaceBattle` do.",
+      instruction:
+        'Describe losers-bracket games as games between two teams. Never say what winning or losing one earns or ' +
+        'avoids; a team in `lastPlaceBattle` may be said to be playing for its total, and no more than that block says. ' +
+        'Never call the bracket a consolation bracket, a toilet bowl or a playoff, and invent no prize, punishment, ' +
+        'payout or draft position that turns on it.',
     });
   } else if (losersBracket) {
     missing.push({

@@ -347,7 +347,7 @@ test('with p missing the edition is the one built without the setting, and the o
   assert.match(declared.warnings[0], /does not show which game does/);
 });
 
-test('off, or with bottom-two-total-points, nothing is said at either length', async () => {
+test('off, or with bottom-two-total-points, no game is called the last-place game at either length', async () => {
   const brackets = season({ through: 16 });
   for (const task of ['preview', 'recap']) {
     for (const length of ['short', 'full']) {
@@ -356,10 +356,11 @@ test('off, or with bottom-two-total-points, nothing is said at either length', a
       const total = await build(task, 17, { length, lastPlace: TOTAL, lastScored: scored, brackets });
       assert.ok(!saysLastPlace(off.prompt), `${task} ${length}`);
       assert.deepEqual(labelsOf(off), []);
-      assert.equal(instructions(total), instructions(off));
-      assert.deepEqual({ ...total.context, generatedAt: null }, { ...off.context, generatedAt: null });
+      // The two teams' totals decide it there (tests/last-place-battle.test.mjs), and no game does.
+      assert.equal('lastPlaceGame' in total.context, false);
+      assert.deepEqual(gamesOf(total), gamesOf(off));
       assert.deepEqual(total.cardFacts, off.cardFacts);
-      assert.deepEqual([...off.warnings, ...total.warnings], []);
+      assert.deepEqual(off.warnings, []);
     }
   }
 });

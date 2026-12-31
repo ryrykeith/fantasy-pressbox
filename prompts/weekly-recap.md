@@ -279,7 +279,7 @@ carries `bracket` (`winners` or `losers`) and `round`.
   title is not settled, and name no champion, runner-up or other place that a
   game of this week decides.
 <!-- end if -->
-<!-- if: not lastPlaceGame -->
+<!-- if: not lastPlaceGame and not lastPlaceBattle -->
 - **Losers-bracket games get their own posts**, after the winners bracket,
   under a header that calls them the losers bracket. Report them by score
   only: who scored what, and who played well or badly. They are not playoff
@@ -307,6 +307,36 @@ carries `bracket` (`winners` or `losers`) and `round`.
     what winning or losing it earned, avoided or risked.
   - A next-round game or a bye's next game called the last-place game may be
     named as that.
+<!-- end if -->
+<!-- if: lastPlaceBattle -->
+- **Losers-bracket games get their own posts**, after the winners bracket,
+  under a header that calls them the losers bracket. Report them by score
+  only: who scored what, and who played well or badly. They are not playoff
+  games; never call them that.
+  Never call the bracket a consolation bracket or a toilet bowl.
+  Their `stakes` is `unknown`, and the
+  `losersBracketStakes` entry in `unavailable` says why: do not say what
+  winning or losing one earned, avoided or risked.
+- **Two teams' total points decide last place in this league.** That is the
+  league's own rule, in `lastPlaceBattle`; do not present it as something
+  Sleeper reports. Say in one line what the battle is, then where it stands from
+  `standing`, and what is left from `stillToCome` when it is there.
+  - Print the totals as written, and work out none yourself. Where `totalPoints`
+    is null there is no total: never call it 0.
+  - No game decides last place on its own. Say that a team finished last only
+    when `standing` does; it is then the one place you may name that is not in
+    `bracket.placings`. Until then a team is behind, never last.
+  - **When `meetThisWeek` is `true`**, it goes in the post of the game between
+    the two, ahead of anything else in the body. Say there that the totals
+    decide it, not the game alone.
+  - **When `meetThisWeek` is `false`**, it gets a short post of its own, right
+    after the losers-bracket games. The first line after the edition header is
+    `LAST-PLACE BATTLE` and nothing else; then two or three sentences. Give that
+    post no `HEADLINE:`, `WATCH:`, `PREDICTION:` or `VERDICT:` line and no
+    `AWARDS` line. It counts in `x/total`.
+  - Either team still gets its own game post or byes line. A team that sat the
+    round out, or whose season is listed as over, still scored toward its total:
+    `pointsThisWeek` is what it scored.
 <!-- end if -->
 - **`bracket.unknowns`** lists what is not known about this bracket. Claim
   none of it. Where it says Sleeper's bracket and the scores disagree, report

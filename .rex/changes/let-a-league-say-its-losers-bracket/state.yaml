@@ -5,7 +5,15 @@ items:
     lastModified: "2026-12-31T02:33:15.270Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "628008d9-12ba-479a-aa76-2fda67dd7e58":
-    lastModified: "2026-12-31T02:32:59.932Z"
+    status: "completed"
+    startedAt: "2026-12-31T03:07:27.273Z"
+    completedAt: "2026-12-31T03:32:03.421Z"
+    endedAt: "2026-12-31T03:32:03.421Z"
+    activeIntervals: [{"end":"2026-12-31T03:25:42.948Z","start":"2026-12-31T03:07:27.273Z"},{"end":"2026-12-31T03:32:03.421Z","start":"2026-12-31T03:32:03.421Z"}]
+    failureReason: "Test gate failed [command: npm run test]: workspace\nLast 20 lines of the test gate output:\nok 2195 - the environment variable points the CLI at a league folder\n  ---\n  duration_ms: 119.449209\n  type: 'test'\n  ...\n# Subtest: --workspace without a folder is refused\nok 2196 - --workspace without a folder is refused\n  ---\n  duration_ms: 131.649916\n  type: 'test'\n  ...\n1..2196\n# tests 2196\n# suites 0\n# pass 2195\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 116062.46025"
+    resolutionType: "code-change"
+    resolutionDetail: "Built by the run; one test failed in its gate and the log does not name it. Two older tests that fail by chance were found and fixed, the full suite then passed, and it was reviewed and committed by hand."
+    lastModified: "2026-12-31T03:32:03.421Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "6f266d61-375e-4692-b392-5e6e9b4a71b6":
     status: "completed"

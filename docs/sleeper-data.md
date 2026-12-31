@@ -378,6 +378,12 @@ no last-place game and the stakes stay unknown. A losers bracket with eight team
 round-1 game in place of each bye, where the two games are `p` 1 and `p` 7 in
 round 3.
 
+**A team on a bye still has a score.** Its `/matchups/{week}` entry has a null
+`matchup_id` and real `points`, seen in saved weeks of three 12-team leagues. A
+week's analysis lists only teams with an opponent, so
+`src/analysis/lastPlaceBattle.mjs` (`LAST_PLACE=bottom-two-total-points`) reads
+the week's rosters instead. An entry with no `points` is not known, never 0.
+
 ### Taxi and reserve
 
 `roster.taxi` and `roster.reserve` hold IDs also present in `roster.players`.

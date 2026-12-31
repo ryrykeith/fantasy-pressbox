@@ -29,10 +29,13 @@ also tagged `v<version>` with a GitHub release.
     there. If Sleeper's bracket shows the other team moved on, the edition warns
     you and still goes by the setting.
   - `bottom-two-total-points`: the two lowest regular-season teams add up their
-    points over every playoff week, and the lower total finishes last. No edition
-    uses this one yet.
+    points over every playoff week, and the lower total finishes last. Playoff
+    previews and recaps say where the two totals stand, bye weeks counted, who is
+    behind and, once the last week is scored, who finished last. With a week or a
+    score missing they give no totals, and warn you which week it is.
   - A league folder with its own `weekly-preview.md` or `weekly-recap.md` needs
-    the shipped file's `<!-- if: lastPlaceGame -->` section to say any of this.
+    the shipped file's `<!-- if: lastPlaceGame -->` and
+    `<!-- if: lastPlaceBattle -->` sections to say any of this.
   - Setup, `next-season`, `export-league` and `import-league` all keep it.
 - **Changed**: a league file can say which league ID each earlier season came
   from. **0.6.1 and older cannot open a file that does, or one with
