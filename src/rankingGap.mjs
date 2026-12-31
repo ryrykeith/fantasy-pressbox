@@ -36,6 +36,20 @@ export function rankingGap(previous, week) {
   return { from, weeksSpanned: week - from, skippedWeeks };
 }
 
+/**
+ * Marks the ranking a new edition measures from as not quotable when it was
+ * written after the fact and recorded on its own: the arrows still measure
+ * from it, but the league never read it at the time, so it is no receipt.
+ * A week whose preview was recorded too counts as live, ranking included
+ * (the operator's rule, 2026-12-17).
+ */
+export function withQuotability(previous, { store, league }) {
+  if (!previous?.backfilled) return previous;
+  const week = previous.week;
+  const previewRecorded = Number.isInteger(week) && Boolean(store.loadPredictions(league.season, week));
+  return previewRecorded ? previous : { ...previous, notQuotable: true };
+}
+
 /** `[5]` → "week 5", `[5, 6]` → "weeks 5 and 6", `[1, 2, 3]` → "weeks 1, 2 and 3". */
 export function describeWeeks(weeks) {
   if (weeks.length === 1) return `week ${weeks[0]}`;

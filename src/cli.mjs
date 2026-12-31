@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { askUntil } from './ask.mjs';
 import { applyNextSeason, planNextSeason } from './nextSeason.mjs';
+import { SeasonSummaryError, buildSeasonSummary, describeSeasonSummary } from './seasonSummary.mjs';
 import { NEXT_SEASON_ENV_KEYS, folderChanges, readFolderToMove, writeFolderChanges } from './nextSeasonFolder.mjs';
 import { findManagerLeagues, getProvider, leagueTeams, loadRootingReport, providerDisplayName, sleeperSeason } from './providers.mjs';
 import { buildRootingReport, weightsFromOrder } from './rooting.mjs';
@@ -180,6 +181,7 @@ const SETUP_COMMANDS = [
       "(Sleeper: give the new season's league ID; it shows the changes, then asks)",
     ],
   ],
+  ['season-summary', "Print and save a finished season's facts (next-season does this too)"],
 ];
 const OTHER_COMMANDS = [
   [
@@ -366,6 +368,7 @@ function describeLocalSettings(config) {
     `                     guillotine.yml ${from(sources.guillotine)}`,
     `                     rivalries.yml ${from(sources.rivalries)}`,
   ];
+  if (sources.storylines) lines.push(`                     storylines.yml ${from(sources.storylines)}`);
   if (sources.seasons) lines.push(`                     seasons.yml ${from(sources.seasons)}`);
   const overrides = [];
   if (sources.editorialOverride) overrides.push(`config/editorial.yml (${sources.editorialOverride})`);
@@ -1401,7 +1404,8 @@ function commandImportLeague(args) {
  * Moves this league folder to the league's next season: the checks and the
  * move are src/nextSeason.mjs's, the files src/nextSeasonFolder.mjs's. No
  * file under data/ or output/ is changed, except that an unfinished season is
- * caught up first, through the ID the folder still has.
+ * caught up first, through the ID the folder still has, and the season that
+ * ended gets its summary, just before the folder moves.
  *
  * Nothing is asked with --yes or without a terminal (`ask` is null then): an
  * unfinished season stops the command, and the move itself needs --yes.
@@ -1465,7 +1469,8 @@ export async function commandNextSeason(
   say(`  To     ${to.season}, league ${to.leagueId}${plan.recreated ? ' (made again, as you said)' : ''}`);
   say('\nWhat changes');
   for (const line of changes.lines) say(`  ${line}`);
-  say('  Nothing under data/ or output/: every saved season stays as it is.');
+  say(`  data/season-summary/${from.season}/summary.json: added, the ${from.season} season's summary, when it can be built.`);
+  say('  Nothing else under data/ or output/: every saved week stays as it is.');
   if (plan.notes.length) {
     say('\nBefore you go on');
     for (const { message } of plan.notes) say(`  - ${message.split('\n').join('\n    ')}`);
@@ -1481,6 +1486,7 @@ export async function commandNextSeason(
       return 0;
     }
   }
+  await summariseEndedSeason(config, args, { season: from.season, opened: found.opened, gone });
   writeFolderChanges({ workspaceRoot: config.workspaceRoot, ...changes });
   say(`This folder is now on the ${to.season} season, league ${to.leagueId}.`);
   say(`Check it with: ${CLI_COMMAND} doctor${workspaceFlag(config, args)}`);
@@ -1493,8 +1499,9 @@ const askNextSeason = (question) => askUntil(question, (answer) => /^y(es)?$/i.t
 const workspaceFlag = (config, args) => (args.workspace ? ` --workspace ${config.workspaceRoot}` : '');
 
 /**
- * The folder and the plan to move it, for next-season: `{ folder, plan }`, or
- * `{ already }` when the folder is on that season now. A refused plan throws.
+ * The folder and the plan to move it, for next-season: `{ folder, plan, opened }`
+ * (`opened` only on ESPN's fetch route), or `{ already }` when the folder is on
+ * that season now. A refused plan throws.
  */
 async function readNextSeason(config, args, leagueId) {
   const folder = readFolderToMove({
@@ -1521,7 +1528,105 @@ async function readNextSeason(config, args, leagueId) {
     const how = plan.refusal.code === 'not-linked' ? ' Here that is --recreated.' : '';
     throw new Error(`${plan.refusal.message}${how}\nNothing was changed.`);
   }
-  return { folder, plan };
+  return { folder, plan, opened };
+}
+
+/**
+ * Builds and saves the ended season's summary, for next-season. It never stops
+ * the move: when it cannot be built, one line says why and how to build it
+ * later. `gone` is a league its provider no longer has, whose next season exists.
+ */
+async function summariseEndedSeason(config, args, { season, opened, gone }) {
+  try {
+    const store = fileStore(config);
+    const asked = gone ? null : (opened ?? (await lookupSeason(config, store, season)));
+    const { path } = saveSeasonSummary(config, store, { season, asked, over: gone ? true : null });
+    say(`The ${season} season's summary is saved in ${path}`);
+  } catch (error) {
+    say(
+      `The ${season} season's summary was not built (${error.message.split('\n')[0]}) ` +
+        `Build it later with: ${CLI_COMMAND} season-summary --season ${season}${workspaceFlag(config, args)}`,
+    );
+  }
+}
+
+/** The league as `season` had it, `{ league, brackets }`, or null: asked of Sleeper, read from ESPN's saved pages. */
+const lookupSeason = (config, store, season) =>
+  getProvider(config.league.provider).lookupSeason({
+    store,
+    leagueId: config.leagueId,
+    season,
+    declaredFormatType: config.leagueFormat ?? null,
+  });
+
+/** Builds one season's summary (src/seasonSummary.mjs) and files it: `{ summary, path }`. */
+function saveSeasonSummary(config, store, { season, asked, over }) {
+  const summary = buildSeasonSummary({
+    store,
+    season,
+    league: asked?.league ?? null,
+    brackets: asked?.brackets ?? null,
+    over,
+    formatType: config.leagueFormat ?? null,
+    rivalries: config.rivalries,
+    storylines: config.storylines[season] ?? [],
+  });
+  return { summary, path: store.saveSeasonSummary(season, summary) };
+}
+
+/**
+ * Prints and saves one finished season's summary. Only the season the league
+ * is on now is asked about: whether it is over, and its bracket. An earlier
+ * season is read from the folder alone.
+ */
+export async function commandSeasonSummary(config, args) {
+  requireLeague(config);
+  if (args._.length > 1) throw new Error(`Usage: ${CLI_COMMAND} season-summary [--season <year>]`);
+  const store = fileStore(config);
+  const onFile = store.snapshotSeasons();
+  const target = await seasonToSummarise(config, { store, onFile, wanted: args.season ?? null });
+  let built;
+  try {
+    built = saveSeasonSummary(config, store, target);
+  } catch (error) {
+    const earlier = onFile.findLast((season) => season < target.season);
+    if (!(error instanceof SeasonSummaryError) || args.season || !earlier) throw error;
+    throw new Error(
+      `${error.message}\nFor an earlier season on file: ${CLI_COMMAND} season-summary --season ${earlier}${workspaceFlag(config, args)}`,
+      { cause: error },
+    );
+  }
+  for (const line of describeSeasonSummary(built.summary)) say(line);
+  say(`\nSaved in ${built.path}`);
+  return 0;
+}
+
+/** Which season a season-summary is about, and what its provider says of it: `{ season, asked, over }`. */
+async function seasonToSummarise(config, { store, onFile, wanted }) {
+  const { keepsLeagueId, displayName: name } = getProvider(config.league.provider);
+  if (wanted !== null) {
+    if (!/^\d{4}$/.test(wanted)) throw new Error('--season needs a year, e.g. --season 2025');
+    if (!onFile.includes(wanted)) {
+      throw new Error(`No week of ${wanted} is saved. ${onFile.length ? `Seasons on file: ${onFile.join(', ')}.` : 'No season is on file yet.'}`);
+    }
+    // ESPN's league page is a saved file, so reading an earlier season's asks nobody.
+    const isEarlier = wanted in config.seasonIds || [config.season, ...onFile].some((season) => season && season > wanted);
+    if (isEarlier) return { season: wanted, asked: keepsLeagueId ? await lookupSeason(config, store, wanted) : null, over: true };
+  }
+
+  const asked =
+    config.league.route === 'fetch' ? await openForNextSeason(config) : await lookupSeason(config, store, config.season ?? wanted);
+  if (!asked) {
+    throw new Error(
+      keepsLeagueId
+        ? `The ${config.season ?? 'current'} league page is not saved, so whether that season is over is not known. Import it with import-espn.`
+        : `${name} has no league ${config.leagueId}, so whether its season is over is not known.`,
+    );
+  }
+  const current = String(asked.league.season);
+  if (wanted === null || wanted === current) return { season: current, asked, over: null };
+  if (wanted < current) return { season: wanted, asked: null, over: true };
+  throw new Error(`League ${config.leagueId} is on its ${current} season, so ${wanted} is not over.`);
 }
 
 /** Whether catch-up could save any of the unfinished weeks: one the provider has already scored. */
@@ -1814,6 +1919,8 @@ async function main() {
       return commandExportLeague(config, args);
     case 'next-season':
       return commandNextSeason(config, args);
+    case 'season-summary':
+      return commandSeasonSummary(config, args);
     case 'doctor':
       return commandDoctor(config);
     case 'fetch':

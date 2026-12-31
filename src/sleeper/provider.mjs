@@ -14,6 +14,7 @@
  */
 import { createClient, SleeperError } from './client.mjs';
 import {
+  normalizeBrackets,
   normalizeLeague,
   normalizePlayers,
   normalizeTeams,
@@ -317,6 +318,28 @@ export const sleeperProvider = Object.freeze({
           skipped: [],
         };
     return { current, next, link, firstSeason: history?.firstSeason ?? null };
+  },
+
+  /**
+   * The League `leagueId` and, once its season is over, its winners bracket,
+   * for its season summary (src/seasonSummary.mjs): `{ league, brackets }`, or
+   * null when Sleeper has no such league. Saved nowhere. `brackets` is null
+   * while the season is under way and in a league with no playoffs.
+   *
+   * `clientFor(leagueId)` makes the client: a test's stand-in.
+   */
+  async lookupSeason({ leagueId, declaredFormatType = null, clientFor = (id) => createClient({ leagueId: id }) }) {
+    const client = clientFor(leagueId);
+    const raw = await client.leagueById(leagueId);
+    if (!raw) return null;
+    const league = leagueFrom(raw, { declaredFormatType });
+    const ask = sleeperProvider.seasonIsOver(league) && !league.noPlayoffs;
+    return { league, brackets: ask ? normalizeBrackets({ winnersBracket: await client.winnersBracket() }) : null };
+  },
+
+  /** Whether a League's season is over, by Sleeper's own status. Null when it gives none. */
+  seasonIsOver(league) {
+    return league?.status ? league.status === 'complete' : null;
   },
 
   /** A saved bundle as WeekData. Pure: reads nothing, fetches nothing. */

@@ -74,7 +74,7 @@ import { tradedPicksOf, tradedPicksProjectionNote } from './tradePicks.mjs';
 import { findJsonBlock } from './validate.mjs';
 import { gradePredictions, withMovement, movementLabel } from './rankingGrades.mjs';
 import { createTeamIdentity, attachRosterIds, presentPreviousRankings, describeUnresolved } from './teamIdentity.mjs';
-import { describeRankingEdition, describeWeeks, rankingGap } from './rankingGap.mjs';
+import { describeRankingEdition, describeWeeks, rankingGap, withQuotability } from './rankingGap.mjs';
 import { AS_OF_TASKS, analysisAsOf, isPastWeek, namesAsOfWeek } from './asOfWeek.mjs';
 import { resolveRivalries } from './rivalries.mjs';
 import { headToHead, readSavedSeasons } from './analysis/rivalry.mjs';
@@ -492,20 +492,6 @@ function teamsUnderWeekNames({ teams, store, league, week }) {
     const then = names.get(team.rosterId);
     return then ? { ...team, name: then.name, manager: then.manager ?? team.manager } : team;
   });
-}
-
-/**
- * Marks the ranking a new edition measures from as not quotable when it was
- * written after the fact and recorded on its own: the arrows still measure
- * from it, but the league never read it at the time, so it is no receipt.
- * A week whose preview was recorded too counts as live, ranking included
- * (the operator's rule, 2026-12-17).
- */
-export function withQuotability(previous, { store, league }) {
-  if (!previous?.backfilled) return previous;
-  const week = previous.week;
-  const previewRecorded = Number.isInteger(week) && Boolean(store.loadPredictions(league.season, week));
-  return previewRecorded ? previous : { ...previous, notQuotable: true };
 }
 
 /**

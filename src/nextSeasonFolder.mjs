@@ -2,7 +2,9 @@
  * The disk half of moving a league to its next season (src/nextSeason.mjs):
  * what the move changes in a league folder, and writing it.
  *
- * Only three files are ever touched, in this order:
+ * Only three files are ever touched here, in this order (the ended season's
+ * summary, the one file added under data/, is saved by the command before
+ * them):
  *   1. config/seasons.yml     one line is added, for the season that ended;
  *   2. config/guillotine.yml  renamed to guillotine.<season>.yml when it
  *                             declares eliminations, which belong to that season;

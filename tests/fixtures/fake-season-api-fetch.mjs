@@ -110,6 +110,7 @@ function sleeperAnswers() {
     }),
     [`${league}/traded_picks`]: [],
     [`${league}/drafts`]: [],
+    [`${league}/winners_bracket`]: [{ r: 1, m: 1, t1: 4, t2: 3, w: 4, l: 3, p: 1 }],
   };
 }
 

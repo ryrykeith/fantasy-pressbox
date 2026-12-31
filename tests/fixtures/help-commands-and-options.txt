@@ -6,6 +6,7 @@ Commands
   import-league <file>          Turn a league file into a league folder
   next-season [<league ID>]     Move this league folder to its next season, once the old one is over
                                 (Sleeper: give the new season's league ID; it shows the changes, then asks)
+  season-summary                Print and save a finished season's facts (next-season does this too)
 
   preview                       Build the weekly matchup previews
   recap                         Build the weekly recap and awards
@@ -59,6 +60,7 @@ Options
   --html                        Save the rooting report as a web page (rooting-week-<n>.html, or --out)
   --recreated                   With next-season: the new league was made again, not renewed, but is this one
   --yes                         With next-season: make the changes without asking
+  --season <year>               Which finished season a season-summary is about (default: the one just over)
   --workspace <folder>          The league folder: its .env, config, data and output
                                 (default: $PRESSBOX_WORKSPACE, else the current folder)
   --help                        Show this message

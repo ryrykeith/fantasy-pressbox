@@ -106,6 +106,18 @@ test('a league file refusal never quotes the file: keys, names, kind and relayed
     'a rivalry key': (file) => {
       file.settings.declared.rivalries = { [MARKER]: [] };
     },
+    'a storylines key': (file) => {
+      file.settings.declared.storylines = { [MARKER]: [] };
+    },
+    'a storylines season': (file) => {
+      file.settings.declared.storylines = { storylines: { [MARKER]: [] } };
+    },
+    'a storyline': (file) => {
+      file.settings.declared.storylines = { storylines: { 2025: [MARKER] } };
+    },
+    'a storyline in a season summary': (file) => {
+      file.seasons['2026'].summary = { summary: { season: '2026', missing: [], storylines: [MARKER] } };
+    },
     'a prospect board year': (file) => {
       file.settings.declared.prospects = { [MARKER]: {} };
     },
@@ -122,7 +134,7 @@ test('a league file refusal never quotes the file: keys, names, kind and relayed
       file.seasons['2026'].editions = { [`week-3-${'z'.repeat(200)}`]: { text: '', task: 'x', week: 3 } };
     },
   };
-  for (const kind of ['snapshots', 'rankings', 'predictions', 'editions', 'tankWatch', 'import']) {
+  for (const kind of ['snapshots', 'rankings', 'predictions', 'editions', 'tankWatch', 'import', 'summary']) {
     probes[`an entry name in ${kind}`] = (file) => {
       file.seasons['2026'][kind] = { [MARKER]: {} };
     };

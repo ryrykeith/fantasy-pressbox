@@ -73,7 +73,7 @@ export function readSavedSeasons(store, { through = {} } = {}) {
  *     was saved, so this one was certainly over by then.
  * `settled: true` and `settled: false` are taken at their word.
  */
-function isResult(snapshot, { lastScoredWeek, lastSavedWeek }) {
+export function isResult(snapshot, { lastScoredWeek, lastSavedWeek }) {
   if (!snapshot.analysis || snapshot.played === false) return false;
   if (typeof snapshot.settled === 'boolean') return snapshot.settled;
   if (snapshot.played !== true) return false;
@@ -87,7 +87,7 @@ function bothSaved(analysis, [a, b]) {
 }
 
 /** The saved game between the two teams in an analysed week, as [points of a, points of b], or null. */
-function meetingIn(analysis, [a, b]) {
+export function meetingIn(analysis, [a, b]) {
   for (const game of analysis.games || []) {
     const [x, y] = game.teams || [];
     if (!x || !y) continue;
