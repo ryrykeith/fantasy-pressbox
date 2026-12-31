@@ -205,15 +205,42 @@ the current version, with `seasonIds` present.
   kind of history needs a version above 1, is left out while empty or unset, and
   only a file that holds it is written at that version.
 - **Written unindented, raw bundles included.** One invented 12-team, 17-week
-  dynasty season (`node scripts/measure-league-file.mjs`, 2026-10-14) is
-  2,614 KB with its raw bundles and 2,402 KB without (6,501 and 5,904 KB
-  indented; 294 and 251 KB gzipped). The raw bundles are 212 KB of it, against
-  1,257 KB of snapshots and 832 KB of trade values, and the FAAB market reads
+  dynasty season (`node scripts/measure-league-file.mjs`, 2026-12-30) is
+  2,629 KB with its raw bundles and 2,413 KB without (6,533 and 5,924 KB
+  indented; 296 and 253 KB gzipped). The raw bundles are 216 KB of it, against
+  1,264 KB of snapshots and 832 KB of trade values, and the FAAB market reads
   them, so they stay in.
 - `import-league` writes into the workspace (`--workspace`, then
   `PRESSBOX_WORKSPACE`, then the current folder), creating it if needed. It
   refuses a folder that is already a league, the package folder, and any file
   that already exists; the `.env` is written last.
+
+### Keeping the weeks a build fetched
+
+The command line saves every week it captures. The website builds against a
+throwaway store, so it keeps the finished weeks with `keepSettledWeeks({ from,
+into, league })` (`src/keepWeeks.mjs`, exported by core): `from` is the build's
+store, `into` the league's. Only `league.season` is read, and `from` is never
+changed.
+
+- **Raw bundle and snapshot go together.** A week is copied when its snapshot
+  is settled (`isSettledSnapshot`) in `from` and not in `into`; both replace any
+  unsettled copy, and the snapshot keeps its `savedAt` and `backfilled`. A
+  settled week in `into` is not touched, even if its raw bundle is missing. A
+  week with no raw bundle in `from` is not copied over one `into` holds.
+- **Market values** are copied for any week `into` has none for, settled or
+  not: the first fetch for a week, usually before kickoff, is the one that
+  counts.
+- **Nothing else** is copied: `player-stats`, `player-projections` and
+  `league-history` are caches, and rankings, predictions and editions are
+  `recordEdition`'s job.
+- A raw ESPN bundle is stripped of its people first
+  (`stripEspnPersonalData`), as `leagueFileFromWorkspace` does.
+
+It returns `{ raw, snapshots, market }`, the week numbers kept of each. All
+three are kinds version 1 has, so a file that only gained weeks is still written
+as version 1. Keeping all 17 weeks of the invented season takes a file holding
+only what was recorded from 317 KB to 2,629 KB (30 to 296 KB gzipped).
 
 ### Moving to the next season
 
@@ -340,6 +367,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/inspect.mjs` | `inspectLeague` and `inspectLeagueFile`: one status report for `doctor` and the website. `format.detected` can be `guillotine` (a league Sleeper runs as Chopped); with nothing declared, the weekly editions are then the survival ones. `league.bestBall` is the provider's answer now, else the newest saved week's, else null. No `node:` imports |
 | `src/storeCore.mjs` | The store's methods (raw, snapshots, rankings, predictions, market values, tank watch, imported league, and each recorded edition's whole reply) over a back end, and `createMemoryStore`. No `node:` imports |
 | `src/leagueFile.mjs` | The league file: one versioned JSON file holding a league's history and settings, which the website and the CLI share ([The league file](#the-league-file)). Schema, validator, migration, the folder mapping both ways, and the stripping of people from saved ESPN pages. No `node:` imports |
+| `src/keepWeeks.mjs` | `keepSettledWeeks`: the finished weeks and market values a build fetched, copied into the league's store ([Keeping the weeks a build fetched](#keeping-the-weeks-a-build-fetched)). No `node:` imports |
 | `src/nextSeason.mjs` | `planNextSeason` and `applyNextSeason`: a league file moved to the league's next season ([Moving to the next season](#moving-to-the-next-season)). No `node:` imports |
 | `src/nextSeasonFolder.mjs` | The disk half of `next-season`: what a move changes in a league folder, and writing it, the `.env` last |
 | `src/leagueFolder.mjs` | The disk half of `export-league` and `import-league`: reads a league folder's files (only those the mapping reads) and writes a league file's folder without overwriting anything |

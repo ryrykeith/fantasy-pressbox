@@ -17,6 +17,8 @@ export {
   leagueFileFromWorkspace,
 } from '../leagueFile.mjs';
 export { createMemoryStore } from '../storeCore.mjs';
+// The finished weeks a build fetched, kept in the league's own store
+export { keepSettledWeeks } from '../keepWeeks.mjs';
 
 // The move to the league's next season
 export { planNextSeason, applyNextSeason, NextSeasonError } from '../nextSeason.mjs';

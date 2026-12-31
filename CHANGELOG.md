@@ -73,6 +73,18 @@ also tagged `v<version>` with a GitHub release.
     notes** for the lines it never had. Its cover has a null `headline`, and its
     awards card a null `verdict`. With no `AWARDS` line there is no awards card.
   - Load prompts and code from the same version.
+- **For people building on `fantasy-pressbox/core`**: new `keepSettledWeeks({
+  from, into, league })` copies the finished weeks a build fetched from its store
+  into the league's own. The command line already saves them; this is for a
+  builder that works from a throwaway store.
+  - It copies the raw bundle and snapshot of each settled week the league does
+    not have, and trade values for any week it has none for. It never replaces a
+    settled week or trade values already there. It returns the week numbers kept,
+    by kind.
+  - A league file that only gains weeks can still be opened by 0.6.1, but it
+    grows: an invented 12-team, 17-week season went from about 0.3 MB to 2.6 MB.
+  - Stores have two new methods, `snapshotWeeks(season)` and
+    `marketWeeks(season)`, which `keepSettledWeeks` calls on `from`.
 
 ## 0.6.1
 

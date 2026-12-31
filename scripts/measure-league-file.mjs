@@ -11,7 +11,9 @@
  * FantasyCalc (no network): every week is captured, its market saved, a
  * preview and a ranking recorded from pasted replies, and a tank watch saved
  * from week 8. The league folder is then exported as export-league does and
- * the file's size printed, as written (unindented), indented and gzipped.
+ * the file's size printed, as written (unindented), indented and gzipped. It
+ * then prints what keepSettledWeeks adds to a file that holds only what was
+ * recorded, as a league kept on the website does.
  *
  * The folder is written under the system's temporary folder and removed
  * afterwards.
@@ -26,7 +28,9 @@ import { recordEdition } from '../src/edition.mjs';
 import { leagueFileFromWorkspace, serializeLeagueFile } from '../src/leagueFile.mjs';
 import { readLeagueFolder } from '../src/leagueFolder.mjs';
 import { captureWeek, openLeague, readDraftOrder, readMarketValues } from '../src/pipeline.mjs';
+import { keepSettledWeeks } from '../src/keepWeeks.mjs';
 import { createStore } from '../src/store.mjs';
+import { createMemoryStore } from '../src/storeCore.mjs';
 import {
   LEAGUE_ID,
   ROSTER_SIZE,
@@ -104,6 +108,27 @@ try {
   console.log(`One invented season: ${TEAMS} teams, ${WEEKS} weeks, ${ROSTER_SIZE} players a roster.\n`);
   sizes('with raw', leagueFile);
   sizes('without raw', withoutRawFile);
+
+  // What keepSettledWeeks adds to a league kept on the website, whose file
+  // otherwise holds only what record saves.
+  const into = createMemoryStore();
+  const kept = keepSettledWeeks({ from: store, into, league: ctx.league });
+  const recorded = Object.fromEntries(
+    Object.entries(leagueFile.seasons[SEASON]).filter(([kind]) => !(kind in kept)),
+  );
+  const added = Object.fromEntries(
+    Object.keys(kept).map((kind) => [
+      kind,
+      Object.fromEntries(
+        Object.entries(into.data[kind]?.[SEASON] ?? {}).map(([name, value]) => [name.replace(/\.json$/, ''), value]),
+      ),
+    ]),
+  );
+  const onWebsite = (kinds) => ({ ...leagueFile, seasons: { [SEASON]: kinds } });
+  console.log(`\nOn the website, keeping ${kept.snapshots.length} settled weeks and ${kept.market.length} weeks of market values:`);
+  sizes('without them', onWebsite(recorded));
+  sizes('with them', onWebsite({ ...recorded, ...added }));
+
   console.log('\nBy kind (as written):');
   for (const [kind, files] of Object.entries(leagueFile.seasons[SEASON])) {
     const bytes = Buffer.byteLength(JSON.stringify(files));
