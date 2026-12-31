@@ -6,7 +6,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -45,7 +45,8 @@ const VOICE = {
 const dirs = [];
 after(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 function tempDir() {
-  const dir = mkdtempSync(join(tmpdir(), 'pressbox-voice-'));
+  // The real path: on a Mac the temp folder is reached through a symlink.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pressbox-voice-')));
   dirs.push(dir);
   return dir;
 }
