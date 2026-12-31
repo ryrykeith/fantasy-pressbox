@@ -17,6 +17,12 @@ also tagged `v<version>` with a GitHub release.
   with `headline` null and a `missing_label` note. One that matches none of the
   week's games gets no cover, and neither does `cardFacts` saved by an earlier
   version.
+- **Added**: `replyCards` makes a `recap-awards` card from the `AWARDS` post of a
+  short recap, last in `cards`: its verdict, every award with its team, value and
+  unit, and in the playoffs the next round's games. An awards post that lists two
+  opponents is never read as their game's post. One with no `VERDICT:` gets its
+  card with `verdict` null and a `missing_label` note. A recap with awards to
+  give and no `AWARDS` post gets that note and no awards card.
 - **Changed**: a short recap or preview opens with a `HEADLINE:` line, and a
   short recap's awards post starts with an `AWARDS` line and closes with a
   `VERDICT:` line. In a best ball week that is not final, they go by the scores

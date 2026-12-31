@@ -28,6 +28,7 @@ const LIMITS = {
   preview: { body: 170 },
   recap: { headline: 30, body: 280, verdict: 60 },
   gameCover: { headline: 70 },
+  awards: { verdict: 60 },
   deal: { headline: 30, decidedBy: 100, body: 130, wouldChange: 90 },
   side: { reason: 150, body: 200, verdict: 60 },
 };
@@ -500,6 +501,9 @@ function findOpening(matched, task) {
   );
 }
 
+/** Were these facts saved with what a cover and an awards card say? Those from before 0.7.0 were not. */
+const hasCoverFacts = (cardFacts) => Object.hasOwn(cardFacts, 'roundName');
+
 /**
  * The cover, from `makeCover(post, headline)`, then one card for each post
  * about a game, from `makeCard(game, post, rest)`. That game's `teams` are in
@@ -519,7 +523,7 @@ function gameCards({ task, posts, cardFacts, finder, note }, makeCover, makeCard
   const matched = matchPosts({ task, posts, cardFacts, finder });
   const cards = [];
 
-  const canCover = Object.hasOwn(cardFacts, 'roundName') && matched.some((entry) => entry.game);
+  const canCover = hasCoverFacts(cardFacts) && matched.some((entry) => entry.game);
   const opening = canCover ? findOpening(matched, task) : undefined;
   if (opening) {
     const { headline } = readParts(opening.lines, ['headline']);
@@ -727,8 +731,51 @@ function usableScore(value) {
   return typeof score === 'number' && score >= 0 && score <= 999 ? score : null;
 }
 
+/** A line that says only AWARDS, or AWARDS SO FAR. Case, emoji and punctuation do not count. */
+const isAwardsLine = (line) => {
+  const words = fold(line)
+    .replace(/[\d#*]\u20e3/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  return words === 'awards' || words === 'awards so far';
+};
+
+/**
+ * Is AWARDS the first line of words under the edition header? A line that names
+ * a team is not one, so a team called Awards keeps its game's post.
+ */
+function isAwardsPost({ lines }, finder) {
+  const namesTeam = (line) => finder.inMatchup(line).length > 0;
+  const first = lines.find((line) => namesTeam(line) || (hasWords(line) && !isEditionHeader(line)));
+  return first !== undefined && isAwardsLine(first) && !namesTeam(first);
+}
+
+/**
+ * The awards card, or null with no awards post. Only `verdict` is read from the
+ * post: its award lines stay as text, and the awards come from the league data.
+ */
+function awardsCard(awardsPost, { week, notFinal, awards, nextRound }, note) {
+  if (!awardsPost) {
+    if (awards.length) note('missing_label', null, 'verdict', 'The awards post is missing, so there is no awards card.');
+    return null;
+  }
+  const { post, lines } = awardsPost;
+  const { verdict } = readParts(lines, ['verdict']);
+  checkPart('verdict', verdict, LIMITS.awards.verdict, post, note);
+  return { kind: 'recap-awards', post, week, notFinal, verdict, awards, nextRound };
+}
+
+/**
+ * The cover, the games' cards, then the awards card.
+ *
+ * An awards post lists teams, and its VERDICT would make it read as a game's
+ * post, so every one is taken out before posts are matched to games. The last
+ * one is the card's. Like a cover, the card needs a post matched to a game.
+ */
 function recapCards({ posts, cardFacts, note }) {
   const finder = teamFinder(cardFacts.teams);
+  const awardsPosts = new Set(hasCoverFacts(cardFacts) ? posts.filter((post) => isAwardsPost(post, finder)) : []);
+  const otherPosts = posts.filter((post) => !awardsPosts.has(post));
   const makeCover = (post, headline) => ({
     kind: 'recap-cover',
     post,
@@ -751,7 +798,7 @@ function recapCards({ posts, cardFacts, note }) {
     placings: cardFacts.placings,
   });
 
-  return gameCards({ task: 'recap', posts, cardFacts, finder, note }, makeCover, (game, post, rest) => {
+  const cards = gameCards({ task: 'recap', posts: otherPosts, cardFacts, finder, note }, makeCover, (game, post, rest) => {
     const { headline, body, verdict } = readParts(rest, GAME_LABELS.recap);
     checkPart('headline', headline, LIMITS.recap.headline, post, note);
     checkPart('body', body, LIMITS.recap.body, post, note);
@@ -773,6 +820,9 @@ function recapCards({ posts, cardFacts, note }) {
       pick: game.pick,
     };
   });
+  if (!hasCoverFacts(cardFacts) || !cards.some((card) => card.kind === 'recap')) return cards;
+  const awards = awardsCard([...awardsPosts].at(-1), cardFacts, note);
+  return awards ? [...cards, awards] : cards;
 }
 
 /* ----------------------------------------------------------------- trades */

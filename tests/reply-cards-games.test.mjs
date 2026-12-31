@@ -6,7 +6,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { analyzeWeek } from '../src/analysis/week.mjs';
 import { buildCardFacts } from '../src/cardFacts.mjs';
+import { loadConfig } from '../src/config.mjs';
 import { replyCards } from '../src/core/index.mjs';
 import { gradePredictions } from '../src/rankingGrades.mjs';
 import { contractSample } from './fixtures/image-card-samples.mjs';
@@ -18,6 +20,7 @@ const join = (...posts) => posts.filter(Boolean).join('\n\n%%%\n\n');
 const codes = ({ notes }) => notes.map(({ code, post, field }) => ({ code, post, field }));
 const gamesOf = ({ cards }) => cards.filter((card) => card.kind === 'preview' || card.kind === 'recap');
 const cardOf = (result, rosterId) => gamesOf(result).find((card) => card.teams.some((side) => side.rosterId === rosterId));
+const awardsOf = ({ cards }) => cards.find((card) => card.kind === 'recap-awards');
 const coverOf = ({ cards }) => cards.find((card) => card.kind.endsWith('-cover'));
 const watches = (card) => card.teams.map((side) => side.watch);
 
@@ -416,7 +419,7 @@ const recapPost = (header, { headline = RECAP_HEADLINE, body = RECAP_BODY, verdi
 const RECAP_OPENING = 'WEEK 7 RECAP • 1/5\n\nHEADLINE: The favorite hid its points on the bench\n\nWe went 0-1.\n\nBench Mob scored 122.38.';
 const TIE_POST = recapPost('🥈 TACO TUESDAY 101.50\n💀 BYE WEEK BLUES 101.50');
 const MOB_RECAP = recapPost('🔥 SUNDAY SCARIES 126.50\n🥇 BENCH MOB 122.38');
-const AWARDS = 'WEEK 7 RECAP • 5/5\n\nAWARDS\n\nHIGH SCORE\n🔥 SUNDAY SCARIES 126.50\n🥇 BENCH MOB 122.38\n\nNEXT: new rankings.';
+const AWARDS = 'WEEK 7 RECAP • 5/5\n\nAWARDS\n\nHIGH SCORE\n🔥 SUNDAY SCARIES 126.50\n🥇 BENCH MOB 122.38\n\nVERDICT: New rankings settle it.';
 const recapReply = ({ mob = MOB_RECAP, tie = TIE_POST, extra = null, awards = AWARDS } = {}) =>
   join(RECAP_OPENING, extra ?? 'WEEK 7 RECAP • 2/5\n\nA word on nothing.', tie, mob, awards);
 
@@ -741,12 +744,13 @@ test('a reply written before there were headlines gets its cover with a null one
   }
 });
 
-test('card facts saved before there were covers give the same cards and notes, without one', () => {
+test('card facts saved before there were covers give the same cards and notes, without one or an awards card', () => {
   for (const [reply, edition] of [[previewReply(), previewEdition()], [recapReply(), recapEdition()]]) {
-    const { cards } = replyCards(reply, edition);
+    const games = gamesOf(replyCards(reply, edition));
     for (const text of [reply, withoutHeadline(reply)]) {
-      const saved = replyCards(text, beforeCovers(edition));
-      assert.deepEqual(saved.cards, cards.slice(1));
+      // An awards post had no VERDICT then.
+      const saved = replyCards(text.replace('VERDICT: New', 'NEXT: New'), beforeCovers(edition));
+      assert.deepEqual(saved.cards, games);
       assert.deepEqual(saved.notes, []);
     }
   }
@@ -763,6 +767,245 @@ test("a cover's headline runs to 70 characters, and a longer one is kept whole w
   }
 });
 
+/* ------------------------------------------------------------------ awards */
+
+const VERDICT_MISSING = (post) => ({ code: 'missing_label', post, field: 'verdict' });
+const ONE_AWARD = [
+  { key: 'lowestScore', rosterId: 4, team: 'Bench Mob', otherRosterId: null, otherTeam: null, player: null, position: null, value: 122.38, unit: 'points' },
+];
+
+/**
+ * Reads a recap with a post for every game, then `awards`. Its card facts are
+ * built from invented scores alone, two rosters a game, in week 15.
+ */
+function readRecapOf(points, { names = [], league = {}, switches = {}, bracket = null, awards = 'AWARDS\n\nVERDICT: Fine.' } = {}) {
+  const teams = points.map((_, index) => ({
+    rosterId: index + 1,
+    name: names[index] ?? `Squad ${'ABCD'[index]}`,
+    record: { wins: 0, losses: 0, ties: 0 },
+  }));
+  const settings = { season: '2026', startingSlots: ['QB'], format: { type: 'redraft' }, lastScoredWeek: 15, playoffWeekStart: 15, ...league };
+  const rosters = points.map((score, index) => ({
+    rosterId: index + 1,
+    pairingKey: Math.floor(index / 2) + 1,
+    playerIds: [`p${index}`, `b${index}`],
+    starterIds: [`p${index}`],
+    starterPoints: [score],
+    playerPoints: { [`p${index}`]: score, [`b${index}`]: score + index },
+    points: score,
+  }));
+  const ids = rosters.flatMap(({ playerIds }) => playerIds);
+  const players = Object.fromEntries(ids.map((id) => [id, { name: `Invented ${id}`, position: 'QB', team: 'BUF' }]));
+  const { editorial } = loadConfig({ envPath: '/no/such/.env' });
+  const cardFacts = buildCardFacts({
+    task: 'recap',
+    config: { editorial: { ...editorial, awards: { ...editorial.awards, ...switches } } },
+    league: settings,
+    teams,
+    players,
+    week: 15,
+    weekAnalysis: analyzeWeek({ league: settings, teams, rosters, players, week: 15, settled: settings.lastScoredWeek >= 15 }),
+    bracket,
+  });
+  return replyCards(join('HEADLINE: A week', ...cardFacts.games.map(resultPost), awards), { ...recapEdition(), cardFacts });
+}
+const FOUR = [100, 80, 95, 90];
+const AWARD_UNITS = [
+  ['teamOfTheWeek', 'points'],
+  ['managerOfTheWeek', 'efficiency'],
+  ['playerOfTheWeek', 'points'],
+  ['biggestBlowout', 'margin'],
+  ['closestGame', 'margin'],
+  ['highestLosingScore', 'points'],
+  ['lowestScore', 'points'],
+  ['lineupMalpractice', 'efficiency'],
+  ['benchPain', 'points'],
+];
+const unitsOf = ({ awards }) => awards.map(({ key, unit }) => [key, unit]);
+
+test("awards card: the contract's sample, last in cards", () => {
+  const sample = contractSample('### recap-awards');
+  const games = [
+    playoffResult(1, 'winners', [4, 125], [11, 99.9]),
+    playoffResult(2, 'losers', [12, 120.3], [3, 88.8]),
+    playoffResult(3, 'winners', [9, 131.4], [1, 102.2]),
+    playoffResult(4, 'losers', [5, 118.6], [8, 97.1]),
+  ];
+  const { awards, nextRound } = sample;
+  const facts = { week: 15, teams: PLAYOFF_LIST, roundName: 'quarterfinal', lastRound: false, awards, nextRound };
+  const post = `WEEK 15 RECAP • 6/6\n\nAWARDS\n\nTEAM OF THE WEEK: BENCH MOB, 131.40\n\nVERDICT: ${sample.verdict}`;
+  const result = replyCards(join(recapOf(games, 'Byes'), post), recapEdition({ games, facts }));
+  assert.deepEqual(result.cards.at(-1), sample);
+  assert.equal(result.cards.length, 6);
+  assert.deepEqual(result.notes, []);
+});
+
+test('awards card: every award with its unit, and one switched off is left out', () => {
+  const all = readRecapOf(FOUR);
+  assert.deepEqual(all.notes, []);
+  assert.deepEqual(unitsOf(awardsOf(all)), AWARD_UNITS);
+  const fewer = readRecapOf(FOUR, { switches: { closest_game: false } });
+  assert.deepEqual(unitsOf(awardsOf(fewer)), AWARD_UNITS.filter(([key]) => key !== 'closestGame'));
+});
+
+test('awards card: best ball leaves out the awards that judge a lineup', () => {
+  const card = awardsOf(readRecapOf(FOUR, { league: { bestBall: true } }));
+  assert.deepEqual(unitsOf(card), AWARD_UNITS.filter(([key]) => !['managerOfTheWeek', 'lineupMalpractice', 'benchPain'].includes(key)));
+});
+
+test('awards card: a tied closest game names both teams and has margin 0', () => {
+  const closest = awardsOf(readRecapOf([100, 80, 95, 95])).awards.find(({ key }) => key === 'closestGame');
+  assert.deepEqual([closest.rosterId, closest.otherRosterId, closest.value, closest.unit], [3, 4, 0, 'margin']);
+});
+
+test('awards card: two teams with one name keep their own awards, though their game has no card', () => {
+  const result = readRecapOf(FOUR, { names: ['Bench Mob', 'Bench Mob', 'Taco Tuesday', 'Sunday Scaries'] });
+  const teamsOf = (wanted) => {
+    const { rosterId, team, otherRosterId, otherTeam } = awardsOf(result).awards.find(({ key }) => key === wanted);
+    return [rosterId, team, otherRosterId, otherTeam];
+  };
+  assert.deepEqual(teamsOf('biggestBlowout'), [1, 'Bench Mob', 2, 'Bench Mob']);
+  assert.deepEqual(teamsOf('lowestScore'), [2, 'Bench Mob', null, null]);
+  assert.equal(gamesOf(result).length, 1);
+});
+
+/** A semifinal's bracket: one side of the championship, and of one losers-bracket game, is not decided. */
+const SEMIFINAL = {
+  round: 2,
+  roundsTotal: 3,
+  roundName: 'semifinal',
+  last: false,
+  games: [],
+  byes: [],
+  placings: [],
+  next: {
+    roundName: 'final',
+    games: [
+      { bracket: 'winners', stakes: { label: 'championship' }, teams: [{ rosterId: 1, seed: 1 }, null] },
+      { bracket: 'losers', stakes: null, teams: [{ rosterId: 2, seed: 7 }, null] },
+      { bracket: 'losers', stakes: null, teams: [{ rosterId: 3, seed: 8 }, { rosterId: 4, seed: 9 }] },
+    ],
+  },
+};
+
+test('awards card: a semifinal lists the next round, a losers-bracket game only once both sides are filled', () => {
+  assert.deepEqual(awardsOf(readRecapOf(FOUR, { bracket: SEMIFINAL })).nextRound, {
+    week: 16,
+    roundName: 'final',
+    games: [
+      {
+        bracket: 'winners',
+        label: 'championship',
+        teams: [{ rosterId: 1, team: 'Squad A', seed: 1 }, { rosterId: null, team: null, seed: null }],
+      },
+      {
+        bracket: 'losers',
+        label: null,
+        teams: [{ rosterId: 3, team: 'Squad C', seed: 8 }, { rosterId: 4, team: 'Squad D', seed: 9 }],
+      },
+    ],
+  });
+});
+
+test('awards card: a regular-season week and the last round have no next round', () => {
+  assert.equal(awardsOf(readRecapOf(FOUR)).nextRound, null);
+  const last = { ...SEMIFINAL, round: 3, roundName: 'final', last: true, next: null };
+  assert.equal(awardsOf(readRecapOf(FOUR, { bracket: last })).nextRound, null);
+});
+
+test('awards card: an unfinished week has a trailer, no loser and no next round', () => {
+  const awards = 'AWARDS SO FAR\n\nVERDICT: So far.';
+  const card = awardsOf(readRecapOf(FOUR, { bracket: SEMIFINAL, league: { lastScoredWeek: 14 }, awards }));
+  assert.deepEqual([card.notFinal, card.nextRound, card.verdict], [true, null, 'So far.']);
+  assert.deepEqual(unitsOf(card), AWARD_UNITS.map(([key, unit]) => [key === 'highestLosingScore' ? 'highestTrailingScore' : key, unit]));
+});
+
+test("an awards post naming two opponents never takes their game's card, above it or below", () => {
+  const edition = recapEdition({ facts: { awards: ONE_AWARD } });
+  for (const [post, posts] of [[3, [AWARDS, MOB_RECAP]], [4, [MOB_RECAP, AWARDS]]]) {
+    const result = replyCards(join(RECAP_OPENING, TIE_POST, ...posts), edition);
+    assert.deepEqual(result.notes, []);
+    assert.deepEqual(result.cards.map((card) => card.kind), ['recap-cover', 'recap', 'recap', 'recap-awards']);
+    assert.equal(cardOf(result, 4).headline, RECAP_HEADLINE);
+    const verdict = 'New rankings settle it.';
+    assert.deepEqual(awardsOf(result), { kind: 'recap-awards', post, week: 7, notFinal: false, verdict, awards: ONE_AWARD, nextRound: null });
+  }
+  // Nor is there a note about two that did not play each other.
+  const strangers = AWARDS.replace('SUNDAY SCARIES', 'TACO TUESDAY');
+  assert.deepEqual(replyCards(recapReply({ awards: strangers }), edition).notes, []);
+});
+
+test('the AWARDS line is known by its words, and the last such post is the one', () => {
+  for (const line of ['AWARDS', '🏆 Awards 🏆', '**AWARDS:**', '1️⃣ AWARDS', 'AWARDS SO FAR', '---\n\nAWARDS']) {
+    const result = replyCards(recapReply({ awards: AWARDS.replace('AWARDS', line) }), recapEdition());
+    assert.equal(awardsOf(result)?.post, 5, line);
+    assert.deepEqual(result.notes, [], line);
+  }
+  const twice = replyCards(join(recapReply(), AWARDS.replace('New rankings settle it.', 'The second one.')), recapEdition());
+  assert.deepEqual([awardsOf(twice).post, awardsOf(twice).verdict], [6, 'The second one.']);
+  assert.deepEqual(twice.notes, []);
+});
+
+test('a byes post, a picks post or one that only mentions awards is never the awards post', () => {
+  const others = [
+    'WEEK 7 RECAP • 6/6\n\nBYES\n\nKickoff Kings sat out.',
+    'WEEK 7 RECAP • 6/6\n\nBYES\n\nKickoff Kings sat out.\n\nAWARDS\n\nVERDICT: None for them.',
+    'WEEK 7 RECAP • 6/6\n\nPICKS\n\nWe went 0-1.',
+    'WEEK 7 RECAP • 6/6\n\nNo awards for anyone.\n\nVERDICT: Awards are earned.',
+    'WEEK 7 RECAP • 6/6\n\nAWARDS NIGHT\n\nVERDICT: Bring a coat.',
+  ];
+  const edition = recapEdition({ facts: { awards: ONE_AWARD } });
+  for (const other of others) {
+    const after = replyCards(join(recapReply(), other), edition);
+    assert.equal(awardsOf(after).post, 5, other);
+    assert.deepEqual(after.notes, []);
+    const alone = replyCards(recapReply({ awards: other }), edition);
+    assert.equal(awardsOf(alone), undefined, other);
+    assert.deepEqual(codes(alone), [VERDICT_MISSING(null)]);
+  }
+});
+
+test('a team called Awards keeps its game card', () => {
+  const teams = RECAP_TEAMS.map((team) => (team.rosterId === 4 ? { ...team, team: 'Awards' } : team));
+  const games = structuredClone(RECAP_GAMES);
+  games[0].teams[0].team = 'Awards';
+  for (const header of ['AWARDS\nSUNDAY SCARIES', '🥇 AWARDS 122.38\n🔥 SUNDAY SCARIES 126.50']) {
+    const result = replyCards(join(RECAP_OPENING, recapPost(header), TIE_POST), recapEdition({ games, facts: { teams } }));
+    assert.equal(cardOf(result, 4)?.post, 2, header);
+    assert.equal(awardsOf(result), undefined);
+    assert.deepEqual(result.notes, []);
+  }
+});
+
+test('an old awards post, with no VERDICT, gets its card with a null one, and one note', () => {
+  const old = replyCards(recapReply({ awards: AWARDS.replace('VERDICT', 'NEXT') }), recapEdition({ facts: { awards: ONE_AWARD } }));
+  assert.deepEqual([awardsOf(old).verdict, awardsOf(old).awards], [null, ONE_AWARD]);
+  assert.deepEqual(codes(old), [VERDICT_MISSING(5)]);
+});
+
+test('a missing awards post is one note, and none when there were no awards to give', () => {
+  for (const [awards, notes] of [[ONE_AWARD, [VERDICT_MISSING(null)]], [[], []]]) {
+    const result = replyCards(recapReply({ awards: null }), recapEdition({ facts: { awards } }));
+    assert.equal(awardsOf(result), undefined);
+    assert.deepEqual(codes(result), notes);
+  }
+});
+
+test('an awards post with no game matched makes no card and no note of its own', () => {
+  const result = replyCards(join(RECAP_OPENING, AWARDS), recapEdition({ facts: { awards: ONE_AWARD } }));
+  assert.deepEqual([result.status, result.cards], ['none', []]);
+  assert.deepEqual(codes(result), Array(2).fill({ code: 'unknown_team', post: null, field: 'team' }));
+});
+
+test("the awards post's verdict runs to 60 characters, and a longer one is kept whole with a note", () => {
+  for (const [length, notes] of [[60, []], [61, [{ code: 'over_length', post: 5, field: 'verdict' }]]]) {
+    const verdict = 'v'.repeat(length);
+    const result = replyCards(recapReply({ awards: `AWARDS\n\nVERDICT: ${verdict}` }), recapEdition());
+    assert.equal(awardsOf(result).verdict, verdict);
+    assert.deepEqual(codes(result), notes);
+  }
+});
+
 test('hostile text in a preview or recap is read in linear time', () => {
   const size = 200_000;
   const long = {
@@ -772,12 +1015,14 @@ test('hostile text in a preview or recap is read in linear time', () => {
     'blank lines': '\n'.repeat(size),
     spaces: ' '.repeat(size),
     delimiters: '%%%\n'.repeat(size / 4),
+    'awards posts': 'AWARDS\nVERDICT: x\n%%%\n'.repeat(size / 24),
     'headline posts': 'HEADLINE: x\nVERDICT: x\n%%%\n'.repeat(size / 28),
   };
   for (const [name, text] of Object.entries(long)) {
     const start = performance.now();
     replyCards(previewReply({ mob: mobPost({ watch: `WATCH: ${text}` }), taco: `x${text}x\n\n${tacoPost}` }), previewEdition());
     replyCards(recapReply({ mob: `x${text}x\n${MOB_RECAP}` }), recapEdition());
+    replyCards(recapReply({ awards: `${text}AWARDS${text}\n\nVERDICT: ${text}` }), recapEdition());
     // In the opening, and in many posts above the first game.
     replyCards(join(`HEADLINE: x${text}x`, TIE_POST), recapEdition());
     replyCards(join(`x${text}x\n\n${PREVIEW_OPENING}`, tacoPost), previewEdition());
