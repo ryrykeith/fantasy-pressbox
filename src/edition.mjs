@@ -52,9 +52,11 @@ import { FUTURE_STOCK_TASK, refuseFutureStock } from './futureStock.mjs';
 import { FIVE_YEAR_PLAN_TASK, refuseFiveYearPlan, refuseWithoutTeam, resolvePlanTeam } from './fiveYearPlan.mjs';
 import { buildFiveYearPlan } from './analysis/fiveYearPlan.mjs';
 import { bracketResults, bracketWeek } from './analysis/bracket.mjs';
+import { lastPlaceBattle, settlesByTotalPoints } from './analysis/lastPlaceBattle.mjs';
+import { losersBracketAdvances, movedTheOtherWay } from './analysis/lastPlaceGame.mjs';
 import { movedPlayerIds } from './analysis/availability.mjs';
 import { likelyToCount } from './analysis/likelyToCount.mjs';
-import { wasBestBall, withoutLineupJudgements } from './analysis/week.mjs';
+import { wasBestBall, withAwardRosterIds, withBestLineupSoFar, withoutLineupJudgements } from './analysis/week.mjs';
 import { unreadableStatsWarning } from './analysis/starterValue.mjs';
 import { backedUpStarterIds } from './tradeFit.mjs';
 import { normalizeFutureDraftCapital } from './league/draftCapital.mjs';
@@ -269,26 +271,126 @@ export function refuseMultiWeekMatchup(captured, { week, edition }) {
  * when there is none to ask about: a provider that reads no bracket (ESPN), a
  * week before the playoffs, or a league that does not say when they start.
  * A playoff week whose bracket cannot be worked out is `{ unavailable }`,
- * which the context reports rather than leaves silent.
+ * which the context reports rather than leaves silent. `lastPlace` is
+ * config.lastPlace.
  */
-export function previewBracket({ league, teams, week, captured }) {
+export function previewBracket({ league, teams, week, captured, lastPlace = null }) {
   const input = bracketInput({ league, teams, week, captured });
-  return input ? bracketWeek(input) : null;
+  return input ? bracketWeek({ ...input, lastPlace }) : null;
 }
 
 /**
  * The playoff bracket's results for a recap's week (src/analysis/bracket.mjs
  * #bracketResults): who won, the next round, byes, who is out and, in the last
  * round, the placings. Null and `{ unavailable }` as previewBracket.
+ * `savedWeek` (WeekData) says which scores the provider did not report: the
+ * analysis reads those as 0.
  */
-export function recapBracket({ league, teams, week, captured }) {
+export function recapBracket({ league, teams, week, captured, savedWeek = null, lastPlace = null }) {
   const input = bracketInput({ league, teams, week, captured });
   if (!input) return null;
   // This week's points by roster, from the week's games.
   const points = new Map(
     (captured?.analysis?.games ?? []).flatMap((game) => game.teams.map((side) => [side.rosterId, side.points])),
   );
-  return bracketResults({ ...input, points });
+  const unreported = new Set(
+    (savedWeek?.rosters ?? []).filter((roster) => !Number.isFinite(roster.points)).map((roster) => roster.rosterId),
+  );
+  return bracketResults({ ...input, points, unreported, lastPlace });
+}
+
+/**
+ * What the operator should hear about a declared losers-bracket last place
+ * (config.lastPlace) that the bracket does not bear out, as lines to warn
+ * with: no game in it can be told to decide last place, or a scored round
+ * after which Sleeper sent the other scorer on. The declaration stands either
+ * way. `rostersOf(week)` gives a saved week's WeekData rosters, or null.
+ */
+export function lastPlaceWarnings({ lastPlace, bracket, brackets, league, throughWeek, rostersOf }) {
+  if (!losersBracketAdvances(lastPlace) || !bracket || bracket.unavailable || !brackets?.losers?.length) return [];
+  if (!bracket.lastPlace) {
+    return [
+      'LAST_PLACE says the losers bracket decides last place, but the bracket Sleeper sent does not show which game ' +
+        'does, so this edition says nothing about last place.',
+    ];
+  }
+  const { advances } = bracket.lastPlace;
+  const lastWeek = Math.min(throughWeek, league.lastScoredWeek ?? 0);
+  for (let week = league.playoffWeekStart; week <= lastWeek; week += 1) {
+    const scores = new Map((rostersOf(week) ?? []).map((roster) => [roster.rosterId, roster.points]));
+    const scoreOf = (rosterId) => scores.get(rosterId);
+    const round = week - league.playoffWeekStart + 1;
+    const otherWay = brackets.losers.some(
+      (row) => row.round === round && movedTheOtherWay({ losers: brackets.losers, row, advances, scoreOf }),
+    );
+    if (otherWay) {
+      const [declared, moved] = advances === 'lower' ? ['less', 'more'] : ['more', 'less'];
+      return [
+        `LAST_PLACE may be the wrong way round. It says the team that scores ${declared} moves on in the losers ` +
+          `bracket, but after week ${week} Sleeper moved on a team that scored ${moved}. This edition goes by what you declared.`,
+      ];
+    }
+  }
+  return [];
+}
+
+/**
+ * The total-points battle for last place an edition of a playoff week reports
+ * (src/analysis/lastPlaceBattle.mjs), `{ unavailable }` naming why there is
+ * none, or null when there is none to ask about: the league did not declare
+ * that rule, or the week is not a playoff week.
+ *
+ * `throughWeek` is the last week to count: a recap's own, or the one before a
+ * preview's. Every earlier week has to be settled. A recap's own week need not
+ * be, and in a best ball league its score is then the best lineup so far; until
+ * it is `played` it has none, and its zeros are not scores.
+ * `seedsMissWeeks` are regular-season weeks the records leave out.
+ */
+function readLastPlaceBattle({ ctx, lastPlace, bracket, week, played, throughWeek, seedsMissWeeks }) {
+  const { league, players } = ctx;
+  if (!settlesByTotalPoints(lastPlace) || league.noPlayoffs) return null;
+  if (!Number.isInteger(league.playoffWeekStart) || week < league.playoffWeekStart) return null;
+  if (!bracket) return { unavailable: `${providerOf(league).displayName}'s playoff brackets are not read.` };
+  if (bracket.unavailable) return { unavailable: bracket.unavailable };
+  if (seedsMissWeeks.length) {
+    return { unavailable: `The records leave out ${describeWeeks(seedsMissWeeks)}, so the final seeds are not known.` };
+  }
+  if (bracket.bottomTwo.unavailable) return { unavailable: bracket.bottomTwo.unavailable };
+
+  const final = Number.isInteger(league.lastScoredWeek) && league.lastScoredWeek >= throughWeek;
+  const weeks = settledWeeks({ ...ctx, throughWeek: week - 1 });
+  const own = throughWeek === week && played ? readSavedWeek({ ...ctx, week }) : null;
+  if (own) {
+    const soFar = league.bestBall && !final;
+    const scored = (roster) => (soFar ? withBestLineupSoFar(roster, { slots: league.startingSlots, players }) : roster);
+    weeks.push({ week, rosters: own.rosters.map(scored) });
+  }
+  return lastPlaceBattle({ league, bracket, throughWeek, weeks, final });
+}
+
+/** What the operator should hear about a battle whose totals are not known, or that cannot be followed at all. */
+function lastPlaceBattleWarnings(battle, { league, commandFor }) {
+  if (!battle) return [];
+  if (battle.unavailable) {
+    return [`LAST_PLACE says total points decide last place, but this edition says nothing about it: ${battle.unavailable}`];
+  }
+  const without = 'so this edition gives no totals for the last-place battle';
+  return battle.gaps.map(({ week, rosterIds }) => {
+    if (rosterIds.length) {
+      const names = battle.teams.filter((team) => rosterIds.includes(team.rosterId)).map((team) => team.name);
+      return (
+        `LAST_PLACE: week ${week} has no reported score for ${names.join(' or ')}, ${without}. ` +
+        `Week ${week} has to be saved with that score first.`
+      );
+    }
+    if (Number.isInteger(league.lastScoredWeek) && week > league.lastScoredWeek) {
+      return `LAST_PLACE: week ${week} is not scored yet, ${without}. Build it again once the week is final.`;
+    }
+    return (
+      `LAST_PLACE: the final scores of week ${week} are not on file, ${without}. ` +
+      `Save them with \`${commandFor('fetch')} --week ${week}\`, then build this again.`
+    );
+  });
 }
 
 /**
@@ -729,6 +831,8 @@ export async function prepareEdition({
   // The league as the edition shows it: one about a week already played keeps the lineup rule that week was played under.
   let shownLeague = league;
   let bracket = null;
+  // The total-points battle for last place (readLastPlaceBattle).
+  let battle = null;
   let priorWeekAnalysis = null;
   let transactions = null;
   let transactionsUnavailable = false;
@@ -803,6 +907,29 @@ export async function prepareEdition({
       !edition.forwardLooking || pastWeek || (['preview', 'survival-preview'].includes(task) && league.bestBall);
     if (readsEarlierWeeks) await captureMissingEarlierWeeks({ ctx, week, config, log, commandFor });
     const captured = await captureWeek({ ...ctx, week });
+    /** Warns where the bracket does not bear out the declared LAST_PLACE, going by the weeks scored through `throughWeek`. */
+    const warnAboutLastPlace = (throughWeek) =>
+      lastPlaceWarnings({
+        lastPlace: config.lastPlace,
+        bracket,
+        brackets: captured.brackets,
+        league,
+        throughWeek,
+        rostersOf: (scored) => readSavedWeek({ ...ctx, week: scored })?.rosters ?? null,
+      }).forEach((line) => warn(line));
+    /** Reads the total-points battle for last place through `throughWeek`, and warns where it cannot be told. */
+    const readBattle = (throughWeek) => {
+      battle = readLastPlaceBattle({
+        ctx,
+        lastPlace: config.lastPlace,
+        bracket,
+        week,
+        played: weekPlayed,
+        throughWeek,
+        seedsMissWeeks: asOf?.missingWeeks ?? [],
+      });
+      lastPlaceBattleWarnings(battle, { league, commandFor }).forEach((line) => warn(line));
+    };
     if (pastWeek) {
       asOf = readLeagueAsOf({ ...ctx, week, forwardLooking: edition.forwardLooking });
       say(
@@ -1035,7 +1162,7 @@ export async function prepareEdition({
       // Its lineups come with it. A past week's injury tags are from after the
       // games, whenever its snapshot was saved, so none is shown.
       upcomingAnalysis = shownAnalysis(captured.analysis, { live: false });
-      bracket = previewBracket({ league, teams: teamsShown(), week, captured });
+      bracket = previewBracket({ league, teams: teamsShown(), week, captured, lastPlace: config.lastPlace });
       if (bracket?.unavailable) warn(`The playoff bracket is left out of this preview: ${bracket.unavailable}`);
       else if (bracket) say(`Playoff week: ${bracket.roundName} round of the bracket.`);
       if (pastWeek) {
@@ -1073,6 +1200,9 @@ export async function prepareEdition({
         if (priorMultiWeek) warn(`${priorMultiWeek} Last week's results are left out of this preview.`);
         priorWeekAnalysis = shownAnalysis(prior.analysis);
       }
+      // Once last week is captured, so its scores are on file.
+      warnAboutLastPlace(week - 1);
+      readBattle(week - 1);
     } else if (task === 'survival-preview') {
       // No pairings to fetch and no prior week to fetch either: everything a
       // survival preview is built on — every completed week's chop line, each
@@ -1100,7 +1230,8 @@ export async function prepareEdition({
         warn(`Week ${week} has no scores yet. Re-run once the games are final.`);
       }
       // A backfilled snapshot's injury tags are the ones at its capture, not the week's.
-      weekAnalysis = shownAnalysis(captured.analysis, { live: asOf?.liveSnapshot ?? true });
+      // Whose each award is (for the card facts) is worked out under the names the week was saved with.
+      weekAnalysis = shownAnalysis(withAwardRosterIds(captured.analysis), { live: asOf?.liveSnapshot ?? true });
       // A recap judges its own week. A current ranking judges teams as they go
       // on from here, so it goes by the league's rule now.
       if (asOf || task === 'recap' || task === 'chop-recap') {
@@ -1109,9 +1240,18 @@ export async function prepareEdition({
         weekAnalysis = withoutLineupJudgements(weekAnalysis);
       }
       if (task === 'recap') {
-        bracket = recapBracket({ league, teams: teamsShown(), week, captured });
+        bracket = recapBracket({
+          league,
+          teams: teamsShown(),
+          week,
+          captured,
+          savedWeek: readSavedWeek({ ...ctx, week }),
+          lastPlace: config.lastPlace,
+        });
         if (bracket?.unavailable) warn(`The playoff bracket is left out of this recap: ${bracket.unavailable}`);
         else if (bracket) say(`Playoff week: results of the ${bracket.roundName} round of the bracket.`);
+        warnAboutLastPlace(week);
+        readBattle(week);
       }
       if (task === 'chop-recap') dangerBoard = captured.danger ?? null;
       if (task === 'survival-rankings') {
@@ -1266,6 +1406,7 @@ export async function prepareEdition({
     likelyLineups,
     ...(upcomingAnalysis ? { teamsOnBye: nflTeamsOnBye({ assets, season: league.season, week }) } : {}),
     bracket,
+    lastPlaceBattle: battle,
     priorWeekAnalysis,
     previousRankings,
     skippedWeekSnapshots: (skipped) =>
@@ -1315,6 +1456,7 @@ export async function prepareEdition({
         weekAnalysis,
         played: weekPlayed,
         bracket,
+        lastPlaceBattle: battle,
         rivalries,
         gradedPredictions,
         rosterIdOf: (name) => teamIdentityFor({ ...ctx, teams: teamsShown() }).rosterIdFor(name, { week }),

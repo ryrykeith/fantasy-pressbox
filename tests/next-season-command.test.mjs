@@ -136,6 +136,15 @@ test('a summary that cannot be built is one line, and the move goes on', async (
   assert.equal(loadConfig({ workspaceRoot: root }).leagueId, NEW);
 });
 
+test('LAST_PLACE is a rule of the league, so the move leaves its line as it is', async () => {
+  const root = sleeperFolder({ '.env': `${ENV}\r\nLAST_PLACE=losers-bracket-lower-score-advances\r\n` });
+  const { code, text } = await run(root, [NEW], { yes: true });
+  assert.equal(code, 0, text);
+  assert.ok(readFileSync(join(root, '.env'), 'utf8').endsWith('\r\nLAST_PLACE=losers-bracket-lower-score-advances\r\n'));
+  const config = loadConfig({ workspaceRoot: root });
+  assert.deepEqual([config.leagueId, config.lastPlace], [NEW, 'losers-bracket-lower-score-advances']);
+});
+
 test('run twice with the same ID, the second changes nothing and says so', async () => {
   const root = sleeperFolder();
   await run(root, [NEW], { yes: true });

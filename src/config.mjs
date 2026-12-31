@@ -52,6 +52,7 @@ import {
   firstSet,
   leagueSettingsFromEnv,
   mergeSettingsLayer,
+  parseLastPlace,
   parseLeagueFirstSeason,
   resolveSettings,
 } from './settings.mjs';
@@ -350,6 +351,9 @@ export function loadConfig({
     // Null means "ask the provider" (src/pipeline.mjs#readLeagueHistory); a
     // value that is not a year throws here, before any command runs.
     leagueFirstSeason: parseLeagueFirstSeason(env.LEAGUE_FIRST_SEASON),
+    // How the league decides last place, if the operator said (LAST_PLACE): one
+    // of LAST_PLACE_VALUES. Null means off; any other value throws here.
+    lastPlace: parseLastPlace(env.LAST_PLACE),
     ai: {
       provider: (env.AI_PROVIDER || '').trim().toLowerCase() || null,
       anthropicKey: (env.ANTHROPIC_API_KEY || '').trim(),

@@ -52,8 +52,10 @@ test('untagged raw bundles read exactly as they did before WeekData, in every re
       // from the raw bundles (pipeline.mjs#snapshotInFormat), so it is the
       // market of the folder saved as guillotine.
       const pinned = read === 'faabMarket' ? PINNED.guillotine : PINNED[type];
+      // Whose each award is was added since, beside the awards; nothing else may differ.
+      const added = (key, inner) => (key === 'awardRosterIds' ? undefined : inner);
       assert.equal(
-        `${JSON.stringify(value, null, 2)}`,
+        `${JSON.stringify(value, added, 2)}`,
         `${JSON.stringify(pinned[read], null, 2)}`,
         `${type} ${read}`,
       );

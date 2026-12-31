@@ -239,7 +239,8 @@ test("a past week's preview names nobody, because the lineup on file is the week
   }
   assert.match(missing('likelyToCount').why, /are its result/);
   assert.doesNotMatch(JSON.stringify([context.upcomingMatchups, cardFacts.games]), /Pell|Ashby|31\.5|45\.7/);
-  assert.doesNotMatch(prompt, /`starters`|31\.5|45\.7/);
+  // Not the seconds of the time it was built, such as 03:29:45.734.
+  assert.doesNotMatch(prompt, /`starters`|(?<!:)(?:31\.5|45\.7)/);
   assert.ok(cardFacts.games.every((game) => game.teams.every((side) => side.starters === null && side.pointsSoFar === null)));
 
   // The league has switched since: the week is still read as it was played.
@@ -280,7 +281,7 @@ const post = (a, b, watch) =>
 const pick = (a, b) => ({ week: 5, team_a: a, team_b: b, predicted_winner: a, predicted_score_a: 100, predicted_score_b: 90 });
 const replyWith = (first, second) =>
   [
-    'WEEK 5 PREVIEW • 1/4\n\nAn opening.',
+    'WEEK 5 PREVIEW • 1/4\n\nHEADLINE: A made-up headline\n\nAn opening.',
     post('Sunday Scaries', 'Bench Mob', first),
     post('Punt Intended', 'Sack Lunch', second),
     'WEEK 5 PREVIEW • 4/4\n\nPicks.',
@@ -292,7 +293,7 @@ test('cards: WATCH is matched to the players the prompt listed', async () => {
   assert.deepEqual(cardSide('Sunday Scaries').starters[1], { slot: 'RB', name: 'Olin Marsh', position: 'RB', nflTeam: 'BUF' });
   assert.equal(cardSide('Punt Intended').starters, null);
   const read = (first, second) => replyCards(replyWith(first, second), { task: 'preview', context, cardFacts });
-  const watches = (result) => result.cards.map((card) => card.teams.map((side) => side.watch));
+  const watches = ({ cards: [cover, ...games] }) => games.map((card) => card.teams.map((side) => side.watch));
 
   const matched = read('WATCH: Olin Marsh / Vance Fairleigh', 'WATCH: Mab Quince');
   assert.deepEqual(matched.notes, []);
@@ -310,7 +311,7 @@ test('cards: a week with nobody listed needs no WATCH line', async () => {
   const { context, cardFacts } = await preview({ week: 1, lastScored: 0 });
   const reply = replyWith(null, null).replaceAll('WEEK 5', 'WEEK 1').replaceAll('"week":5', '"week":1');
   const { cards, notes } = replyCards(reply, { task: 'preview', context, cardFacts });
-  assert.equal(cards.length, 2);
+  assert.deepEqual(cards.map((card) => card.kind), ['preview-cover', 'preview', 'preview']);
   assert.deepEqual(notes, []);
-  assert.ok(cards.every((card) => card.teams.every((side) => side.watch === null)));
+  assert.ok(cards.slice(1).every((card) => card.teams.every((side) => side.watch === null)));
 });

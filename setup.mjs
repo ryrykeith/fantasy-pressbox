@@ -832,6 +832,8 @@ async function main() {
     LEAGUE_FORMAT: formatType,
     // Empty unless the operator gave a year: the provider's chain answers.
     LEAGUE_FIRST_SEASON: firstSeason,
+    // Never asked, so what the operator wrote is kept.
+    LAST_PLACE: existing.LAST_PLACE ?? '',
     AI_PROVIDER: provider,
     ANTHROPIC_API_KEY: anthropicKey,
     OPENAI_API_KEY: openaiKey,

@@ -63,9 +63,20 @@ WEEK <n> RECAP • 1/8
    predictions, lead with that.
 <!-- end length -->
 <!-- length: short -->
-1. **Opening monologue.** The one or two most absurd true things that
-   happened, stated plainly in two to four sentences. If the week embarrassed
-   your own rankings or predictions, lead with that.
+1. **Opening monologue.** A line beginning `HEADLINE:` comes first, then a
+   body: the one or two most absurd true things that happened, stated plainly in
+   two to four sentences. If the week embarrassed your own rankings or
+   predictions, lead with that.
+<!-- if: not weekNotFinal -->
+   In the last playoff round (`bracket.lastRound` is `true`), the headline is
+   what names the champion first; the body gives the other places.
+<!-- end if -->
+<!-- if: weekNotFinal -->
+   The headline goes by the scores so far: who leads, never who won, lost,
+   advanced or is champion.
+<!-- end if -->
+   Your graded record, any byes line and everything else the opening is asked to
+   say go in the body.
 <!-- end length -->
 2-7. **One post per matchup.**
 8. **Awards and closing.**
@@ -137,7 +148,17 @@ Then cover, in whatever order reads best:
 <!-- length: short -->
 Then a line beginning `HEADLINE:`, a body, and a line beginning `VERDICT:`.
 
-These are short posts with a fixed layout. Every matchup post looks like this:
+These are short posts with a fixed layout. The opening looks like this:
+
+```
+WEEK <n> RECAP • 1/8
+
+HEADLINE: <one line>
+
+<body>
+```
+
+Every matchup post looks like this:
 
 ```
 WEEK <n> RECAP • 2/8
@@ -154,31 +175,33 @@ VERDICT: <one sentence, quotable, a little unfair>
 
 | Part | Aim for | Never more than |
 |---|---|---|
-| `HEADLINE:` | 25 characters | 30 characters |
-| Body | 230 characters | 280 characters |
-| `VERDICT:` | 50 characters | 60 characters |
+| `HEADLINE:` in the opening | 60 characters | 70 characters |
+| `HEADLINE:` in a matchup post | 25 characters | 30 characters |
+| Body of a matchup post | 230 characters | 280 characters |
+| `VERDICT:` in a matchup post | 50 characters | 60 characters |
+| `VERDICT:` in the awards post | 50 characters | 60 characters |
 
 - Count spaces, punctuation and emoji, but not the label itself. Write to the
   first number; the second is a hard limit.
 - A label starts its own line, spelled exactly as above, and its text ends with
   that line. Leave a blank line between parts.
 <!-- if: not bestBall -->
-- The body is two or three sentences on why this game went the way it did: the
-  one or two starters who decided it, by name and points, or the points left on
-  the bench (`potentialPoints`, `lineupEfficiency`, `benchHighlights`). Do not
-  list the lineups or repeat the scores in the header.
+- A matchup post's body is two or three sentences on why this game went the way
+  it did: the one or two starters who decided it, by name and points, or the
+  points left on the bench (`potentialPoints`, `lineupEfficiency`,
+  `benchHighlights`). Do not list the lineups or repeat the scores in the header.
 <!-- end if -->
 <!-- if: bestBall and not weekNotFinal -->
-- The body is two or three sentences on why this game went the way it did: the
-  one or two players who decided it, by name and points, or a big score that
-  did not count (`bestBenchPerformances`). Do not list the lineups or repeat
-  the scores in the header.
+- A matchup post's body is two or three sentences on why this game went the way
+  it did: the one or two players who decided it, by name and points, or a big
+  score that did not count (`bestBenchPerformances`). Do not list the lineups or
+  repeat the scores in the header.
 <!-- end if -->
 <!-- if: bestBall and weekNotFinal -->
-- The body is two or three sentences on why this game stands the way it does:
-  the one or two players deciding it, by name and points so far, or a big score
-  that does not count so far (`bestBenchPerformances`). Do not list the lineups
-  or repeat the scores in the header.
+- A matchup post's body is two or three sentences on why this game stands the
+  way it does: the one or two players deciding it, by name and points so far, or
+  a big score that does not count so far (`bestBenchPerformances`). Do not list
+  the lineups or repeat the scores in the header.
 <!-- end if -->
 <!-- if: not weekNotFinal -->
 - **If you picked this game wrong, the body says so first**, without excuses.
@@ -193,8 +216,9 @@ VERDICT: <one sentence, quotable, a little unfair>
   covers. If they do not fit, leave the fact out.
 <!-- end if -->
 <!-- if: weekNotFinal -->
-- **`HEADLINE:`, the body and `VERDICT:` all go by the scores so far.** They say
-  who leads or trails, never who won or lost.
+- **`HEADLINE:`, the body and `VERDICT:` all go by the scores so far**, in
+  the opening and the awards post too. They say who leads or trails, never who
+  won, lost, advanced or is champion.
 - **If your pick for this game is wrong so far, the body says so first**, without
   excuses. Check `previousPredictions`, read as "Grading yourself" says.
 - The sections below say what is true and what you may not say. All of it holds
@@ -204,8 +228,8 @@ VERDICT: <one sentence, quotable, a little unfair>
 - Never drop the words that keep a fact true, such as "so far" or the weeks a
   record covers. If they do not fit, leave the fact out.
 <!-- end if -->
-- The limits are for matchup posts. Keep the opening, any byes post and the
-  awards post brief, but say in them what the sections here ask for.
+- The opening's body, the award lines and any byes post have no limit of their
+  own. Keep them brief, but say in them what the sections here ask for.
 <!-- end length -->
 
 ## Playoff weeks
@@ -255,6 +279,7 @@ carries `bracket` (`winners` or `losers`) and `round`.
   title is not settled, and name no champion, runner-up or other place that a
   game of this week decides.
 <!-- end if -->
+<!-- if: not lastPlaceGame and not lastPlaceBattle -->
 - **Losers-bracket games get their own posts**, after the winners bracket,
   under a header that calls them the losers bracket. Report them by score
   only: who scored what, and who played well or badly. They are not playoff
@@ -264,6 +289,55 @@ carries `bracket` (`winners` or `losers`) and `round`.
   `losersBracketStakes` entry in `unavailable` says why: do not say what
   winning or losing one earned, avoided or risked, or what any team plays
   for next.
+<!-- end if -->
+<!-- if: lastPlaceGame -->
+- **Losers-bracket games get their own posts**, after the winners bracket,
+  under a header that calls them the losers bracket. They are not playoff
+  games; never call them that.
+  Never call the bracket a consolation bracket or a toilet bowl.
+- **This league's losers bracket decides last place.** That is the league's own
+  rule, in `lastPlaceGame`; do not present it as something Sleeper reports.
+  - The game whose `round` is `last-place game` decides it. Call it that, and
+    say who finished last from its `result`. It is the one place you may name
+    that is not in `bracket.placings`.
+  - Where another game's `stakes` say which scorer goes on toward that game,
+    say who does, from its `result`.
+  - When a `result` says that is not known, report the scores and name nobody.
+  - When a game's `stakes` is `unknown`, report it by score only: do not say
+    what winning or losing it earned, avoided or risked.
+  - A next-round game or a bye's next game called the last-place game may be
+    named as that.
+<!-- end if -->
+<!-- if: lastPlaceBattle -->
+- **Losers-bracket games get their own posts**, after the winners bracket,
+  under a header that calls them the losers bracket. Report them by score
+  only: who scored what, and who played well or badly. They are not playoff
+  games; never call them that.
+  Never call the bracket a consolation bracket or a toilet bowl.
+  Their `stakes` is `unknown`, and the
+  `losersBracketStakes` entry in `unavailable` says why: do not say what
+  winning or losing one earned, avoided or risked.
+- **Two teams' total points decide last place in this league.** That is the
+  league's own rule, in `lastPlaceBattle`; do not present it as something
+  Sleeper reports. Say in one line what the battle is, then where it stands from
+  `standing`, and what is left from `stillToCome` when it is there.
+  - Print the totals as written, and work out none yourself. Where `totalPoints`
+    is null there is no total: never call it 0.
+  - No game decides last place on its own. Say that a team finished last only
+    when `standing` does; it is then the one place you may name that is not in
+    `bracket.placings`. Until then a team is behind, never last.
+  - **When `meetThisWeek` is `true`**, it goes in the post of the game between
+    the two, ahead of anything else in the body. Say there that the totals
+    decide it, not the game alone.
+  - **When `meetThisWeek` is `false`**, it gets a short post of its own, right
+    after the losers-bracket games. The first line after the edition header is
+    `LAST-PLACE BATTLE` and nothing else; then two or three sentences. Give that
+    post no `HEADLINE:`, `WATCH:`, `PREDICTION:` or `VERDICT:` line and no
+    `AWARDS` line. It counts in `x/total`.
+  - Either team still gets its own game post or byes line. A team that sat the
+    round out, or whose season is listed as over, still scored toward its total:
+    `pointsThisWeek` is what it scored.
+<!-- end if -->
 - **`bracket.unknowns`** lists what is not known about this bracket. Claim
   none of it. Where it says Sleeper's bracket and the scores disagree, report
   both as written and do not explain the difference.
@@ -321,17 +395,57 @@ Close by pointing at what this week still has to settle.
 <!-- length: short -->
 <!-- if: not weekNotFinal -->
 switched on in `editorial.awards`. Give each award one line: its name, who won
-it and the number that earned it.
+it and the number that earned it. The post looks like this:
 
-Close with one sentence on what comes next — updated rankings, a grudge
-forming, a team about to be 0-3.
+```
+WEEK <n> RECAP • 8/8
+
+AWARDS
+
+TEAM OF THE WEEK: USER4817, 148.62
+CLOSEST GAME: USER4817 over BENCH MOB, by 15.55
+
+VERDICT: <one sentence, quotable>
+```
 <!-- end if -->
 <!-- if: weekNotFinal -->
 switched on in `editorial.awards`. Give each award one line: its name, who holds
-it so far and the number behind it.
+it so far and the number behind it. The post looks like this:
 
-Close with one sentence on what this week still has to settle.
+```
+WEEK <n> RECAP • 8/8
+
+AWARDS
+
+TEAM OF THE WEEK SO FAR: USER4817, 148.62
+CLOSEST GAME SO FAR: USER4817 leads BENCH MOB by 15.55
+
+VERDICT: <one sentence, quotable>
+```
 <!-- end if -->
+
+- The first line after the edition header is `AWARDS` and nothing else.
+- Then the award lines, then any next-round games "Playoff weeks" asks for.
+<!-- if: not bestBall -->
+- For the bench pain award (`benchPain`), the number that earned it is
+  `pointsGained`: what starting that player would have gained. Print that one,
+  not the player's own `points`.
+<!-- end if -->
+<!-- if: not weekNotFinal -->
+- The line beginning `VERDICT:` comes last and is the post's one closing
+  sentence, on what comes next: updated rankings, a grudge forming, a team about
+  to be 0-3. Write no other closing line.
+<!-- end if -->
+<!-- if: weekNotFinal -->
+- The line beginning `VERDICT:` comes last and is the post's one closing
+  sentence, on what this week still has to settle. It goes by the scores so far:
+  who leads, never who won, lost, advanced or is champion. Write no other
+  closing line.
+<!-- end if -->
+- With no awards to give, the `AWARDS` line and the `VERDICT:` line still stand.
+- The byes line for a team that sat this round out does not go in this post: name
+  that team here only in its next-round game. A byes post never has an `AWARDS`
+  line.
 <!-- end length -->
 
 <!-- if: weekNotFinal -->

@@ -14,6 +14,7 @@ import { hasEliminations, hasFutureDraftCapital, hasMatchups } from './format.mj
 import { pairOnKey } from './league/pairing.mjs';
 import { NAME_UNAVAILABLE, emptySlotPlayer, unknownPlayer } from './league/players.mjs';
 import { providerOf } from './providers.mjs';
+import { awardsView, placeLabel } from './promptContext.mjs';
 import { rankingGap } from './rankingGap.mjs';
 import { startingLineupPoints } from './tradeDraftPosition.mjs';
 
@@ -33,6 +34,11 @@ const knownName = (name) =>
 const isEmptySlot = (starter) => starter.name === emptySlotPlayer().name;
 
 /**
+ * A preview and a recap also carry what their cover and the recap's awards card
+ * need (coverFacts, recapFacts). Those keys are always there, null or empty
+ * when there is nothing to say, so `'roundName' in cardFacts` tells these facts
+ * from ones saved before 0.7.0, which cannot say what is unknown.
+ *
  * @param task                the edition; null is returned for one not in CARD_TASKS
  * @param teams               the teams the context shows: for a past week, as of that week
  * @param previousRankings    the ranking the edition measures from
@@ -43,6 +49,8 @@ const isEmptySlot = (starter) => starter.name === emptySlotPlayer().name;
  * @param weekAnalysis        a recap's week
  * @param played              whether the edition's week has scores
  * @param bracket             previewBracket's or recapBracket's result, or null
+ * @param lastPlaceBattle     the battle for last place the prompt reports
+ *                            (src/analysis/lastPlaceBattle.mjs), `{ unavailable }`, or null
  * @param rivalries           resolved rivalries, `{ rosterIds, name }`
  * @param gradedPredictions   gradePredictions' result for a recap, or null
  * @param rosterIdOf          `(name) => rosterId | null`, for a pick recorded without roster ids
@@ -66,6 +74,7 @@ export function buildCardFacts({
   weekAnalysis = null,
   played = true,
   bracket = null,
+  lastPlaceBattle = null,
   rivalries = [],
   gradedPredictions = null,
   rosterIdOf = () => null,
@@ -88,6 +97,7 @@ export function buildCardFacts({
     history: new Map(earlierWeeks.map((entry) => [entry.week, scoredWeek(entry)])),
     asOf,
     bracket,
+    lastPlaceBattle,
     rivalries,
   };
 
@@ -100,7 +110,7 @@ export function buildCardFacts({
     ...(task === 'preview'
       ? previewFacts({ ...shared, upcomingAnalysis, priorWeekAnalysis, weekUnderway, likelyLineups })
       : {}),
-    ...(task === 'recap' ? recapFacts({ ...shared, weekAnalysis, played, gradedPredictions, rosterIdOf }) : {}),
+    ...(task === 'recap' ? recapFacts({ ...shared, config, weekAnalysis, played, gradedPredictions, rosterIdOf }) : {}),
     ...(task === 'trade-report' ? { trades: tradeFacts({ ...shared, enrichedTransactions }) } : {}),
   };
 }
@@ -226,6 +236,54 @@ function bracketGame(bracket, matchupId) {
   return bracket.games.find((game) => game.matchupId === matchupId) ?? null;
 }
 
+/** What a bracket game decides, in the bracket's words; null when that is not known. */
+const stakesLabel = (game) => game.stakes?.label ?? null;
+
+/** A bracket slot's team; every field is null for one not decided yet. */
+const seededTeam = (slot, byRosterId) => ({
+  rosterId: slot?.rosterId ?? null,
+  team: byRosterId.get(slot?.rosterId)?.name ?? null,
+  seed: slot?.seed ?? null,
+});
+
+/**
+ * What the bracket says about the week, for a cover. `lastRound` is null
+ * whenever `roundName` is: outside the playoffs, and when the bracket could not
+ * be read. `gameLabels` is what each winners-bracket game decides, by matchup
+ * id. A losers-bracket game has one only when it is the last-place game of a
+ * league that declared its losers bracket decides that.
+ */
+function coverFacts(bracket, byRosterId) {
+  if (!bracket || bracket.unavailable) return { roundName: null, lastRound: null, gameLabels: [], byes: [] };
+  return {
+    roundName: bracket.roundName,
+    lastRound: bracket.round === bracket.roundsTotal,
+    gameLabels: bracket.games
+      .filter((game) => game.matchupId !== null && stakesLabel(game) !== null)
+      .map((game) => ({ matchupId: game.matchupId, label: stakesLabel(game) })),
+    byes: bracket.byes.map((bye) => ({ ...seededTeam(bye, byRosterId), bracket: bye.bracket })),
+  };
+}
+
+/**
+ * The total-points battle for last place, for a cover: the prompt's own totals,
+ * by roster id. Null when there is none, or it cannot be followed. `notFinal`
+ * is a recap's; unless it is false, nobody has finished last.
+ */
+function battleFacts(battle, { notFinal = null } = {}) {
+  if (!battle || battle.unavailable) return null;
+  const { fromWeek, toWeek, throughWeek, decided, behindRosterId, margin, teams } = battle;
+  return {
+    fromWeek,
+    toWeek,
+    throughWeek,
+    decided: decided && notFinal === false,
+    behindRosterId,
+    margin,
+    teams: teams.map(({ rosterId, name, seed, points }) => ({ rosterId, team: name, seed, points })),
+  };
+}
+
 /** The name of the declared rivalry between two teams; null when there is none, or it has no name. */
 function rivalryName(rivalries, sides) {
   const ids = sides.map((side) => side.rosterId);
@@ -245,6 +303,7 @@ function previewFacts({
   history,
   asOf,
   bracket,
+  lastPlaceBattle,
   rivalries,
   upcomingAnalysis,
   priorWeekAnalysis,
@@ -283,6 +342,8 @@ function previewFacts({
       };
     }),
     withoutGame: withoutGame(upcomingAnalysis, byRosterId),
+    ...coverFacts(bracket, byRosterId),
+    lastPlaceBattle: battleFacts(lastPlaceBattle),
   };
 }
 
@@ -299,6 +360,7 @@ function starterFacts(side) {
 }
 
 function recapFacts({
+  config,
   league,
   week,
   teams,
@@ -308,6 +370,7 @@ function recapFacts({
   history,
   asOf,
   bracket,
+  lastPlaceBattle,
   rivalries,
   weekAnalysis,
   played,
@@ -318,34 +381,144 @@ function recapFacts({
   // A week with no scores yet has no result: not a 0-0 tie. Nor has a game
   // with a score the provider did not report, which the analysis reads as 0.
   const scoreOf = (side) => (!played || reported.get(side.rosterId) === null ? null : side.points);
+  const games = (weekAnalysis?.games ?? []).map((game) => {
+    const [a, b] = game.teams;
+    const scored = scoreOf(a) !== null && scoreOf(b) !== null;
+    const tie = scored ? a.points === b.points : null;
+    const winnerRosterId = !scored || tie ? null : a.points > b.points ? a.rosterId : b.rosterId;
+    return {
+      matchupId: game.matchupId ?? null,
+      bracket: bracketGame(bracket, game.matchupId)?.bracket ?? null,
+      rivalry: rivalryName(rivalries, game.teams),
+      tie,
+      winnerRosterId,
+      margin: scored ? game.margin : null,
+      teams: game.teams.map((side) => ({
+        rosterId: side.rosterId,
+        team: side.team,
+        record: recordOf(side.rosterId),
+        score: scoreOf(side),
+        recordIncludesGame:
+          played && recordIncludesGame({ league, week, teams, team: byRosterId.get(side.rosterId), history, asOf }),
+      })),
+      // With one side's lineup not known (best ball), the other's top scorer is not the game's.
+      topScorers: played && game.teams.every((side) => side.points !== null) ? topScorers(game) : [],
+      pick: pickFor(game.teams, winnerRosterId),
+    };
+  });
+  const notFinal = isNotFinal({ league, week, weekAnalysis });
+  // Each award compares every team, so one score nobody reported could turn any of them.
+  const everyScoreKnown = (weekAnalysis?.teamWeeks ?? []).every((side) => scoreOf(side) !== null);
   return {
-    games: (weekAnalysis?.games ?? []).map((game) => {
-      const [a, b] = game.teams;
-      const scored = scoreOf(a) !== null && scoreOf(b) !== null;
-      const tie = scored ? a.points === b.points : null;
-      const winnerRosterId = !scored || tie ? null : a.points > b.points ? a.rosterId : b.rosterId;
-      return {
-        matchupId: game.matchupId ?? null,
-        bracket: bracketGame(bracket, game.matchupId)?.bracket ?? null,
-        rivalry: rivalryName(rivalries, game.teams),
-        tie,
-        winnerRosterId,
-        margin: scored ? game.margin : null,
-        teams: game.teams.map((side) => ({
-          rosterId: side.rosterId,
-          team: side.team,
-          record: recordOf(side.rosterId),
-          score: scoreOf(side),
-          recordIncludesGame:
-            played && recordIncludesGame({ league, week, teams, team: byRosterId.get(side.rosterId), history, asOf }),
-        })),
-        // With one side's lineup not known (best ball), the other's top scorer is not the game's.
-        topScorers: played && game.teams.every((side) => side.points !== null) ? topScorers(game) : [],
-        pick: pickFor(game.teams, winnerRosterId),
-      };
-    }),
+    games,
     withoutGame: withoutGame(weekAnalysis, byRosterId),
+    ...coverFacts(bracket, byRosterId),
+    notFinal,
+    picks: pickCounts(games),
+    placings: placingFacts({ bracket, notFinal, byRosterId }),
+    awards: everyScoreKnown ? awardFacts({ config, league, weekAnalysis, notFinal, byRosterId }) : [],
+    nextRound: nextRoundFacts({ bracket, notFinal, week, byRosterId }),
+    lastPlaceBattle: battleFacts(lastPlaceBattle, { notFinal }),
   };
+}
+
+/**
+ * Whether the provider has yet to score the week, in any league; null when it
+ * does not say. A best ball week the analysis calls unsettled is not final even
+ * then, as before a season's first week is scored: its prompt says "so far".
+ */
+function isNotFinal({ league, week, weekAnalysis }) {
+  if (weekAnalysis?.notFinal === true) return true;
+  return Number.isInteger(league.lastScoredWeek) ? league.lastScoredWeek < week : null;
+}
+
+/** How our recorded picks did, over the games that have one; null when none has. */
+function pickCounts(games) {
+  const calls = games.filter((game) => game.pick).map((game) => game.pick.correct);
+  if (!calls.length) return null;
+  const count = (value) => calls.filter((correct) => correct === value).length;
+  return { right: count(true), wrong: count(false), ungraded: count(null) };
+}
+
+/** The places the bracket decided, in its last round once the week is final; else none. */
+function placingFacts({ bracket, notFinal, byRosterId }) {
+  if (!bracket || bracket.unavailable || !bracket.last || notFinal !== false) return [];
+  return bracket.placings.map(({ place, rosterId }) => ({
+    place,
+    label: placeLabel(place),
+    rosterId,
+    team: byRosterId.get(rosterId)?.name ?? null,
+  }));
+}
+
+/**
+ * The next round's games, or null: outside the playoffs, in the last round,
+ * with no bracket to read, and until the week is final, since nobody has
+ * advanced. A losers-bracket game is listed only once both its teams are in
+ * the bracket. A round is one week: a bracket with longer ones is unavailable.
+ */
+function nextRoundFacts({ bracket, notFinal, week, byRosterId }) {
+  if (!bracket || bracket.unavailable || !bracket.next || notFinal !== false) return null;
+  return {
+    week: week + 1,
+    roundName: bracket.next.roundName,
+    games: bracket.next.games
+      .filter((game) => game.bracket === 'winners' || game.teams.every((slot) => Number.isInteger(slot?.rosterId)))
+      .map((game) => ({
+        bracket: game.bracket,
+        label: stakesLabel(game),
+        teams: game.teams.map((slot) => seededTeam(slot, byRosterId)),
+      })),
+  };
+}
+
+/**
+ * Every award in the order a card lists them: its key in the week's award
+ * facts, its switch in editorial.awards, its unit, and which of the fact's
+ * numbers is its value.
+ */
+const AWARDS = [
+  { key: 'teamOfTheWeek', setting: 'team_of_week', unit: 'points', value: 'points' },
+  { key: 'managerOfTheWeek', setting: 'manager_of_week', unit: 'efficiency', value: 'lineupEfficiency' },
+  { key: 'playerOfTheWeek', setting: 'player_of_week', unit: 'points', value: 'points' },
+  { key: 'biggestBlowout', setting: 'biggest_blowout', unit: 'margin', value: 'margin' },
+  { key: 'closestGame', setting: 'closest_game', unit: 'margin', value: 'margin' },
+  { key: 'highestLosingScore', setting: 'highest_losing_score', unit: 'points', value: 'points' },
+  { key: 'lowestScore', setting: 'lowest_score', unit: 'points', value: 'points' },
+  { key: 'lineupMalpractice', setting: 'lineup_malpractice', unit: 'efficiency', value: 'lineupEfficiency' },
+  { key: 'benchPain', setting: 'bench_pain', unit: 'points', value: 'pointsGained' },
+];
+
+/**
+ * The awards that are switched on and that the week supports. Each team is
+ * named from its roster id, so two that share a name keep their own; one whose
+ * id cannot be told keeps the name the week was saved with.
+ */
+function awardFacts({ config, league, weekAnalysis, notFinal, byRosterId }) {
+  const switches = awardsView(config.editorial?.awards ?? {}, {
+    headToHead: hasMatchups(league.format),
+    bestBall: league.bestBall === true,
+  });
+  const nameOf = (rosterId, saved) => byRosterId.get(rosterId)?.name ?? saved ?? null;
+  const given = AWARDS.filter(({ key, setting }) => switches[setting] === true && weekAnalysis?.awards?.[key]);
+  return given.map(({ key, unit, value }) => {
+    const fact = weekAnalysis.awards[key];
+    const [rosterId = null, otherRosterId = null] = [weekAnalysis.awardRosterIds?.[key]].flat();
+    const ofGame = unit === 'margin';
+    return {
+      // Nobody has lost yet in a week that is not final.
+      key: key === 'highestLosingScore' && notFinal ? 'highestTrailingScore' : key,
+      rosterId,
+      team: nameOf(rosterId, ofGame ? fact.winner : fact.team),
+      otherRosterId,
+      otherTeam: ofGame ? nameOf(otherRosterId, fact.loser) : null,
+      // Only a player's award has a name in its fact.
+      player: knownName(fact.name),
+      position: fact.position ?? null,
+      value: fact[value] ?? null,
+      unit,
+    };
+  });
 }
 
 /** Every starter in the game level on the most points. One whose points are not known is not one. */

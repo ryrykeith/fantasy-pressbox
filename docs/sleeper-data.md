@@ -357,8 +357,38 @@ Two things are **not known**, and nothing in the code assumes either:
 - **What a losers-bracket row's `w` means.** The documentation does not say
   whether `w` is the team that scored more (a consolation bracket, where
   winning is good) or the team that advanced (a toilet bowl, where losing
-  advances). The losers bracket's stakes stay unknown until the scores of a
-  played round are compared with its `w` and `l`.
+  advances). The losers bracket's stakes stay unknown unless the league
+  declares them (below).
+
+**Observed 2026-12-30**, weeks 15 to 17 of 12-team leagues with six teams in the
+losers bracket: in every round-1 and round-2 losers game `w` was the lower
+scorer. The round-3 row fed by the `w` of both round-2 games had `p` 1, the one
+fed by their `l` had `p` 3, and the round-2 row fed by both round-1 `l` had
+`p` 5. Nothing in the code reads a direction from this: another league may play
+it the other way.
+
+**The last-place game.** With `LAST_PLACE` set to a losers-bracket value, the
+league says which scorer moves on, and `src/analysis/lastPlaceGame.mjs` finds the
+deciding game from `p` and from which slot each game feeds, never from a row's
+own `w` or `l`:
+
+| Declared | The last-place game | With six teams |
+|---|---|---|
+| `losers-bracket-lower-score-advances` | the bracket's final: `p` 1, in its last round | round 3 |
+| `losers-bracket-higher-score-advances` | the game for the lowest place: the highest `p`, one less than the number of teams in the bracket | round 2 |
+
+Either way the lower scorer of each game on the way is headed for it, and its own
+lower scorer finishes last. When `p` is missing or the feeds do not fit, there is
+no last-place game and the stakes stay unknown. A losers bracket with eight teams
+(a 14-team league) has not been seen: the tests assume the same shape with a
+round-1 game in place of each bye, where the two games are `p` 1 and `p` 7 in
+round 3.
+
+**A team on a bye still has a score.** Its `/matchups/{week}` entry has a null
+`matchup_id` and real `points`, seen in saved weeks of three 12-team leagues. A
+week's analysis lists only teams with an opponent, so
+`src/analysis/lastPlaceBattle.mjs` (`LAST_PLACE=bottom-two-total-points`) reads
+the week's rosters instead. An entry with no `points` is not known, never 0.
 
 ### Taxi and reserve
 
