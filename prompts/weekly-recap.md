@@ -376,6 +376,11 @@ VERDICT: <one sentence, quotable>
 
 - The first line after the edition header is `AWARDS` and nothing else.
 - Then the award lines, then any next-round games "Playoff weeks" asks for.
+<!-- if: not bestBall -->
+- For the bench pain award (`benchPain`), the number that earned it is
+  `pointsGained`: what starting that player would have gained. Print that one,
+  not the player's own `points`.
+<!-- end if -->
 <!-- if: not weekNotFinal -->
 - The line beginning `VERDICT:` comes last and is the post's one closing
   sentence, on what comes next: updated rankings, a grudge forming, a team about

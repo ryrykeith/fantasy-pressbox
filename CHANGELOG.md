@@ -12,7 +12,8 @@ also tagged `v<version>` with a GitHub release.
 - **Changed**: a short recap or preview opens with a `HEADLINE:` line, and a
   short recap's awards post starts with an `AWARDS` line and closes with a
   `VERDICT:` line. In a best ball week that is not final, they go by the scores
-  so far. Full-length and iMessage prompts are the same as before.
+  so far. The bench pain award's number is the points the swap would have
+  gained. Full-length and iMessage prompts are the same as before.
   - `prompts/weekly-recap.md` and `prompts/weekly-preview.md` changed. A league
     folder with its own copy of either keeps working, without the new lines.
 

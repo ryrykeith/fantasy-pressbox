@@ -270,13 +270,15 @@ test('a short recap asks for an opening headline, an AWARDS line and one closing
       assert.match(short, /`VERDICT:` comes last and is the post's one closing sentence/, name);
       assert.match(short, /With no awards to give, the `AWARDS` line and the `VERDICT:` line still stand/, name);
       assert.match(short, /A byes post never has an `AWARDS` line/, name);
+      // The awards card shows pointsGained too. Nobody sets a best ball lineup, so there is no such award.
+      assert.equal(/bench pain award \(`benchPain`\), the number that earned it is `pointsGained`/.test(short), !('bestBall' in context), name);
       assert.doesNotMatch(short, /Close with one sentence|limits are for matchup posts/, name);
       assert.equal(HEADLINE_SO_FAR.test(short), unfinished, name);
       assert.equal(VERDICT_SO_FAR.test(short), unfinished, name);
       assert.equal(/SO FAR: USER4817/.test(short), unfinished, name);
       assert.equal(/the headline is what names the champion first/.test(short), !unfinished, name);
 
-      assert.doesNotMatch(taskText('recap', context), /HEADLINE:|`AWARDS`|in the awards post|the headline/i, `full, ${name}`);
+      assert.doesNotMatch(taskText('recap', context), /HEADLINE:|`AWARDS`|in the awards post|the headline|pointsGained/i, `full, ${name}`);
     }
   }
 });
