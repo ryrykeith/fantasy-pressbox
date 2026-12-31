@@ -1262,6 +1262,11 @@ replyCards(reply, { task, context, cardFacts }) → { status, label, cards, note
   save it with `context` until the reply is pasted. It is null for an edition
   with no cards. A full or iMessage edition has it, but its reply is
   `unsupported`.
+- **An award's roster ids are kept beside it, not in it.** The award facts go
+  into the prompt as they are, so a week's analysis holds the ids apart, in
+  `awardRosterIds` (`computeAwardFacts` in `src/analysis/week.mjs`), and only
+  `cardFacts` reads them. Two teams that share a name each keep their own
+  award.
 - **Nothing is guessed or cut.** An unknown fact is null. A part that is
   missing, over its limit or not matched to a team comes back as a note, and
   text over a limit is returned whole.
@@ -1382,6 +1387,10 @@ back:
   the starters and top 5 bench players the snapshot holds;
 - a best ball week saved with lineup efficiency, potential points or the awards
   built on them is read without them (`withoutLineupJudgements`).
+
+A recap also works out `awardRosterIds` for a week saved before they were
+(`withAwardRosterIds`), from the names in that week's own analysis. A name two
+teams shared gives null.
 
 ### Best ball weeks
 

@@ -140,9 +140,15 @@ function bestSwap({ team, lineup, bench }) {
   return best;
 }
 
-/** The bench pain award: the largest gain any team left on its bench, or null. */
+/**
+ * The bench pain award: the largest gain any team left on its bench, and whose
+ * bench it was. Both are null when no swap gains any.
+ *
+ * @param swaps `{ rosterId, swap }` per team, `swap` being its bestSwap
+ */
 function benchPainAward(swaps) {
-  return swaps.filter(Boolean).sort((a, b) => b.pointsGained - a.pointsGained)[0] ?? null;
+  const most = swaps.filter(({ swap }) => swap).sort((a, b) => b.swap.pointsGained - a.swap.pointsGained)[0];
+  return { award: most?.swap ?? null, rosterId: most?.rosterId ?? null };
 }
 
 /**
@@ -166,8 +172,9 @@ export function withLegalBenchPain(analysis, startingSlots = []) {
     points,
     player: { name, position, team: nflTeam },
   });
-  const swaps = analysis.teamWeeks.map((side) =>
-    bestSwap({
+  const swaps = analysis.teamWeeks.map((side) => ({
+    rosterId: side.rosterId,
+    swap: bestSwap({
       team: side.team,
       lineup: side.starters.map((starter, index) => ({
         slot: starter.slot ?? startingSlots[index],
@@ -175,8 +182,47 @@ export function withLegalBenchPain(analysis, startingSlots = []) {
       })),
       bench: side.benchHighlights.map(entryOf),
     }),
-  );
-  return { ...analysis, awards: { ...analysis.awards, benchPain: benchPainAward(swaps) } };
+  }));
+  const { award, rosterId } = benchPainAward(swaps);
+  return {
+    ...analysis,
+    awards: { ...analysis.awards, benchPain: award },
+    awardRosterIds: { ...analysis.awardRosterIds, ...(award ? { benchPain: rosterId } : {}) },
+  };
+}
+
+/** The awards about a game, whose roster ids are a pair. */
+const GAME_AWARDS = ['biggestBlowout', 'closestGame'];
+
+/**
+ * A saved week's analysis with `awardRosterIds` (computeAwardFacts) worked out
+ * for each award it has none for: one saved before they were recorded. The
+ * award names its team, so the id is known only when exactly one side of the
+ * week has that name; otherwise it is null. A tied game's award names nobody,
+ * and is found among the week's tied games by the rule that chose it.
+ *
+ * Call it before the analysis is renamed (src/asOfWeek.mjs#analysisAsOf): two
+ * teams that shared a name then may not now, and the award would be given to
+ * whichever kept it. `analysis` itself is not changed.
+ */
+export function withAwardRosterIds(analysis) {
+  if (!analysis?.awards) return analysis;
+  const idOf = (name) => {
+    const named = (analysis.teamWeeks ?? []).filter((side) => side.team === name);
+    return named.length === 1 ? named[0].rosterId : null;
+  };
+  const idsFor = (key, fact) => {
+    if (!GAME_AWARDS.includes(key)) return idOf(fact.team);
+    if (fact.winner !== null) return [idOf(fact.winner), idOf(fact.loser)];
+    const tied = (analysis.games ?? []).filter((game) => game.margin === 0);
+    const game = key === 'biggestBlowout' ? tied[0] : tied.at(-1);
+    return game ? game.teams.map((side) => side.rosterId) : [null, null];
+  };
+  const ids = { ...analysis.awardRosterIds };
+  for (const [key, fact] of Object.entries(analysis.awards)) {
+    if (fact && !(key in ids)) ids[key] = idsFor(key, fact);
+  }
+  return { ...analysis, awardRosterIds: ids };
 }
 
 /**
@@ -208,6 +254,7 @@ export function withoutLineupJudgements(analysis) {
     games: (analysis.games ?? []).map((game) => ({ ...game, teams: game.teams.map(stripped) })),
     teamWeeks: (analysis.teamWeeks ?? []).map(stripped),
     awards: without(analysis.awards ?? {}, LINEUP_AWARDS),
+    ...(analysis.awardRosterIds ? { awardRosterIds: without(analysis.awardRosterIds, LINEUP_AWARDS) } : {}),
   };
 }
 
@@ -370,13 +417,14 @@ export function analyzeWeek({ league, teams, rosters, players, week, settled = f
     // The whole bench, not only the highlights, less whoever could not have
     // started: the same players potentialPoints is worked out from.
     if (!bestBall) {
-      swaps.push(
-        bestSwap({
+      swaps.push({
+        rosterId: record.rosterId,
+        swap: bestSwap({
           team: record.team,
           lineup: starters.map((entry, index) => ({ slot: record.starters[index].slot, entry })),
           bench: bench.filter((entry) => candidates.includes(entry)),
         }),
-      );
+      });
     }
     return record;
   };
@@ -412,7 +460,9 @@ export function analyzeWeek({ league, teams, rosters, players, week, settled = f
     games: analyzedGames,
     teamWeeks,
     unpairedRosterIds: unpaired.map((roster) => roster.rosterId),
-    awards: everyScoreKnown ? computeAwardFacts(analyzedGames, teamWeeks, bestBall ? null : swaps) : {},
+    ...(everyScoreKnown
+      ? computeAwardFacts(analyzedGames, teamWeeks, bestBall ? null : swaps)
+      : { awards: {}, awardRosterIds: {} }),
     // A team with no known score is last, and then nobody has a rank.
     scoringOrder: [...teamWeeks]
       .sort((a, b) => (b.points ?? -Infinity) - (a.points ?? -Infinity) || 0)
@@ -428,11 +478,17 @@ export function analyzeWeek({ league, teams, rosters, players, week, settled = f
  * lineup allows would have gained points, and none of the head-to-head
  * categories at all in a format where no team plays another.
  *
- * `swaps` is each team's bestSwap, or null where nobody sets a lineup (best
- * ball): there is then no bench pain to look for.
+ * `swaps` is each team's `{ rosterId, swap }` (bestSwap), or null where nobody
+ * sets a lineup (best ball): there is then no bench pain to look for.
+ *
+ * → `{ awards, awardRosterIds }`. The facts name teams, and two teams can share
+ * a name, so `awardRosterIds` says whose each award is: a roster id, or for an
+ * award about a game both of them, the winner's first (in game order for a
+ * tie, which has no winner to name). They are kept apart because the facts go
+ * into the prompt as they are, and a roster id must not.
  */
 function computeAwardFacts(games, teamWeeks, swaps) {
-  if (teamWeeks.length === 0) return {};
+  if (teamWeeks.length === 0) return { awards: {}, awardRosterIds: {} };
   const byPoints = [...teamWeeks].sort((a, b) => b.points - a.points);
   const withEfficiency = teamWeeks.filter((t) => typeof t.lineupEfficiency === 'number');
   const byEfficiency = [...withEfficiency].sort((a, b) => b.lineupEfficiency - a.lineupEfficiency);
@@ -441,9 +497,10 @@ function computeAwardFacts(games, teamWeeks, swaps) {
 
   // A starter with no points (null) is in no comparison: his score is not known.
   const allStarters = teamWeeks.flatMap((t) =>
-    t.starters.filter(hasPoints).map((s) => ({ ...s, team: t.team })),
+    t.starters.filter(hasPoints).map((s) => ({ ...s, team: t.team, rosterId: t.rosterId })),
   );
   const topStarter = allStarters.sort((a, b) => b.points - a.points)[0] ?? null;
+  const benchPain = swaps ? benchPainAward(swaps) : null;
 
   const facts = {
     teamOfTheWeek: { team: byPoints[0].team, points: byPoints[0].points },
@@ -451,8 +508,16 @@ function computeAwardFacts(games, teamWeeks, swaps) {
     playerOfTheWeek: topStarter
       ? { name: topStarter.name, position: topStarter.position, points: topStarter.points, team: topStarter.team }
       : null,
-    ...(swaps ? { benchPain: benchPainAward(swaps) } : {}),
+    ...(benchPain ? { benchPain: benchPain.award } : {}),
   };
+  const ids = {
+    teamOfTheWeek: byPoints[0].rosterId,
+    lowestScore: byPoints.at(-1).rosterId,
+    ...(topStarter ? { playerOfTheWeek: topStarter.rosterId } : {}),
+    ...(benchPain?.award ? { benchPain: benchPain.rosterId } : {}),
+  };
+  /** Both rosters in a game, the one with more points first. */
+  const idsIn = ({ teams: [a, b] }) => (b.points > a.points ? [b.rosterId, a.rosterId] : [a.rosterId, b.rosterId]);
 
   // Awards that only exist because two teams played each other. A format with
   // no matchups is not offered them at all: "no blowout happened this week" and
@@ -472,6 +537,8 @@ function computeAwardFacts(games, teamWeeks, swaps) {
             margin: byMargin.at(-1).margin,
           }
         : null;
+    ids.biggestBlowout = idsIn(byMargin[0]);
+    if (facts.closestGame) ids.closestGame = idsIn(byMargin.at(-1));
   }
 
   if (byEfficiency.length) {
@@ -486,12 +553,15 @@ function computeAwardFacts(games, teamWeeks, swaps) {
         (byEfficiency.at(-1).potentialPoints - byEfficiency.at(-1).points).toFixed(2),
       ),
     };
+    ids.managerOfTheWeek = byEfficiency[0].rosterId;
+    ids.lineupMalpractice = byEfficiency.at(-1).rosterId;
   }
 
   if (losers.length) {
     const unluckiest = [...losers].sort((a, b) => b.points - a.points)[0];
     facts.highestLosingScore = { team: unluckiest.team, points: unluckiest.points };
+    ids.highestLosingScore = unluckiest.rosterId;
   }
 
-  return facts;
+  return { awards: facts, awardRosterIds: ids };
 }

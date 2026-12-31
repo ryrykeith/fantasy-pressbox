@@ -54,7 +54,7 @@ import { buildFiveYearPlan } from './analysis/fiveYearPlan.mjs';
 import { bracketResults, bracketWeek } from './analysis/bracket.mjs';
 import { movedPlayerIds } from './analysis/availability.mjs';
 import { likelyToCount } from './analysis/likelyToCount.mjs';
-import { wasBestBall, withoutLineupJudgements } from './analysis/week.mjs';
+import { wasBestBall, withAwardRosterIds, withoutLineupJudgements } from './analysis/week.mjs';
 import { unreadableStatsWarning } from './analysis/starterValue.mjs';
 import { backedUpStarterIds } from './tradeFit.mjs';
 import { normalizeFutureDraftCapital } from './league/draftCapital.mjs';
@@ -1114,7 +1114,8 @@ export async function prepareEdition({
         warn(`Week ${week} has no scores yet. Re-run once the games are final.`);
       }
       // A backfilled snapshot's injury tags are the ones at its capture, not the week's.
-      weekAnalysis = shownAnalysis(captured.analysis, { live: asOf?.liveSnapshot ?? true });
+      // Whose each award is (for the card facts) is worked out under the names the week was saved with.
+      weekAnalysis = shownAnalysis(withAwardRosterIds(captured.analysis), { live: asOf?.liveSnapshot ?? true });
       // A recap judges its own week. A current ranking judges teams as they go
       // on from here, so it goes by the league's rule now.
       if (asOf || task === 'recap' || task === 'chop-recap') {

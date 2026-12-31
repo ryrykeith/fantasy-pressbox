@@ -512,7 +512,8 @@ const MATCHUP_ONLY_AWARDS = ['biggest_blowout', 'closest_game', 'highest_losing_
 /** Awards for how a manager set a lineup, which nobody does in a best ball league. */
 const LINEUP_ONLY_AWARDS = ['manager_of_week', 'lineup_malpractice', 'bench_pain'];
 
-function awardsView(awards, { headToHead, bestBall }) {
+/** The award switches left for a league whose games and lineups can support them; the card facts read the same ones. */
+export function awardsView(awards, { headToHead, bestBall }) {
   const left = [...(headToHead ? [] : MATCHUP_ONLY_AWARDS), ...(bestBall ? LINEUP_ONLY_AWARDS : [])];
   return Object.fromEntries(Object.entries(awards).filter(([key]) => !left.includes(key)));
 }
@@ -1716,7 +1717,7 @@ const winnersRoundLabel = (stakes) =>
   stakes.decides === 'place' ? gameLabel(stakes.label).replace(/^the /, '') : stakes.label;
 
 /** A place in words: champion, runner-up, then "3rd place" on. */
-const placeLabel = (place) => (place === 1 ? 'champion' : place === 2 ? 'runner-up' : `${ordinal(place)} place`);
+export const placeLabel = (place) => (place === 1 ? 'champion' : place === 2 ? 'runner-up' : `${ordinal(place)} place`);
 
 /** A losers-bracket team's next game, named only once Sleeper has filled both sides. */
 function losersNextText(round, opponent) {

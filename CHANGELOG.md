@@ -3,6 +3,13 @@
 Every published version of `fantasy-pressbox`, newest first. Each release is
 also tagged `v<version>` with a GitHub release.
 
+## Unreleased
+
+- **Added**: `cardFacts` for a preview or recap holds what the coming cover and
+  awards cards need: the playoff round, byes, placings and next round's games,
+  and for a recap whether the week is final, how the picks did, and each award
+  with its team's roster id. No card uses them yet, and no prompt changes.
+
 ## 0.6.1
 
 - **Fixed**: a best ball week that Sleeper has not settled is "so far" in every
