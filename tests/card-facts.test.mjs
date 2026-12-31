@@ -769,6 +769,14 @@ test('a 14-team league gets every award by roster id, and a league that names no
   const unsaid = recapOf(points, { league: { season: SEASON, format: { type: 'redraft' } } });
   assert.equal(unsaid.notFinal, null);
   assert.ok(awardOf(unsaid, 'highestLosingScore'));
+
+  // Unless the week is a best ball one the analysis calls unsettled: its prompt says "so far", so the card does too.
+  const unsettled = recapOf(points, {
+    league: { season: SEASON, format: { type: 'redraft' }, bestBall: true },
+    edit: (analysis) => ({ ...analysis, notFinal: true }),
+  });
+  assert.equal(unsettled.notFinal, true);
+  assert.ok(awardOf(unsettled, 'highestTrailingScore') && !awardOf(unsettled, 'highestLosingScore'));
 });
 
 /* ------------------------------------------------------------------ trades */

@@ -394,10 +394,14 @@ function recapFacts({
   };
 }
 
-/** Whether the provider has yet to score the week, in any league; null when it does not say. */
+/**
+ * Whether the provider has yet to score the week, in any league; null when it
+ * does not say. A best ball week the analysis calls unsettled is not final even
+ * then, as before a season's first week is scored: its prompt says "so far".
+ */
 function isNotFinal({ league, week, weekAnalysis }) {
-  if (!Number.isInteger(league.lastScoredWeek)) return null;
-  return league.lastScoredWeek < week || weekAnalysis?.notFinal === true;
+  if (weekAnalysis?.notFinal === true) return true;
+  return Number.isInteger(league.lastScoredWeek) ? league.lastScoredWeek < week : null;
 }
 
 /** How our recorded picks did, over the games that have one; null when none has. */
