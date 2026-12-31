@@ -96,13 +96,16 @@ test('the weekly routine runs preview, recap and rankings, and records what was 
     assert.ok(routine.includes(command), command);
   }
   assert.match(routine, /fp record <reply file> --task preview/);
+  assert.match(routine, /fp record <reply file> --task recap/);
   assert.match(routine, /fp record <reply file> --task rankings/);
+  assert.match(routine, /fp record <reply file> --task trade-report/);
 });
 
 test('a guillotine league is given its own three editions, never the matchup ones', () => {
   const routine = weeklyRoutine('fp', 'guillotine').join('\n');
   assert.match(routine, /fp survival-preview/);
   assert.match(routine, /fp chop-recap/);
+  assert.match(routine, /fp record <reply file> --task chop-recap/);
   assert.match(routine, /fp record <reply file> --task survival-rankings/);
   assert.doesNotMatch(routine, /fp (preview|recap|rankings)\b/);
 });

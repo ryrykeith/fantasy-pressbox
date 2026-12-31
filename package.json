@@ -39,6 +39,7 @@
     "config/rookie-draft.yml",
     "config/guillotine.yml",
     "config/rivalries.yml",
+    "config/voice.example.md",
     "setup.mjs",
     ".env.example",
     "README.md",

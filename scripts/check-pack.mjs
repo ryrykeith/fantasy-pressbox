@@ -23,6 +23,7 @@ const FORBIDDEN = [
   { rule: 'fetched league data (data/)', test: (p) => p.startsWith('data/') },
   { rule: 'generated coverage (output/)', test: (p) => p.startsWith('output/') },
   { rule: 'a real prospect board (config/prospects.<season>.yml)', test: (p) => /^config\/prospects\.\d+\.yml$/.test(p) },
+  { rule: "a league's own voice (config/voice.md)", test: (p) => p === 'config/voice.md' },
   { rule: 'n-dx state (.rex/, .hench/, .sourcevision/)', test: (p) => /^\.(rex|hench|sourcevision)\//.test(p) },
   { rule: 'assistant folders (.claude/, .agents/, .codex/)', test: (p) => /^\.(claude|agents|codex)\//.test(p) },
   { rule: 'tests (tests/)', test: (p) => p.startsWith('tests/') },

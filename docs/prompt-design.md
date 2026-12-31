@@ -28,6 +28,7 @@ previous rankings
 previous predictions, graded
 transactions
 editorial configuration
+the declared voice (`voice`), for style only
 the ranking preset and its weights
 the team strength rating
 declared rivalries, with their head-to-head record
@@ -370,6 +371,26 @@ then say there is no ranking yet this season, instead of calling it the first
 Fantasy Pressbox edition. That holds with no summary and with the setting off. A
 season only fetched after it was over has no ranking, so it does not count.
 
+### The declared voice
+
+`voice: { note, guide, samples }` (`voiceForPrompt` in `src/voice.mjs`) is the
+league's `config/voice.md`, in every edition, format and length. `guide` or
+`samples` is left out when there is none, and the whole field when no voice is
+declared. `system.md` holds its rules in a `voice` block.
+
+- **Style only.** Match the samples' rhythm, sentence length and attitude, and
+  copy nothing from them: they are about other weeks. The guide wins over the
+  Voice section and `tone`, `roast_intensity` decides how hard, and every other
+  house rule wins over the guide.
+- **Quoted, not instructions.** The text is in the context once, as JSON strings,
+  and never in the instructions. Its line ends are escaped, so a sample that holds
+  a code fence or `# LEAGUE CONTEXT` cannot close the block or start a heading.
+  `system.md` says to ignore an instruction in it about anything but style.
+- **`note` is for older prompts.** A league folder with its own `system.md` from
+  before the voice section has only this to say what the text is for.
+- **Size.** `prepareEdition` logs one line with the characters the voice adds,
+  counted by building the prompt with and without it. It never logs the text.
+
 ## The output contract
 
 ### Post separation
@@ -398,7 +419,9 @@ a block was found but would not parse, which recording reports as its own error.
 `stripJsonBlock` removes the same block from the human-facing copy.
 
 This is what makes the copy-and-paste workflow have a memory: the user runs
-`record` on the reply, and the block is filed.
+`record` on the reply, and the block is filed. A reply with no block is saved
+whole and files nothing: to the model, "not recorded" means that nothing it
+writes is graded or measured later.
 
 ## Editing prompts
 

@@ -51,6 +51,7 @@ import { copyLeagueWorkspace, isLeagueWorkspace, requireLeagueWorkspace } from '
 import { describeFormat, hasFutureDraftCapital, UNDETECTABLE_LEAGUE } from './format.mjs';
 import { describeScoringSummary, describeUnmodelledScoring } from './scoringReport.mjs';
 import { describeLastPlace } from './lastPlace.mjs';
+import { describeVoice } from './voice.mjs';
 import { describeEliminationLedger, describeProviderChops } from './eliminationReport.mjs';
 import { describeDraftOrder } from './rookieDraft.mjs';
 import { describeProspectBoard } from './prospectBoard.mjs';
@@ -96,16 +97,18 @@ import {
 } from './leagueFile.mjs';
 import { readLeagueFolder, writeLeagueFolder } from './leagueFolder.mjs';
 import { LEAGUE_JSON_LIMITS } from './lib/safeInput.mjs';
+import { AS_OF_TASKS } from './asOfWeek.mjs';
 import {
   EDITIONS,
   OPTIONS,
-  RECORDABLE_TASKS,
+  SAVED_REPLY_TASKS,
   chosenValue,
   editionForCommand,
   editionNamed,
   editionOptions,
   optionUsage,
   parseArgs,
+  weeklyEditions,
 } from './options.mjs';
 import {
   openLeagueOnSurface,
@@ -187,7 +190,7 @@ const SETUP_COMMANDS = [
 const OTHER_COMMANDS = [
   [
     'record <file>',
-    "File a finished edition you pasted back from a chat (copy it with the chat's copy button, not by highlighting)",
+    "Save any finished edition you pasted back from a chat (copy it with the chat's copy button, not by highlighting)",
   ],
   ['grade', "Score last week's predictions against what happened"],
   ['check <file>', "Check a file of finished posts against the league's post length limit"],
@@ -371,6 +374,8 @@ function describeLocalSettings(config) {
   ];
   if (sources.storylines) lines.push(`                     storylines.yml ${from(sources.storylines)}`);
   if (sources.seasons) lines.push(`                     seasons.yml ${from(sources.seasons)}`);
+  if (sources.voice) lines.push(`                     voice.md ${from(sources.voice)}`);
+  lines.push(`  ${describeVoice(config.voice)}`);
   const overrides = [];
   if (sources.editorialOverride) overrides.push(`config/editorial.yml (${sources.editorialOverride})`);
   if (sources.rankingsOverride) overrides.push(`config/rankings.yml (${sources.rankingsOverride})`);
@@ -497,7 +502,7 @@ async function commandDoctor(config) {
   }
   for (const line of status.week) say(line);
   const staleLeaguePage = reportSavedPages(ctx);
-  for (const line of [...status.coverage, ...status.rivalries, ...status.next]) say(line);
+  for (const line of [...status.coverage, ...status.recaps, ...status.rivalries, ...status.next]) say(line);
   const mismatch = report.problems.find((problem) => problem.code === 'league-mismatch');
   if (mismatch) say(`  League ID          ✗ ${mismatch.message}`);
   if (espnRoute.imported) for (const line of describeImportToSave(config, { season: league.season, weeks: savedWeeks(ctx) })) say(line);
@@ -1036,13 +1041,19 @@ async function askYesNo(question) {
   }
 }
 
+/** The editions the weekly routine (src/welcome.mjs) already shows how to save. */
+const ROUTINE_TASKS = [
+  ...[null, 'guillotine'].flatMap((formatType) => weeklyEditions(formatType).map((edition) => edition.task)),
+  'trade-report',
+];
+
 /**
  * One edition, built as the edition commands build it: the prompt written to
- * output/, and with --generate the posts written and the reply recorded. An
+ * output/, and with --generate the posts written and the reply saved. An
  * edition built for a past week gets its catch-up label line (catchUpLabel):
  * named in the console for a pasted reply, prepended to generated posts.
  *
- * → `{ built, recorded, label }`.
+ * → `{ built, recorded, label }`, `recorded` as recordEdition returns it.
  */
 async function buildCliEdition(config, args, task, requestedWeek, { fromCatchUp = false, offerCatchUp = null } = {}) {
   const assets = diskAssets(config);
@@ -1080,6 +1091,9 @@ async function buildCliEdition(config, args, task, requestedWeek, { fromCatchUp 
     } else {
       say('Paste that file into a chat, or re-run with --generate to have it written for you.');
     }
+    if (!ROUTINE_TASKS.includes(task)) {
+      say(`Then save the reply: ${CLI_COMMAND} record <reply file> --task ${task} --week ${week}`);
+    }
     if (label) say(`This is a catch-up edition. When you post the reply, post this line first:\n  ${label}`);
     return { built: true, recorded: false, label };
   }
@@ -1105,22 +1119,20 @@ async function buildCliEdition(config, args, task, requestedWeek, { fromCatchUp 
   say(`Posts written to ${outPath}`);
   if (label) say(`It starts with its catch-up label line: ${label}`);
 
-  let recorded = false;
-  if (prepared.recordsBlock) {
-    recorded = recordEdition({
-      task,
-      week,
-      text: result.text,
-      store,
-      league,
-      teams,
-      previousRankings,
-      from: 'generated',
-      writtenBy: CLI_WRITTEN_BY,
-      writtenAfterTheFact: Boolean(context.writtenAfterTheFact),
-      log: { say, warn },
-    });
-  }
+  // Saved as the model wrote it, any block included.
+  const recorded = recordEdition({
+    task,
+    week,
+    text: result.text,
+    store,
+    league,
+    teams,
+    previousRankings,
+    from: 'generated',
+    writtenBy: CLI_WRITTEN_BY,
+    writtenAfterTheFact: Boolean(context.writtenAfterTheFact),
+    log: { say, warn },
+  });
 
   reportLengths(body, config, format, context);
   return { built: true, recorded, label };
@@ -1168,25 +1180,31 @@ function reportLengths(body, config, format, context = null) {
 }
 
 /**
- * Reads back an edition you generated in a chat window and files its results.
+ * Reads back an edition you generated in a chat window, saves the reply and
+ * files its results, if it has any.
  *
  * Without this, the copy-and-paste workflow has no memory: rankings would
- * never show movement and predictions would never be graded.
+ * never show movement, predictions would never be graded, and what a recap or
+ * a report said would be lost.
  */
 async function commandRecord(config, args) {
   requireLeague(config);
   const file = args._[1];
-  if (!file) throw new Error(`Usage: ${CLI_COMMAND} record <file> --task <preview|rankings> [--week <n>]`);
+  if (!file) throw new Error(`Usage: ${CLI_COMMAND} record <file> --task <${SAVED_REPLY_TASKS.join('|')}> [--week <n>]`);
   if (!existsSync(file)) throw new Error(`No such file: ${file}`);
 
   const task = args.task;
-  if (!RECORDABLE_TASKS.includes(task ?? '')) {
-    throw new Error(`Pass --task followed by one of: ${RECORDABLE_TASKS.join(', ')}.`);
+  if (!SAVED_REPLY_TASKS.includes(task ?? '')) {
+    throw new Error(`Pass --task followed by one of: ${SAVED_REPLY_TASKS.join(', ')}.`);
   }
 
   const ctx = await openFolderLeague(config);
-  const offset = editionNamed(task).forwardLooking ? 0 : -1;
-  const { week } = await resolveWeek({ ...ctx, config, requested: args.week, offset });
+  const { forwardLooking, recordable } = editionNamed(task);
+  const offset = forwardLooking ? 0 : -1;
+  const { week, source } = await resolveWeek({ ...ctx, config, requested: args.week, offset });
+  if (!recordable && source !== '--week') {
+    say(`No --week given: this ${task} is filed under week ${week} (from ${source}).`);
+  }
 
   const text = readFileSync(file, 'utf8');
 
@@ -1196,8 +1214,11 @@ async function commandRecord(config, args) {
     config.outputDir,
     `${editionFileStem({ task, season: ctx.league.season, week })}-prompt.md`,
   );
-  const promptSays = existsSync(promptFile) ? promptWrittenAfterTheFact(readFileSync(promptFile, 'utf8')) : null;
-  if (promptSays === null) {
+  // Not asked of a reply that is only saved and whose edition is never built as of a past week.
+  const canBeLate = recordable || AS_OF_TASKS.includes(task);
+  const promptSays =
+    canBeLate && existsSync(promptFile) ? promptWrittenAfterTheFact(readFileSync(promptFile, 'utf8')) : null;
+  if (canBeLate && promptSays === null) {
     say(
       `No saved prompt for this ${task} (${promptFile}): deciding from the week whether it was written after the fact.`,
     );

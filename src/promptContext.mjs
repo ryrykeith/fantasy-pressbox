@@ -45,6 +45,7 @@ import {
   planQuotesMarket,
   refuseFiveYearPlan,
 } from './fiveYearPlan.mjs';
+import { voiceForPrompt } from './voice.mjs';
 
 const TASK_PROMPTS = {
   'preseason-rankings': 'preseason-power-rankings.md',
@@ -2132,6 +2133,8 @@ export function buildContext({
     return rivalry ? { rivalry } : {};
   };
 
+  const voice = voiceForPrompt(config.voice);
+
   const context = {
     task,
     generatedAt: new Date().toISOString(),
@@ -2161,6 +2164,9 @@ export function buildContext({
       ...(leagueHistory ? { history: leagueHistoryView(leagueHistory) } : {}),
     },
     editorial: editorialView(config, league, task, length),
+    // How the league says its publication sounds, in every edition. A section of
+    // system.md hangs on this field. Absent when no voice is declared.
+    ...(voice ? { voice } : {}),
     week,
     // A past week's edition (src/asOfWeek.mjs) is written as of its week, and
     // the "Written after the fact" section of system.md, kept only when this

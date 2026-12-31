@@ -4,8 +4,8 @@
  * line asks or reads the flags (src/cli.mjs#commandCatchUp) and builds them.
  *
  * - A ranking is missing when no ranking is recorded for its week, a preview
- *   when no predictions are, and a recap (recaps file nothing) when neither a
- *   recap prompt nor a recorded recap exists for the week.
+ *   when no predictions are, and a recap (it files no block) when neither a
+ *   recap prompt nor a saved recap reply exists for the week.
  * - Rankings chain: week N+1's arrows measure against week N's recorded
  *   ranking, so without --generate only the oldest missing ranking is built.
  *   Previews and recaps do not chain, and every chosen week's is built.
@@ -79,8 +79,8 @@ export function selectWeeks(missed, choice = { all: true }) {
 /**
  * The completed weeks 1 through `throughWeek` each edition is missing,
  * oldest first: `{ preview: [...], recap: [...], rankings: [...] }`.
- * `hasRecap(week)` says whether a recap prompt or recorded recap exists; the
- * store cannot know about a prompt written to the output folder.
+ * `hasRecap(week)` says whether a recap prompt exists: the store knows the saved
+ * replies, not the prompts written to the output folder.
  */
 export function missedEditionWeeks({ store, league, throughWeek, hasRecap = () => false }) {
   const missed = { preview: [], recap: [], rankings: [] };

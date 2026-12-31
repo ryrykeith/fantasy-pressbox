@@ -585,7 +585,8 @@ flowchart TB
     subgraph U["Tuesday, after the games"]
         direction TB
         B1["Run: recap"] --> B2["Paste, then post"]
-        B2 --> B3["Run: rankings"]
+        B2 --> B2R["Run: record, task recap<br/>(so the recap is kept)"]
+        B2R --> B3["Run: rankings"]
         B3 --> B4["Paste, then post"]
         B4 --> B5["Run: record, task rankings<br/>(so next week shows movement)"]
         B5 --> B6["Optional: transactions<br/>(if anyone traded)"]
@@ -599,7 +600,7 @@ order. In a guillotine league the three editions are `survival-preview`,
 
 ### Don't skip `record`
 
-The two `record` steps are the ones people forget, and they are what give the
+The `record` steps are the ones people forget, and they are what give the
 publication its memory:
 
 - **Without the preview recorded**, there are no picks to grade, so the recap
@@ -608,6 +609,17 @@ publication its memory:
   last ranking that *was* recorded — two or three weeks old — and every arrow
   quietly describes the wrong span. This has happened: one missed week threw
   off a whole season's movement arrows.
+- **Without the recap recorded**, what you wrote exists only in the chat. The
+  same goes for a trade report, a tank watch and every other edition. These
+  replies carry no picks and no order, so `record` saves the text and changes
+  nothing else.
+
+One reply is kept for each edition and week, in `data/editions/`, and it goes
+into your [league file](#a-league-file). Recording a different one replaces it,
+and `record` says so with the date the old one was saved. That includes the
+five-year plan: one is kept a week, whichever team it is for. `record` refuses a
+recap or report file that is empty, that is the prompt instead of the reply, or
+that ends with another edition's picks or rankings.
 
 Each edition prints which ranking it is measuring movement against
 (`Measuring movement against "week-3" rankings.`). If that isn't last week,
@@ -676,7 +688,11 @@ fantasy-pressbox recap
 
 Same routine. This one grades last week's predictions automatically, so the
 recap can open by admitting what it got wrong. (`fantasy-pressbox grade`
-shows the same grading on its own.)
+shows the same grading on its own.) Save the reply, so the recap is kept:
+
+```bash
+fantasy-pressbox record output/my-recap.txt --task recap
+```
 
 Then the rankings, and record them:
 
@@ -689,6 +705,7 @@ If anyone traded, grade it:
 
 ```bash
 fantasy-pressbox transactions
+fantasy-pressbox record output/my-trades.txt --task trade-report
 ```
 
 A week with no trades says so and builds no prompt.
@@ -797,7 +814,7 @@ terminal). Only `init`, `import-league`, `check` and `rooting` work without one.
 | Command | What it does |
 |---|---|
 | `fantasy-pressbox init` | Set up a league folder. Run this first. With `--workspace <folder>` it creates that folder. |
-| `fantasy-pressbox doctor` | Check your settings, league config and connection, and see where the league stands: the week, what was recorded for last week, every week since the newest recorded ranking that has none, whether its predictions can be graded, and what this week still needs. Run this when something is wrong. |
+| `fantasy-pressbox doctor` | Check your settings, league config and connection, and see where the league stands: the week, what was recorded for last week, every week since the newest recorded ranking that has none, which recaps are saved, whether its predictions can be graded, and what this week still needs. Run this when something is wrong. |
 | `fantasy-pressbox fetch` | Just download and save a week of league data. |
 | `fantasy-pressbox catch-up` | Save every completed week that is not on disk yet, in order: for a mid-season start or a skipped week. Then build the missed rankings, previews and recaps you choose, oldest first (`--editions`, `--weeks`). `--through <n>` stops at week `n`. See [Starting mid-season or missed a week](#starting-mid-season-or-missed-a-week). |
 | `fantasy-pressbox import-espn --week <n> <files>` | ESPN leagues (experimental): import pages you saved from ESPN yourself. Fantasy Pressbox never contacts ESPN on this route. Run it with no files to see the addresses to open in your signed-in browser; save each page into your league folder, never into the Fantasy Pressbox folder. Save the league page each week along with the week's two pages: a league page older than the newest week page is refused, because its standings and rosters would be out of date. This is your own manual, personal use of your league's pages. |
@@ -810,9 +827,9 @@ terminal). Only `init`, `import-league`, `check` and `rooting` work without one.
 | `fantasy-pressbox preseason-rankings` | Build preseason rankings, ignoring all results. |
 | `fantasy-pressbox transactions` | Grade the week's trades against the trade market's values. A week with no trades is reported and skipped. |
 | `fantasy-pressbox tank-watch` | Build the tank watch: the race for next season's top rookie picks, who owns them, and which picks jump if their team crosses the playoff line. Dynasty leagues only. It needs a declared draft order (see `config/rookie-draft.yml`) and opens from the middle of the regular season. |
-| `fantasy-pressbox future-stock` | Rank every team on the next three seasons rather than this week: production by age band, each position's age curve, and priced future picks, with its own weight set (`weights.future_stock` in `config/rankings.yml`). Dynasty leagues only. Not recorded, so it prints no movement arrows. |
-| `fantasy-pressbox five-year-plan --team <name or roster id>` | Plan one team's next five seasons: each player's age and stage on the position's age curve, how many of today's starters are past their decline age, how much of today's starter production comes from players still before the cliff, the picks held for each draft, and the team's strength rating, standing and market value today. See [The five-year plan](#the-five-year-plan). Dynasty leagues only. Not recorded. |
-| `fantasy-pressbox record <file> --task <name>` | File a finished edition you pasted back from a chat. `<name>` is `preview`, `survival-preview`, `rankings`, `survival-rankings`, `preseason-rankings` or `postseason` (the final rankings, which no command builds yet). |
+| `fantasy-pressbox future-stock` | Rank every team on the next three seasons rather than this week: production by age band, each position's age curve, and priced future picks, with its own weight set (`weights.future_stock` in `config/rankings.yml`). Dynasty leagues only. Its order is not filed, so it prints no movement arrows. |
+| `fantasy-pressbox five-year-plan --team <name or roster id>` | Plan one team's next five seasons: each player's age and stage on the position's age curve, how many of today's starters are past their decline age, how much of today's starter production comes from players still before the cliff, the picks held for each draft, and the team's strength rating, standing and market value today. See [The five-year plan](#the-five-year-plan). Dynasty leagues only. |
+| `fantasy-pressbox record <file> --task <name>` | Save a finished edition you pasted back from a chat. For `preview`, `survival-preview`, `rankings`, `survival-rankings`, `preseason-rankings` and `postseason` (the final rankings, which no command builds yet) it also files the picks or the order. For `recap`, `chop-recap`, `trade-report`, `tank-watch`, `future-stock` and `five-year-plan` it saves the reply only. Without `--week` it uses the week the edition's own command would. |
 | `fantasy-pressbox check <file>` | Check a file of posts against the league's post length limit (`POST_MAX_LENGTH`). It warns when a reply has lost its blank lines, which is what highlighting and copying does; use the chat's copy button. |
 | `fantasy-pressbox grade` | Show how last week's predictions actually did. |
 | `fantasy-pressbox rooting --username <name>` | Who to root for this week across every Sleeper league you play in. Separate from the league coverage, needs no league folder and calls no AI. See [The rooting report](#the-rooting-report). |
@@ -831,7 +848,7 @@ Useful options:
 | `--length full` | The longer posts for rankings, previews, recaps and trade reports (`short` is the default). For that run only; `imessage` is always full. See [Short posts or longer ones](#short-posts-or-longer-ones). |
 | `--emoji none` | No rank emoji for this run (`default` puts the shipped table back). Your league's setting is not changed. |
 | `--generate` | Call the AI for you and write finished posts. |
-| `--task <name>` | Which edition a file is, for `record`. |
+| `--task <name>` | Which edition a file is, for `record`: any edition above (`trade-report` for `transactions`). |
 | `--early` | Run the tank watch before its start week. |
 | `--team 3` | Which team a `five-year-plan` is about: its name (`--team "Punt Intended"`, or a name it used before), its manager's username, or its roster id. A name that has meant more than one team is refused; use the roster id. Only that edition uses it. |
 | `--through 5` | The last week `catch-up` saves (default: the last completed week). |
@@ -1047,8 +1064,9 @@ choose Claude or ChatGPT — then add `--generate` to any command:
 fantasy-pressbox recap --generate
 ```
 
-The finished posts are written straight into the `output` folder, predictions
-and rankings are recorded automatically, and every post is length-checked.
+The finished posts are written straight into the `output` folder, the reply is
+saved and any predictions or rankings in it are recorded automatically, and
+every post is length-checked.
 
 An API key is **not** the same as a ChatGPT Plus or Claude Pro subscription.
 It's a separate developer account that bills per use. See
@@ -1062,7 +1080,7 @@ Two kinds of settings, in two places:
 
 - **Your league's own settings** live in your league folder: `.env`,
   `config/rookie-draft.yml`, `config/guillotine.yml`, `config/rivalries.yml`,
-  `config/storylines.yml` and your prospect board.
+  `config/storylines.yml`, `config/voice.md` and your prospect board.
   Setup writes the first ones for you.
 - **The house style** — `config/editorial.yml`, `config/rankings.yml` and the
   prompts — ships with Fantasy Pressbox. To change it for one league, put a
@@ -1375,9 +1393,10 @@ cliff, which picks are its currency, when to hold), each tied to a fact.
 It refuses to run, saying why, in a redraft or guillotine league, on an ESPN
 league (traded picks are not read, so who holds which pick is not known), and
 when `--team` is missing, names no team, or names more than one. It is not
-recorded, and it is not part of the weekly routine. The prompt file is
+part of the weekly routine. The prompt file is
 `prompts/five-year-plan.md`; the file it writes carries the team's roster id,
-so two teams' plans for the same week do not overwrite each other.
+so two teams' plans for the same week do not overwrite each other. `record`
+keeps one plan a week, so saving a second team's replaces the first, and says so.
 
 ### `config/guillotine.yml` — who has been chopped
 
@@ -1547,6 +1566,48 @@ storylines:
   season's editions, which
   [may use them](#last-season-in-this-seasons-editions).
 
+### `config/voice.md` — how your publication sounds
+
+Optional, and any league format: a short guide to the voice you want, and up to
+three sample passages written in it. Copy the commented example that comes with
+the package (`config/voice.example.md` in the installed package's folder) into
+your league folder as `config/voice.md`, and write your own:
+
+```markdown
+Dry and unhurried. Short sentences. State the score, then the one detail that
+makes it worse.
+
+## Sample 1
+
+Punt Intended won by two points and left thirty on the bench.
+```
+
+Every edition is then written in that voice, in any season, and the command
+prints how many characters it adds to the prompt. It is saved with your league,
+and `export-league`, `import-league` and `migrate` carry it.
+
+- **Everything before the first `## Sample` line is the guide**, up to 1,000
+  characters. Each `## Sample` line starts one sample, up to 3 of them and 800
+  characters each. Any other heading is part of the text around it, and anything
+  inside `<!-- -->` is ignored.
+- **You choose the samples.** Nothing is picked from your saved editions.
+- **It sets the style and nothing else.** The AI is told to match the samples'
+  rhythm and attitude, to copy nothing from them, and to take no fact from them.
+  The house rules still win: real numbers only, roast decisions and not people,
+  post length and layout. Your guide wins over `tone`, and `roast_intensity`
+  still decides how hard.
+- **A mistake stops the command, naming the section** (`sample 2`) and, when it
+  is too long, its length and the limit. The message never repeats your words.
+- **Your words go to the AI with every prompt**, the guide and all the samples,
+  whether you paste the prompt or use `--generate`. A sample can be about real
+  people, so choose ones you are happy to send. Otherwise they are only in your
+  league folder and in a league file you export yourself.
+- **If your league folder has its own `prompts/system.md`**, the AI gets your
+  voice with a short note, but not the full rules for using it. Copy the shipped
+  file again and redo your edits to get them.
+- **`doctor` says whether a voice is declared**, how long the guide is and how
+  many samples there are.
+
 ### Trade values — fetched for you
 
 The trade report quotes market values from
@@ -1620,7 +1681,7 @@ short layout [builds full](#short-posts-or-longer-ones).
 │   ├── predictions/   every pick you've made
 │   ├── tank-watch/    the draft order each tank watch reported
 │   ├── market/        the trade values each week was graded against
-│   ├── editions/      the whole reply behind each edition you recorded
+│   ├── editions/      the whole reply of each edition you recorded, recaps too
 │   ├── season-summary/ each finished season in one file (built again any time)
 │   ├── league-history/ how many seasons the league has run (safe to delete; asked again)
 │   ├── player-stats/  each player's settled NFL weeks (safe to delete; asked again)
@@ -1776,9 +1837,9 @@ fantasy-pressbox import-league my-league.fantasy-pressbox.json --workspace ~/lea
 ```
 
 The file holds `data/` (except the player list in `data/cache/`) and the
-league's settings from `.env` and `config/` (including `config/rivalries.yml`
-and `config/storylines.yml`, which are your own writing about real people, so
-send the file only to people you would tell). It never holds your AI keys, ESPN
+league's settings from `.env` and `config/` (including `config/rivalries.yml`,
+`config/storylines.yml` and `config/voice.md`, which are your own writing and can
+be about real people, so send the file only to people you would tell). It never holds your AI keys, ESPN
 cookies, `AI_PROVIDER`, `AI_MODEL`, `DATA_DIR`, `OUTPUT_DIR` or `DEBUG`: those
 lines are dropped as `.env` is read, and `export-league` lists the ones it left
 out. For an ESPN league, the saved pages go in without their members' IDs and
@@ -1789,8 +1850,8 @@ seasons, `config/seasons.yml` can say which ID each one came from, one line a
 season with the ID in quotes, such as `2025: "000000000000000001"`. The file
 carries it, and `doctor` lists the seasons on file with their IDs. Version 0.6.1
 and older cannot open a league file that names an earlier season's ID, holds
-`LAST_PLACE`, or has a season summary or storylines, and version 0.7.0 cannot
-open one with a season summary or storylines: update the package first. They can
+`LAST_PLACE`, or has a season summary, storylines or a voice, and version 0.7.0
+cannot open one with a season summary, storylines or a voice: update the package first. They can
 open any other.
 
 `import-league` writes a new league folder from the file; add your AI

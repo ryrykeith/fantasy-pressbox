@@ -191,6 +191,7 @@ export const CONTEXT_BLOCK_FIELDS = [
   'lastPlaceBattle',
   'lastSeason',
   'rankedBefore',
+  'voice',
 ];
 
 const IF_OPEN = /^<!--\s*if:\s*(.*?)\s*-->$/;

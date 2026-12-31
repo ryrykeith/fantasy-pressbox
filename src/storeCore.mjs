@@ -286,10 +286,10 @@ export function createStoreOver(backend) {
     },
 
     /**
-     * The whole reply an edition was recorded from (recordEdition), so it can
-     * be read again later: the rankings and predictions files keep only its
-     * machine-readable tail. `from` is 'pasted' or 'generated'. Recording the
-     * same edition again replaces it, as it replaces the rankings.
+     * An edition's whole reply (recordEdition), so it can be read again later:
+     * the rankings and predictions files keep only its machine-readable tail,
+     * and the other editions have none. `from` is 'pasted' or 'generated'.
+     * There is one a week for each edition: saving another replaces it.
      */
     saveEdition(season, week, task, { text, from, writtenBy = null, backfilled = false }) {
       return write('editions', season, editionFile(week, task), {
@@ -307,6 +307,14 @@ export function createStoreOver(backend) {
     },
     loadEdition(season, week, task) {
       return read('editions', season, editionFile(week, task));
+    },
+    /** The weeks with a saved reply for `task`, in ascending order. */
+    savedEditionWeeks(season, task) {
+      return list('editions', season)
+        .map((file) => /^week-(\d+)-([a-z][a-z-]*)\.json$/.exec(file))
+        .filter((match) => match?.[2] === task)
+        .map((match) => Number(match[1]))
+        .sort((a, b) => a - b);
     },
 
     /**

@@ -1,15 +1,37 @@
 schema: "rex/v2"
 items:
   "180b1095-b6c2-425d-be38-d67a5ac6d4db":
-    lastModified: "2026-12-30T23:58:21.705Z"
+    status: "completed"
+    startedAt: "2026-12-31T04:40:02.626Z"
+    completedAt: "2026-12-31T04:57:04.062Z"
+    endedAt: "2026-12-31T04:57:04.062Z"
+    activeIntervals: [{"end":"2026-12-31T04:57:04.062Z","start":"2026-12-31T04:40:02.626Z"}]
+    lastModified: "2026-12-31T04:57:04.062Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "2b345811-930e-4e44-b6f3-e74996458789":
+    status: "completed"
+    startedAt: "2026-12-31T05:38:22.383Z"
+    completedAt: "2026-12-31T05:38:22.383Z"
+    endedAt: "2026-12-31T05:38:22.383Z"
+    activeIntervals: [{"end":"2026-12-31T05:38:22.383Z","start":"2026-12-31T05:38:22.383Z"}]
+    appliedAt: "2026-12-31T05:38:22.383Z"
+    appliedAmendsHash: "ac12a686dda275e0423dfe4344435d8f8259ed57173fd3519143b859e94f6607"
     createdAt: "2026-12-30T23:58:20.168Z"
-    lastModified: "2026-12-31T02:33:43.176Z"
+    lastModified: "2026-12-31T05:38:22.383Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "727f174d-be00-46db-8200-5f328f5fb35a":
-    lastModified: "2026-12-30T23:58:22.232Z"
+    status: "completed"
+    startedAt: "2026-12-31T05:00:47.027Z"
+    completedAt: "2026-12-31T05:13:55.108Z"
+    endedAt: "2026-12-31T05:13:55.108Z"
+    activeIntervals: [{"end":"2026-12-31T05:13:55.108Z","start":"2026-12-31T05:00:47.027Z"}]
+    lastModified: "2026-12-31T05:13:55.108Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "c87cc74c-e0e2-4ade-ab1c-2a9ca4f2f5cd":
-    lastModified: "2026-12-30T23:58:22.766Z"
+    status: "completed"
+    startedAt: "2026-12-31T05:17:06.121Z"
+    completedAt: "2026-12-31T05:38:22.383Z"
+    endedAt: "2026-12-31T05:38:22.383Z"
+    activeIntervals: [{"end":"2026-12-31T05:38:22.383Z","start":"2026-12-31T05:17:06.121Z"}]
+    lastModified: "2026-12-31T05:38:22.383Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"

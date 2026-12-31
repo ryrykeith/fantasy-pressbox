@@ -10,8 +10,8 @@
  *     writtenAt,
  *     league: { provider, leagueId, seasonIds: { <season>: <league ID> } },
  *     settings: { displayName, format, season, week, firstSeason, lastPlace?,
- *                 espnRoute, tone, roastIntensity, postFormat, maxChars, rankEmoji,
- *                 editorial, rankings,
+ *                 voice?: { guide, samples: [text] }, espnRoute, tone,
+ *                 roastIntensity, postFormat, maxChars, rankEmoji, editorial, rankings,
  *                 declared: { eliminations, rookieDraft, prospects, rivalries,
  *                             storylines } },
  *     seasons: { <season>: { raw, import, snapshots, rankings, predictions,
@@ -20,10 +20,11 @@
  *
  * A file is written at the lowest version that can hold it, so that older
  * releases can still open it. Version 3 is written only when a season has a
- * summary or storylines are declared; without either, neither key is in the
- * file anywhere. Then with `league.seasonIds` empty and no `settings.lastPlace`
- * it is version 1, which has neither key, and otherwise version 2. Read, each
- * one is given at the current version, with every key but `lastPlace` present.
+ * summary, or storylines or a voice are declared; without any of them, none of
+ * those keys is in the file anywhere. Then with `league.seasonIds` empty and no
+ * `settings.lastPlace` it is version 1, which has neither key, and otherwise version 2. Read, each
+ * one is given at the current version, with every key but `lastPlace` and
+ * `voice` present.
  *
  * Its seasons mirror the store (src/storeCore.mjs) one to one: each history
  * kind is a store kind, and each entry is one file of it, named without
@@ -38,15 +39,17 @@
  * is not the current one, came from an ID that is not known.
  *
  * A setting is what the league folder declares, and null when it declares
- * nothing (the package's default applies). `lastPlace` alone is left out when
- * it is not declared, because older releases refuse a key they do not know.
+ * nothing (the package's default applies). `lastPlace` and `voice` alone are
+ * left out when they are not declared, in memory as in the file, because older
+ * releases refuse a key they do not know.
  * `editorial` and `rankings` are the
  * league's own config/editorial.yml (less the keys the named settings carry)
  * and config/rankings.yml; `declared` holds config/guillotine.yml's
  * eliminations, config/rookie-draft.yml, every config/prospects.<year>.yml,
  * config/rivalries.yml and config/storylines.yml (each null when it declares
- * none). Rivalries and storylines are the operator's own words about real
- * people: they travel in the file the operator exports and nowhere else.
+ * none). `voice` is config/voice.md (src/voice.mjs). Rivalries, storylines and
+ * a voice are the operator's own words, often about real people: they travel in
+ * the file the operator exports and in the prompts of the editions that use them.
  *
  * What the provider said about the league (its name, detected format and
  * whether it is best ball) is not a setting: each saved week carries it, in
@@ -89,6 +92,7 @@ import {
   resolveStrengthChoice,
 } from './settings.mjs';
 import { PACKAGE_NAME, PACKAGE_VERSION } from './version.mjs';
+import { VOICE_FILE, checkVoice, parseVoice, voiceFileText } from './voice.mjs';
 
 export const LEAGUE_FILE_SCHEMA_VERSION = 3;
 export const LEAGUE_FILE_KIND = 'fantasy-pressbox.league';
@@ -160,10 +164,10 @@ const SETTINGS_KEYS = [
 ];
 /**
  * Settings added after schemaVersion 1 shipped. A file may leave them out
- * (`firstSeason` then reads as null, and `lastPlace` stays out), so they are not
- * in SETTINGS_KEYS: requiring them would make every earlier file invalid.
+ * (`firstSeason` then reads as null, and `lastPlace` and `voice` stay out), so
+ * they are not in SETTINGS_KEYS: requiring them would make every earlier file invalid.
  */
-const OPTIONAL_SETTINGS_KEYS = ['firstSeason', 'lastPlace'];
+const OPTIONAL_SETTINGS_KEYS = ['firstSeason', 'lastPlace', 'voice'];
 const DECLARED_KEYS = ['eliminations', 'rookieDraft', 'prospects', 'rivalries', 'storylines'];
 const POST_FORMATS = optionNamed('format').values;
 
@@ -338,6 +342,11 @@ function checkSettings(settings, league) {
   }
   if (settings.lastPlace !== undefined && settings.lastPlace !== null && !LAST_PLACE_VALUES.includes(settings.lastPlace)) {
     throw new LeagueFileError(`${field}.lastPlace`, `must be one of ${LAST_PLACE_VALUES.join(', ')}, or left out`);
+  }
+  try {
+    checkVoice(settings.voice, { source: `${field}.voice` });
+  } catch (error) {
+    throw new LeagueFileError(`${field}.voice`, error.message, { whole: true });
   }
   if (settings.espnRoute !== null) {
     if (league.provider !== 'espn') throw new LeagueFileError(`${field}.espnRoute`, 'is only for an ESPN league');
@@ -524,13 +533,15 @@ const MIGRATIONS = {
     if ('seasonIds' in file.league) throw new LeagueFileError(SEASON_IDS_FIELD, 'is not part of a version 1 league file');
     return { ...file, schemaVersion: 2, league: { ...file.league, seasonIds: {} } };
   },
-  // Version 3 adds each season's summary and the declared storylines. An older
-  // file never held either, so one that does was not written by this package.
+  // Version 3 adds each season's summary, the declared storylines and the
+  // declared voice. An older file never held any of them, so one that does was
+  // not written by this package.
   2(file) {
     const tooNew = (field) => new LeagueFileError(field, 'is not part of a league file before version 3');
     for (const [season, kinds] of Object.entries(isMap(file.seasons) ? file.seasons : {})) {
       if (isMap(kinds) && 'summary' in kinds) throw tooNew(`seasons.${shownText(season)}.summary`);
     }
+    if (isMap(file.settings) && 'voice' in file.settings) throw tooNew('settings.voice');
     const declared = file.settings?.declared;
     if (!isMap(declared)) return { ...file, schemaVersion: 3 };
     if ('storylines' in declared) throw tooNew('settings.declared.storylines');
@@ -546,7 +557,7 @@ const MIGRATIONS = {
 function atLowestVersion(file) {
   const { storylines, ...declared } = file.settings.declared;
   const hasSummary = Object.values(file.seasons).some(({ summary }) => Object.keys(summary).length > 0);
-  if (hasSummary || storylines !== null) return { ...file, schemaVersion: 3 };
+  if (hasSummary || storylines !== null || file.settings.voice !== undefined) return { ...file, schemaVersion: 3 };
   const seasons = Object.fromEntries(Object.entries(file.seasons).map(([season, { summary, ...kinds }]) => [season, kinds]));
   const version2 = { ...file, schemaVersion: 2, settings: { ...file.settings, declared }, seasons };
 
@@ -611,9 +622,16 @@ export function validateLeagueFile(value) {
 
   // A storylines table with no line in it declares none, and must not raise the version written.
   const declared = { ...file.settings.declared, storylines: storylineTable(parseStorylineTable(file.settings.declared.storylines)) };
-  // A null `lastPlace` is a setting switched off, so the key goes (atLowestVersion).
-  const { lastPlace = null, ...others } = file.settings;
-  const settings = { ...others, firstSeason: others.firstSeason ?? null, ...(lastPlace === null ? {} : { lastPlace }), declared };
+  // A null `lastPlace`, or a voice with nothing in it, is a setting switched off, so the key goes (atLowestVersion).
+  const { lastPlace = null, voice: writtenVoice, ...others } = file.settings;
+  const voice = checkVoice(writtenVoice);
+  const settings = {
+    ...others,
+    firstSeason: others.firstSeason ?? null,
+    ...(lastPlace === null ? {} : { lastPlace }),
+    ...(voice === null ? {} : { voice }),
+    declared,
+  };
   const seasons = {};
   for (const [season, kinds] of Object.entries(file.seasons)) {
     seasons[season] = Object.fromEntries(HISTORY.map(({ key }) => [key, kinds[key] ?? {}]));
@@ -820,6 +838,7 @@ const CONFIG_FILES = {
   [RIVALRIES_FILE]: 'rivalries',
   [STORYLINES_FILE]: 'storylines',
   [SEASONS_FILE]: 'seasonIds',
+  [VOICE_FILE]: 'voice',
 };
 const PROSPECTS_FILE = /^config\/prospects\.(\d{4})\.yml$/;
 const DATA_FILE = /^data\/([a-z-]+)\/(\d{4})\/([^/]+)\.json$/;
@@ -848,11 +867,16 @@ export function readsLeagueFolderPath(path) {
   return Boolean(history && history.name.test(data[3]));
 }
 
-function readYamlEntry(path, text) {
-  if (path === STORYLINES_FILE) {
-    // Its own reader, whose refusals never repeat a line of the file.
+/** The files with their own reader, whose refusals never repeat a line of the file. */
+const OWN_READERS = {
+  [STORYLINES_FILE]: (text) => storylineTable(parseStorylines(text)),
+  [VOICE_FILE]: (text) => parseVoice(text),
+};
+
+function readConfigEntry(path, text) {
+  if (OWN_READERS[path]) {
     try {
-      return storylineTable(parseStorylines(text));
+      return OWN_READERS[path](text);
     } catch (error) {
       throw new LeagueFileError(null, error.message);
     }
@@ -872,7 +896,7 @@ function readYamlEntry(path, text) {
  */
 export function parseSeasonIds(text) {
   if (text === null || text === undefined) return {};
-  const seasonIds = readYamlEntry(SEASONS_FILE, text);
+  const seasonIds = readConfigEntry(SEASONS_FILE, text);
   try {
     checkSeasonIds(seasonIds);
   } catch (error) {
@@ -949,6 +973,7 @@ function settingsFromFolder(env, league, layers) {
     week: week === null ? null : envInteger('FANTASY_WEEK', week),
     firstSeason: firstSeasonFromEnv(env),
     lastPlace: lastPlaceFromEnv(env),
+    voice: layers.voice ?? null,
     espnRoute: league.provider === 'espn' && firstSet(env, ['ESPN_ROUTE']) !== null ? league.route : null,
     tone,
     roastIntensity: named.roastIntensity,
@@ -973,7 +998,7 @@ function settingsFromFolder(env, league, layers) {
  * `data/rankings/2026/week-3.json`). Reads an allowlist only:
  *   - from .env, LEAGUE_FILE_ENV_KEYS; every other line is dropped as it is read;
  *   - config/editorial.yml, rankings.yml, rookie-draft.yml, guillotine.yml,
- *     rivalries.yml, storylines.yml, seasons.yml and prospects.<YYYY>.yml;
+ *     rivalries.yml, storylines.yml, seasons.yml, prospects.<YYYY>.yml and voice.md;
  *   - data/<kind>/<YYYY>/<name>.json for every kind of history.
  * Everything else, data/cache/ among it, is listed in `skipped` and never
  * opened. A file that cannot be read refuses the whole folder, naming it.
@@ -1009,13 +1034,13 @@ export function leagueFileFromWorkspace(entries, { surface, writtenAt = new Date
     if (path === '.env') continue;
     if (CONFIG_FILES[path]) {
       configTexts.push(text, ...lineContents(text));
-      layers[CONFIG_FILES[path]] = readYamlEntry(path, text);
+      layers[CONFIG_FILES[path]] = readConfigEntry(path, text);
       continue;
     }
     const prospects = PROSPECTS_FILE.exec(path);
     if (prospects) {
       configTexts.push(text, ...lineContents(text));
-      layers.prospects[prospects[1]] = readYamlEntry(path, text);
+      layers.prospects[prospects[1]] = readConfigEntry(path, text);
       continue;
     }
     const data = DATA_FILE.exec(path);
@@ -1164,6 +1189,7 @@ export function workspaceFromLeagueFile(value) {
   if (Object.keys(league.seasonIds).length) yaml(SEASONS_FILE, league.seasonIds);
   if (settings.declared.rivalries) yaml(RIVALRIES_FILE, settings.declared.rivalries);
   if (settings.declared.storylines) yaml(STORYLINES_FILE, settings.declared.storylines);
+  if (settings.voice) entries.push({ path: VOICE_FILE, text: voiceFileText(settings.voice) });
   for (const [year, board] of Object.entries(settings.declared.prospects)) yaml(`config/prospects.${year}.yml`, board);
 
   for (const [season, kinds] of Object.entries(file.seasons)) {

@@ -143,9 +143,11 @@ export function weeklyRoutine(cli, formatType = null) {
     ['Before the games', `${cli} ${preview}`],
     ['', `${cli} record <reply file> --task ${preview}`],
     ['After the games', `${cli} ${recap}`],
+    ['', `${cli} record <reply file> --task ${recap}`],
     ['', `${cli} ${rankings}`],
     ['', `${cli} record <reply file> --task ${rankings}`],
     ['If anyone traded', `${cli} transactions`],
+    ['', `${cli} record <reply file> --task trade-report`],
   ];
   const width = Math.max(...rows.map(([when]) => when.length));
   return [
@@ -153,7 +155,8 @@ export function weeklyRoutine(cli, formatType = null) {
     '',
     '  Each command writes a prompt to output/: paste it into ChatGPT or Claude,',
     '  or add --generate to have the posts written for you (needs an API key).',
-    '  `record` files the reply you posted, so your predictions get graded and',
-    "  next week's movement arrows start from what the league actually saw.",
+    '  `record` saves the reply you posted, so what you wrote is kept, your',
+    "  predictions get graded and next week's movement arrows start from what the",
+    '  league actually saw.',
   ];
 }

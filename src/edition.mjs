@@ -4,8 +4,9 @@
  *   prepareEdition — refuse what this league cannot have, open the league,
  *                    resolve the week, capture it, and build the context and
  *                    the prompt.
- *   recordEdition  — file the machine-readable tail of a finished reply, so a
- *                    later edition can grade a prediction or show movement.
+ *   recordEdition  — save a finished reply, and file its machine-readable tail
+ *                    when it has one, so a later edition can grade a
+ *                    prediction or show movement.
  *
  * The command line (src/cli.mjs) calls these and does only what is its own:
  * finding the league folder, writing files, and the optional AI call. The
@@ -73,10 +74,11 @@ import {
   hasShortLayout,
 } from './promptContext.mjs';
 import { tradedPicksOf, tradedPicksProjectionNote } from './tradePicks.mjs';
-import { findJsonBlock } from './validate.mjs';
+import { findJsonBlock, splitPosts } from './validate.mjs';
 import { gradePredictions, withMovement, movementLabel } from './rankingGrades.mjs';
 import { createTeamIdentity, attachRosterIds, presentPreviousRankings, describeUnresolved } from './teamIdentity.mjs';
 import { LAST_SEASON_TASKS, readLastSeason } from './lastSeason.mjs';
+import { describeVoiceInPrompt } from './voice.mjs';
 import { describeRankingEdition, describeWeeks, rankedInEarlierSeason, rankingGap, withQuotability } from './rankingGap.mjs';
 import { AS_OF_TASKS, analysisAsOf, isPastWeek, namesAsOfWeek } from './asOfWeek.mjs';
 import { resolveRivalries } from './rivalries.mjs';
@@ -677,7 +679,10 @@ export function editionFileStem({ task, season, week, rosterId = null }) {
  * - `settings`     the league's resolved settings (the CLI's loadConfig
  *                  output); its provider is opened from them. Its `rivalries`
  *                  (src/rivalries.mjs, as declared) are resolved to roster ids
- *                  once the league's teams are known.
+ *                  once the league's teams are known. Its `voice` is the
+ *                  declared `{ guide, samples: [text] }` (src/voice.mjs; a
+ *                  league file's `settings.voice`), null or absent when there
+ *                  is none, and goes into every edition's prompt.
  * - `store`        where the league's history lives (src/storeCore.mjs).
  * - `assets`       the shipped prompts and tables (src/assets.mjs).
  * - `prospectBoardFor(draftYear)`  the league's prospect board for a class,
@@ -1464,6 +1469,10 @@ export async function prepareEdition({
   });
 
   const prompt = buildPrompt({ task, context, assets });
+  if (context.voice) {
+    const { voice, ...withoutVoice } = context;
+    say(describeVoiceInPrompt(prompt, buildPrompt({ task, context: withoutVoice, assets })));
+  }
 
   // For the image cards, never for the prompt.
   const cardFacts = CARD_TASKS.includes(task)
@@ -1520,9 +1529,61 @@ export async function prepareEdition({
   };
 }
 
+/** The heading buildPrompt puts above the league's data: only a prompt file holds it. */
+const PROMPT_HEADING = /^[ \t]*# LEAGUE CONTEXT[ \t]*$/m;
+
+/** What a reply's block holds, 'predictions' or 'ranking', or null when it is neither. */
+function blockKind(block) {
+  if (!Array.isArray(block) || block.length === 0) return null;
+  const every = (test) => block.every((entry) => entry && typeof entry === 'object' && test(entry));
+  if (every((entry) => 'predicted_winner' in entry || 'predicted_chop' in entry)) return 'predictions';
+  if (every((entry) => 'rank' in entry && 'team' in entry)) return 'ranking';
+  return null;
+}
+
 /**
- * Files the machine-readable tail of a finished reply (recordBlock), from its
- * whole text.
+ * Refuses a pasted reply that is plainly not `task`'s, an edition that ends
+ * with no block: nothing in it, the prompt itself, or another edition's reply.
+ * Its length and style are never a reason.
+ */
+function refuseWrongReply(task, text) {
+  if (splitPosts(text).length === 0) {
+    throw new Error(`That file is empty, so nothing was saved. Copy the whole ${task} reply from the chat into it.`);
+  }
+  if (PROMPT_HEADING.test(text)) {
+    throw new Error(
+      'That is the prompt file, not the reply (it holds "# LEAGUE CONTEXT"), so nothing was saved.\n' +
+        'Paste the prompt into a chat, then save what the chat answers.',
+    );
+  }
+  const found = findJsonBlock(text);
+  const kind = found.status === 'found' ? blockKind(found.value) : null;
+  if (kind) {
+    throw new Error(
+      `That reply ends with a ${kind} block, and a ${task} reply has none, so nothing was saved.\n` +
+        "It looks like another edition's reply: check --task.",
+    );
+  }
+}
+
+/**
+ * Saves an edition's whole reply (store.saveEdition) and says so, naming the
+ * date of the different one it replaces (`before`), if any.
+ */
+function saveReply({ store, season, week, task, before, reply, log }) {
+  const path = store.saveEdition(season, week, task, reply);
+  log.say(`Saved the whole reply → ${path}`);
+  if (!before) return;
+  const date = /^\d{4}-\d{2}-\d{2}/.exec(before.savedAt ?? '')?.[0];
+  log.say(
+    `It replaced the week ${week} ${task} reply saved ${date ? `on ${date}` : 'earlier (its date is not on file)'}.` +
+      (task === FIVE_YEAR_PLAN_TASK ? ' One five-year plan is kept a week, whichever team it is for.' : ''),
+  );
+}
+
+/**
+ * Saves a finished reply, and files its machine-readable tail (recordBlock)
+ * when its edition has one (`recordable` in src/options.mjs).
  *
  * `from` says where the reply came from. 'pasted' is a reply pasted back from
  * a chat (the `record` command, the website's paste-back box): it must end
@@ -1530,15 +1591,22 @@ export async function prepareEdition({
  * written for an edition (`--generate`): a missing block is reported, not
  * refused, since the posts are already written.
  *
- * `league` and `teams` are the opened league's (`teams` is required); every
- * team name in the block is pinned to its roster before anything is saved.
+ * `league` and `teams` are the opened league's. `teams` is required for an
+ * edition that files a block: every team name in it is pinned to its roster
+ * before anything is saved. For any other edition no name is checked, and
+ * only the reply is saved; a pasted one that is plainly not that edition's
+ * reply is refused (refuseWrongReply).
  *
- * Once the block is filed, the whole reply is saved too
- * (store.saveEdition, editions/<season>/week-<n>-<task>.json), with
- * `writtenBy` ({ package, version, surface }) when the caller says who filed
- * it, so inspectLeague (src/inspect.mjs) can report it.
+ * The whole reply goes to editions/<season>/week-<n>-<task>.json
+ * (store.saveEdition), once any block is filed, with `writtenBy`
+ * ({ package, version, surface }) when the caller says who filed it, so
+ * inspectLeague (src/inspect.mjs) can report it. One is kept a week for each
+ * edition: replacing a different one is said through `log`, and the same text
+ * again leaves it as it is.
  *
- * → whether anything was recorded.
+ * → true when a block was filed (and the reply saved with it), 'saved' when only
+ *   the reply was (or already is), and false when nothing was. The website tests
+ *   a preview or ranking for exactly true.
  */
 export function recordEdition({
   task,
@@ -1553,10 +1621,12 @@ export function recordEdition({
   writtenAfterTheFact = undefined,
   log = SILENT,
 }) {
+  const edition = editionNamed(task);
+  const onlySaved = Boolean(edition?.savesReply && !edition.recordable);
   // Required: without the roster, a typo'd or renamed team would be filed as
   // written and become a "new" team with no history. recordBlock alone keeps
   // teams optional, for its own tests.
-  if (!Array.isArray(teams)) {
+  if (!onlySaved && !Array.isArray(teams)) {
     throw new Error(
       "recordEdition needs the `teams` argument (the opened league's team list, as prepareEdition returns it) " +
         'so every team name in the reply can be pinned to its roster.',
@@ -1564,7 +1634,14 @@ export function recordEdition({
   }
   const found = findJsonBlock(text);
   const block = found.status === 'found' ? found.value : null;
-  if (from === 'pasted') {
+  if (onlySaved) {
+    if (from === 'pasted') refuseWrongReply(task, text);
+    else if (splitPosts(text).length === 0) {
+      log.warn(`The ${task} reply is empty, so it was not saved.`);
+      return false;
+    }
+    log.say(`Saving the ${task} reply for week ${week}.`);
+  } else if (from === 'pasted') {
     if (found.status === 'unreadable') {
       throw new Error(
         'Found the JSON block after the last %%% but could not read it as JSON.\n' +
@@ -1584,14 +1661,17 @@ export function recordEdition({
   if (backfilled) {
     log.say(`Week ${week} is before the current week: recording this ${task} as written after the fact.`);
   }
-  const recorded = recordBlock({ store, league, week, task, block, previousRankings, say: log.say, teams, backfilled });
+  const before = store.loadEdition(league.season, week, task);
+  const again = before?.text === text;
+  if (!onlySaved) {
+    const recorded = recordBlock({ store, league, week, task, block, previousRankings, say: log.say, teams, backfilled, again });
+    if (!recorded) return false;
+  }
   // The whole reply is kept beside its tail, so the edition can be read again
   // later; the rankings and predictions files hold only what the block said.
-  if (recorded) {
-    const path = store.saveEdition(league.season, week, task, { text, from, writtenBy, backfilled });
-    log.say(`Saved the whole reply → ${path}`);
-  }
-  return recorded;
+  if (again) log.say(`This ${task} reply is already saved for week ${week}; it is kept as it is.`);
+  else saveReply({ store, season: league.season, week, task, before, reply: { text, from, writtenBy, backfilled }, log });
+  return onlySaved ? 'saved' : true;
 }
 
 /**
@@ -1601,9 +1681,28 @@ export function recordEdition({
  * order. Saving them is what lets a later edition grade a prediction or print
  * "↑2" without anyone re-typing anything.
  *
+ * `again` says the same reply is already saved: what it filed is then written
+ * only when it would differ (a ranking whose earlier week has been recorded
+ * since gets its arrows).
+ *
  * Exported so a test can watch what it writes without a real store on disk.
  */
-export function recordBlock({ store, league, week, task, block, previousRankings, say, teams = null, backfilled = false }) {
+export function recordBlock({
+  store,
+  league,
+  week,
+  task,
+  block,
+  previousRankings,
+  say,
+  teams = null,
+  backfilled = false,
+  again = false,
+}) {
+  const sameAs = (filed, key, entries) =>
+    Boolean(filed) &&
+    Boolean(filed.backfilled) === backfilled &&
+    JSON.stringify(filed[key]) === JSON.stringify(entries);
   if (!Array.isArray(block) || block.length === 0) {
     say('No machine-readable block found in the output — nothing recorded for next week.');
     return false;
@@ -1628,6 +1727,10 @@ export function recordBlock({ store, league, week, task, block, previousRankings
   // the record's own fields, so the storage path does not need to know.
   if (task === 'preview' || task === 'survival-preview') {
     const filed = identity ? pinPredictionsToRosters(block, identity) : block;
+    if (again && sameAs(store.loadPredictions(league.season, week), 'predictions', filed)) {
+      say(`Its ${block.length} predictions are already recorded.`);
+      return true;
+    }
     const path = store.savePredictions(league.season, week, filed, backfilled ? { backfilled: true } : undefined);
     say(`Recorded ${block.length} predictions → ${path}`);
     say(
@@ -1665,6 +1768,10 @@ export function recordBlock({ store, league, week, task, block, previousRankings
       }
     }
     const ranked = withMovement(ordered, previous);
+    if (again && sameAs(store.loadRankings(league.season, label), 'rankings', ranked)) {
+      say(`Its ${ranked.length} rankings are already recorded.`);
+      return true;
+    }
     const path = store.saveRankings(league.season, label, {
       season: String(league.season),
       label,

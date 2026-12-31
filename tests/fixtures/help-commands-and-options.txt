@@ -22,7 +22,7 @@ Commands
   chop-recap                    Build the weekly chop recap and awards (guillotine leagues)
   survival-rankings             Build the weekly survival rankings (guillotine leagues)
 
-  record <file>                 File a finished edition you pasted back from a chat (copy it with the chat's copy button, not by highlighting)
+  record <file>                 Save any finished edition you pasted back from a chat (copy it with the chat's copy button, not by highlighting)
   grade                         Score last week's predictions against what happened
   check <file>                  Check a file of finished posts against the league's post length limit
   fetch                         Download and save a week of league data
@@ -47,7 +47,10 @@ Options
                                 (default: short; imessage is always full)
   --emoji <default|none>        Rank emoji for this run: the shipped table or none
                                 (default: the league's setting)
-  --task <name>                 Which edition a recorded file is (used with record)
+  --task <name>                 Which edition a recorded file is (used with record):
+                                preview, survival-preview, preseason-rankings, rankings,
+                                postseason, survival-rankings, recap, trade-report,
+                                tank-watch, future-stock, five-year-plan, chop-recap
   --generate                    Call the AI provider in .env and write finished posts
   --refresh-players             Re-download the NFL player list instead of using the cache
   --refresh-market              Fetch trade values again instead of reusing the week's saved ones

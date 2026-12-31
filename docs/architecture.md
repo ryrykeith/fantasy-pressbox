@@ -46,8 +46,8 @@ Two directories, never confused (`src/config.mjs`):
 
 | Root | What lives there | At run time |
 |---|---|---|
-| `PACKAGE_ROOT` (from `import.meta.url`) | `prompts/`, the `config/editorial.yml` and `config/rankings.yml` defaults, `config/bye-weeks.<season>.yml`, `config/prospects.example.yml`, empty `rookie-draft.yml` / `guillotine.yml` / `rivalries.yml` templates | read only |
-| workspace (`config.workspaceRoot`) | one league's `.env`, its `config/rookie-draft.yml`, `config/guillotine.yml`, `config/rivalries.yml`, `config/storylines.yml`, `config/seasons.yml`, `config/prospects.<year>.yml`, and `data/` and `output/` | read and written |
+| `PACKAGE_ROOT` (from `import.meta.url`) | `prompts/`, the `config/editorial.yml` and `config/rankings.yml` defaults, `config/bye-weeks.<season>.yml`, `config/prospects.example.yml`, `config/voice.example.md`, empty `rookie-draft.yml` / `guillotine.yml` / `rivalries.yml` templates | read only |
+| workspace (`config.workspaceRoot`) | one league's `.env`, its `config/rookie-draft.yml`, `config/guillotine.yml`, `config/rivalries.yml`, `config/storylines.yml`, `config/voice.md`, `config/seasons.yml`, `config/prospects.<year>.yml`, and `data/` and `output/` | read and written |
 
 The workspace is chosen by `resolveWorkspaceRoot`: `--workspace <folder>`, then
 `PRESSBOX_WORKSPACE`, then the working directory. It cannot come from `.env`,
@@ -111,9 +111,10 @@ or between machines. `export-league [file]` writes one from a league folder
 <file>` turns one into a league folder. Both go through the same validator
 the website uses.
 
-This is the current shape, version 2. A file is **written at the lowest version
-that can hold it**: with `league.seasonIds` empty and no `settings.lastPlace` it
-is written as version 1, which is this shape without those keys. In memory a file is always at
+This is the current shape, version 3. A file is **written at the lowest version
+that can hold it**: with no season summary, storylines or voice it is version 2,
+and then with `league.seasonIds` empty and no `settings.lastPlace` it is version
+1, each without the keys it does not need. In memory a file is always at
 the current version, with `seasonIds` present.
 
 ```json
@@ -143,9 +144,10 @@ the current version, with `seasonIds` present.
   without `.json`: `seasons["2026"].rankings["week-3"]` is
   `data/rankings/2026/week-3.json`. An import writes each file back as the
   store writes it, so a folder exported and imported again has the same
-  `data/` files byte for byte. `editions` holds each recorded reply's whole
-  text (`week-<n>-<task>`), which `record` and `--generate` save from
-  0.2.0; history recorded before then has none. `summary` is the store's
+  `data/` files byte for byte. `editions` holds each saved reply's whole
+  text (`week-<n>-<task>`), one a week for each edition, which `record` and
+  `--generate` save: previews and rankings from 0.2.0, every edition after
+  0.7.0. Any package that reads version 1 reads them all. `summary` is the store's
   `season-summary`, with one entry, `summary`
   ([The season summary](#the-season-summary)).
 - **Each season can name its league ID.** Sleeper gives a league a new ID every
@@ -167,8 +169,8 @@ the current version, with `seasonIds` present.
   `firstSeason` (`LEAGUE_FIRST_SEASON`, a year; optional in the file, so a
   file written before it existed reads it as null, and not in the required
   settings keys; the cached season chain in `data/league-history/` stays out
-  of the file), `lastPlace` (`LAST_PLACE`, one of `LAST_PLACE_VALUES`; the one
-  setting whose key is left out, not null, when it is off), `espnRoute`
+  of the file), `lastPlace` (`LAST_PLACE`, one of `LAST_PLACE_VALUES`; its key is
+  left out, not null, when it is off, and so is `voice`'s), `espnRoute`
   (`ESPN_ROUTE`), `tone` (`PRESSBOX_TONE`, else `tone` in
   `editorial.yml`), `maxChars` (`POST_MAX_LENGTH`, else
   `SLEEPER_POST_MAX_LENGTH`, else `editorial.yml`), and `rankEmoji`:
@@ -177,7 +179,9 @@ the current version, with `seasonIds` present.
   `roastIntensity` is `editorial.yml`'s `roast_intensity`; `editorial` is the
   rest of that file, and `rankings` is `config/rankings.yml`. `declared` holds
   `guillotine.yml`'s eliminations, `rookie-draft.yml`, `rivalries.yml`,
-  `storylines.yml` and every `prospects.<year>.yml`. `postFormat` is the website's posting choice; the CLI
+  `storylines.yml` and every `prospects.<year>.yml`. `voice` is
+  `config/voice.md` as `{ guide, samples: [text] }`, with a guide, a sample or
+  both. `postFormat` is the website's posting choice; the CLI
   takes it from `--format` on each run.
 - **What the provider said about the league is not a setting.** Its name, its
   detected format and whether it is best ball are in each saved week
@@ -198,15 +202,15 @@ the current version, with `seasonIds` present.
   must be a list`); a schema version newer than the package reads, in plain
   words ("Update the package"). An older version is migrated (`MIGRATIONS`):
   version 1 had no `league.seasonIds`, so it reads as an empty map, and
-  versions 1 and 2 had no summary or storylines, so a file that says it is one of
-  them and holds either key is refused. The JSON is read with `parseJsonSafely` at
+  versions 1 and 2 had no summary, storylines or voice, so a file that says it is
+  one of them and holds any of those keys is refused. The JSON is read with `parseJsonSafely` at
   `LEAGUE_JSON_LIMITS`.
 - **Older packages.** A package that reads only version 1 (0.6.1 and older) can
   open a file that names no earlier season's league ID and has no `lastPlace`,
-  season summary or declared storylines, however many seasons it holds, because
+  season summary, declared storylines or voice, however many seasons it holds, because
   that file is written as version 1. It refuses a file with either of the first
-  two, which is version 2 (0.7.0 reads it), and one with a summary or storylines,
-  which is version 3. `serializeLeagueFile` picks the version
+  two, which is version 2 (0.7.0 reads it), and one with a summary, storylines
+  or a voice, which is version 3. `serializeLeagueFile` picks the version
   (`atLowestVersion`) and never drops a value to reach a lower one. A new key or
   kind of history needs a version above 1, is left out while empty or unset, and
   only a file that holds it is written at that version.
@@ -352,7 +356,7 @@ A workspace may adjust the shipped defaults without copying the package:
   either through `renderFormatBlocks`, so an override's `<!-- format: -->`
   blocks resolve exactly as the shipped prompt's do.
 - League-specific files (`.env`, `rookie-draft.yml`, `guillotine.yml`,
-  `rivalries.yml`, `storylines.yml`, `seasons.yml`, `prospects.<year>.yml`) are never layered: they come from the workspace only.
+  `rivalries.yml`, `storylines.yml`, `voice.md`, `seasons.yml`, `prospects.<year>.yml`) are never layered: they come from the workspace only.
 - When the workspace is the package folder there is nothing to override, so none
   is reported.
 
@@ -435,18 +439,19 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/seasonSummary.mjs` | `buildSeasonSummary` and the lines `season-summary` prints ([The season summary](#the-season-summary)). No `node:` imports |
 | `src/lastSeason.mjs` | `readLastSeason`: the summary of the season before, cut to what one edition can use, with its teams matched to today's ([`prompt-design.md`](prompt-design.md#last-season)). No `node:` imports |
 | `src/storylines.mjs` | The declared storylines (`config/storylines.yml`): parsing and limits; a refusal never repeats a line. No `node:` imports |
+| `src/voice.mjs` | The declared voice (`config/voice.md`): a guide and up to three samples, read, checked and written; a refusal names the section and never repeats its text. Text the file could not read back (`<!--`, or a `## Sample` line inside a section) is refused. `voiceForPrompt` is what every edition's context carries ([`prompt-design.md`](prompt-design.md#the-declared-voice)). A surface passes it to `prepareEdition` as `settings.voice`: `{ guide, samples: [text] }`, as `loadConfig` and a league file's `settings.voice` give it, or null or absent when none is declared. No `node:` imports |
 | `src/leagueFolder.mjs` | The disk half of `export-league` and `import-league`: reads a league folder's files (only those the mapping reads) and writes a league file's folder without overwriting anything |
 | `src/store.mjs` | The file back end: `createStore({ dataDir })`, data/<kind>/<season>/<file>.json. The CLI makes it and passes it to `openLeague`; the pipeline never makes a store |
 | `src/rankingGrades.mjs` | Ranking movement and prediction grading. Pure, no `node:` imports |
 | `src/teamIdentity.mjs` | Which roster a published team name means, across renames |
 | `src/asOfWeek.mjs` | A past week's league, for a rankings, preview or recap edition built after a later week is scored: records counted from the saved weeks through it (a preview's through the week before; where the league's `medianGame` is set, two results a week, the second against the median of the scores in the raw bundle, and a week with a score missing is left out), each roster as that week's matchup data lists it, no injury tag unless the week's own live snapshot saved one, and each roster under the name a live snapshot of the week recorded (else today's), with its other names and the weeks they were seen. `src/pipeline.mjs#readLeagueAsOf` reads it from disk. Market values, pick ownership and the strength rating are still today's. No `node:` imports |
-| `src/catchUp.mjs` | Which missed editions `catch-up` builds: the weeks each of rankings, previews and recaps is missing (no recorded ranking, no recorded predictions, no recap prompt or recorded recap), `--editions` and `--weeks` read, and the build order, oldest week first. Rankings chain, so without `--generate` only the oldest missing one is planned. No `node:` imports |
+| `src/catchUp.mjs` | Which missed editions `catch-up` builds: the weeks each of rankings, previews and recaps is missing (no recorded ranking, no recorded predictions, no recap prompt or saved recap), `--editions` and `--weeks` read, and the build order, oldest week first. Rankings chain, so without `--generate` only the oldest missing one is planned. No `node:` imports |
 | `src/promptContext.mjs` | Assembles the model's facts and instructions. `catchUpLabel` is the line posted above an edition built for a past week (`Week 9 power rankings (catch-up edition)`): the prompt file tells the operator to post it first, and `--generate` prepends it to the finished posts |
 | `src/generate.mjs` | Optional Anthropic / OpenAI call |
 | `src/validate.mjs` | Post splitting, length checking, post formatting (`formatPost`, `looksCollapsed`) and the reply's JSON block (`extractJsonBlock`, `stripJsonBlock`) |
 | `src/pipeline.mjs` | Opening the league, resolving and capturing a week, and the `read*` helpers over saved history |
-| `src/options.mjs` | `EDITIONS` and `OPTIONS`, the descriptors both surfaces read: each edition's command, formats, and whether it is recordable or forward-looking; each option's flag, values, default, help line, the editions it changes, and whether only the CLI offers it. `parseArgs` is built from them. No `node:` imports |
-| `src/edition.mjs` | The steps of an edition, shared by the CLI and the website: `prepareEdition` (every refusal, open, resolve the week, capture, build the context and the prompt), `openLeagueOnSurface` (the league opened for a surface: `refuseCliOnly` first, so off the command line an ESPN league on `ESPN_ROUTE=fetch` is refused before any client exists; the CLI passes `surface: 'cli'`, and `fantasy-pressbox/core` exports it as `openLeague`) and `recordEdition` (file a reply's machine-readable tail, then keep the whole reply). No `node:` imports, directly or through anything it imports |
+| `src/options.mjs` | `EDITIONS` and `OPTIONS`, the descriptors both surfaces read: each edition's command, formats, whether its reply files a block for next week (`recordable`) or can be saved (`savesReply`, every edition), and whether it is forward-looking; each option's flag, values, default, help line, the editions it changes, and whether only the CLI offers it. `parseArgs` is built from them. No `node:` imports |
+| `src/edition.mjs` | The steps of an edition, shared by the CLI and the website: `prepareEdition` (every refusal, open, resolve the week, capture, build the context and the prompt), `openLeagueOnSurface` (the league opened for a surface: `refuseCliOnly` first, so off the command line an ESPN league on `ESPN_ROUTE=fetch` is refused before any client exists; the CLI passes `surface: 'cli'`, and `fantasy-pressbox/core` exports it as `openLeague`) and `recordEdition` (file a reply's machine-readable tail when its edition has one, then keep the whole reply; it returns `true`, `'saved'` when there was only the reply to keep, or `false`). No `node:` imports, directly or through anything it imports |
 | `src/cardFacts.mjs` | `buildCardFacts`: what the image cards need and the prompt does not carry (roster ids, points per game, ranks, structured trade items, picks matched across renames, and for the cover and awards cards the playoff round, byes, placings, next round, the total-points battle for last place and each award's team), for rankings, previews, recaps and trade reports. Plain JSON that `prepareEdition` returns beside `context`; it never enters the prompt, and an unknown fact is null. No `node:` imports |
 | `src/replyCards.mjs` | `replyCards`: a short edition's reply read into image cards, with a note for each part it could not use. Rankings, previews, recaps and trade reports; every other edition is `unsupported`. A preview's or recap's post is matched to its game by both team names, and once one is, the opening makes a cover card and a recap's `AWARDS` post an awards card. A picks or byes post gets no card and no note. A trade report's post is matched by its `TRADE` number and its teams, and its letter grade is the one value read from the prose. Words come from the reply, whole; numbers come from `cardFacts` and the reply's JSON block. The contract is `docs/plans/image-cards.md`. No `node:` imports |
 | `src/cli.mjs` | Commands and human-facing output: finds the league folder, calls `prepareEdition`/`recordEdition`, writes files, and makes the optional AI call. `--help` is built from the descriptors |
@@ -1337,8 +1342,8 @@ later drafts get no tier and no slot. `context.prospectBoard` carries only the
 entries some held 1st is around (`tradeProspectBoard`).
 
 The edition gets no standings table and no transaction colour. Its `teams`
-already carries every record, and its subject is who holds which pick. It is
-not recorded, so it has no movement.
+already carries every record, and its subject is who holds which pick. Its
+order is not filed, so it has no movement.
 
 ### Five-year plan
 
@@ -1368,7 +1373,9 @@ from `cliff`), merged per position over the shipped defaults and validated in
 `src/settings.mjs`. "Today's starter points" are the points today's starters
 scored as starters in the settled weeks; a player with no known age or no
 curve is counted in `pointsWithoutStage` rather than in the share. The
-edition is not recorded, so it has no movement.
+edition files no block, so it has no movement. Its saved reply is one a week,
+whichever team it is for: the file name older packages accept has no room for
+a team.
 
 ### Rivalries in the editions
 

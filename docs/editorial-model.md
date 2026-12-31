@@ -231,7 +231,8 @@ judgement and say so. The plan states no projected points, records or titles.
 It refuses redraft and guillotine leagues, and ESPN leagues, whose traded
 picks are not read. `--team` takes a team's name, a name it had before, its
 manager's username or its roster id; a name that has meant more than one team
-is refused, listing the teams. It ends with no JSON block and is not recorded.
+is refused, listing the teams. It ends with no JSON block, so
+nothing in it is graded later; its reply can still be saved.
 
 ## Tone
 
