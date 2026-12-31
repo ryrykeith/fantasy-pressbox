@@ -49,6 +49,8 @@ const isEmptySlot = (starter) => starter.name === emptySlotPlayer().name;
  * @param weekAnalysis        a recap's week
  * @param played              whether the edition's week has scores
  * @param bracket             previewBracket's or recapBracket's result, or null
+ * @param lastPlaceBattle     the battle for last place the prompt reports
+ *                            (src/analysis/lastPlaceBattle.mjs), `{ unavailable }`, or null
  * @param rivalries           resolved rivalries, `{ rosterIds, name }`
  * @param gradedPredictions   gradePredictions' result for a recap, or null
  * @param rosterIdOf          `(name) => rosterId | null`, for a pick recorded without roster ids
@@ -72,6 +74,7 @@ export function buildCardFacts({
   weekAnalysis = null,
   played = true,
   bracket = null,
+  lastPlaceBattle = null,
   rivalries = [],
   gradedPredictions = null,
   rosterIdOf = () => null,
@@ -94,6 +97,7 @@ export function buildCardFacts({
     history: new Map(earlierWeeks.map((entry) => [entry.week, scoredWeek(entry)])),
     asOf,
     bracket,
+    lastPlaceBattle,
     rivalries,
   };
 
@@ -261,6 +265,25 @@ function coverFacts(bracket, byRosterId) {
   };
 }
 
+/**
+ * The total-points battle for last place, for a cover: the prompt's own totals,
+ * by roster id. Null when there is none, or it cannot be followed. `notFinal`
+ * is a recap's; unless it is false, nobody has finished last.
+ */
+function battleFacts(battle, { notFinal = null } = {}) {
+  if (!battle || battle.unavailable) return null;
+  const { fromWeek, toWeek, throughWeek, decided, behindRosterId, margin, teams } = battle;
+  return {
+    fromWeek,
+    toWeek,
+    throughWeek,
+    decided: decided && notFinal === false,
+    behindRosterId,
+    margin,
+    teams: teams.map(({ rosterId, name, seed, points }) => ({ rosterId, team: name, seed, points })),
+  };
+}
+
 /** The name of the declared rivalry between two teams; null when there is none, or it has no name. */
 function rivalryName(rivalries, sides) {
   const ids = sides.map((side) => side.rosterId);
@@ -280,6 +303,7 @@ function previewFacts({
   history,
   asOf,
   bracket,
+  lastPlaceBattle,
   rivalries,
   upcomingAnalysis,
   priorWeekAnalysis,
@@ -319,6 +343,7 @@ function previewFacts({
     }),
     withoutGame: withoutGame(upcomingAnalysis, byRosterId),
     ...coverFacts(bracket, byRosterId),
+    lastPlaceBattle: battleFacts(lastPlaceBattle),
   };
 }
 
@@ -345,6 +370,7 @@ function recapFacts({
   history,
   asOf,
   bracket,
+  lastPlaceBattle,
   rivalries,
   weekAnalysis,
   played,
@@ -392,6 +418,7 @@ function recapFacts({
     placings: placingFacts({ bracket, notFinal, byRosterId }),
     awards: everyScoreKnown ? awardFacts({ config, league, weekAnalysis, notFinal, byRosterId }) : [],
     nextRound: nextRoundFacts({ bracket, notFinal, week, byRosterId }),
+    lastPlaceBattle: battleFacts(lastPlaceBattle, { notFinal }),
   };
 }
 

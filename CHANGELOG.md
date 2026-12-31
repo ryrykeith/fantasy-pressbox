@@ -74,11 +74,15 @@ also tagged `v<version>` with a GitHub release.
     team, value and unit, and in the playoffs the next round's games.
   - **A losers-bracket game's `label` can be `last place`**, in a league that
     declared it with `LAST_PLACE`. It is null for every other losers-bracket game.
+  - **Both covers end with `lastPlaceBattle`**, for a league with
+    `LAST_PLACE=bottom-two-total-points`: the two teams, their totals so far, who
+    is behind and by how much, and whether it is decided. It is null in every
+    other league, and when the battle cannot be followed.
   - **Ignore a card kind you do not know.** Later versions can add more.
   - All three need at least one post matched to one of the week's games. Without
     one, `status` is `none`.
   - **`cardFacts` has new keys.** For a preview or recap: `roundName`,
-    `lastRound`, `gameLabels` and `byes`. For a recap also: `notFinal`, `picks`,
+    `lastRound`, `gameLabels`, `byes` and `lastPlaceBattle`. For a recap also: `notFinal`, `picks`,
     `placings`, `awards` and `nextRound`. `cardFacts` saved by an earlier version
     gives the cards it gave before, and none of the new ones.
   - **A reply written with an earlier version's prompt now gets `missing_label`

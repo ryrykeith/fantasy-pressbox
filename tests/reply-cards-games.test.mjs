@@ -644,6 +644,7 @@ test('covers: a regular-season week has no round, byes or placings, and a tie ha
     byes: [],
     picks: { right: 0, wrong: 1, ungraded: 0 },
     placings: [],
+    lastPlaceBattle: null,
   });
   const [preview] = replyCards(previewReply(), previewEdition()).cards;
   assert.equal(preview.kind, 'preview-cover');

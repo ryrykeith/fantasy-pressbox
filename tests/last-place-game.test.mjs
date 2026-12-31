@@ -359,7 +359,7 @@ test('off, or with bottom-two-total-points, no game is called the last-place gam
       // The two teams' totals decide it there (tests/last-place-battle.test.mjs), and no game does.
       assert.equal('lastPlaceGame' in total.context, false);
       assert.deepEqual(gamesOf(total), gamesOf(off));
-      assert.deepEqual(total.cardFacts, off.cardFacts);
+      assert.deepEqual({ ...total.cardFacts, lastPlaceBattle: null }, off.cardFacts);
       assert.deepEqual(off.warnings, []);
     }
   }

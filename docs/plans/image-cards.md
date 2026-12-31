@@ -2,14 +2,16 @@
 
 The contract between core and the website. Status: built and released in 0.5.0. The website accepted it on 2026-12-26, and any change to a field name or shape goes to it before release. All names and players here are invented.
 
-**Changed since the website accepted it: no field name and no shape.** [Clarified while building](#clarified-while-building) says when a field is null and what order things come in. The `rankings-cover` sample has new values, because the accepted one showed only two of its teams. Every sample is now compared with what `replyCards` returns, in the `tests/reply-cards*.test.mjs` files.
+**Changed since the website accepted it: no field name and no shape.** [Clarified while building](#clarified-while-building) says when a field is null and what order things come in. The `rankings-cover` sample has new values, because the accepted one showed only two of its teams. Every sample is now compared with what `replyCards` returns, in the `tests/reply-cards*.test.mjs` files and `tests/last-place-battle.test.mjs`.
 
-**Added in 0.7.0: three card kinds, `recap-cover`, `recap-awards` and `preview-cover`.** They are built, and the website has to accept them before that release. [Cover and awards cards](#cover-and-awards-cards) describes them, section 2 has their posts, and section 6 has a sample of each. No existing kind, field or note code changes. Four things differ from the website's request:
+**Added in 0.7.0: three card kinds, `recap-cover`, `recap-awards` and `preview-cover`.** They are built, and the website has accepted them, except for the one field below. [Cover and awards cards](#cover-and-awards-cards) describes them, section 2 has their posts, and section 6 has a sample of each. No existing kind, field or note code changes. Four things differ from the website's request:
 
 - A cover or awards card needs at least one post matched to one of the week's games.
 - The opening and awards posts are found by stricter rules than "an unmatched post with a `HEADLINE:`".
 - `nextRound` is also null in an unfinished week.
 - `notFinal` is true for any week the provider has not scored, in every league, not only best ball.
+
+**Added after the website accepted the rest: one field, `lastPlaceBattle`, last on both `recap-cover` and `preview-cover`.** The website has to accept it before 0.7.0. It is null in every league that does not settle last place by its bottom two teams' total points. [What it means](#the-battle-for-last-place) is in section 3, and section 6 has a sample with one. No other card, field, limit or note changes.
 
 ## What changed from the proposal
 
@@ -133,7 +135,8 @@ recap-cover: { kind, post, week, leagueName, roundName, lastRound, notFinal, hea
   games: [{ matchupId, bracket, tie, winnerRosterId, margin, teams: [{ rosterId, team, score }] }],
   byes: [{ rosterId, team, seed, bracket }],
   picks: { right, wrong, ungraded } | null,
-  placings: [{ place, label, rosterId, team }] }
+  placings: [{ place, label, rosterId, team }],
+  lastPlaceBattle }
 
 recap-awards: { kind, post, week, notFinal, verdict,
   awards: [{ key, rosterId, team, otherRosterId, otherTeam, player, position, value, unit }],
@@ -141,7 +144,11 @@ recap-awards: { kind, post, week, notFinal, verdict,
 
 preview-cover: { kind, post, week, leagueName, roundName, underway, headline,
   games: [{ matchupId, bracket, label, rivalry, teams: [{ rosterId, team, record, seed }] }],
-  byes: [{ rosterId, team, seed, bracket }] }
+  byes: [{ rosterId, team, seed, bracket }],
+  lastPlaceBattle }
+
+lastPlaceBattle: { fromWeek, toWeek, throughWeek, decided, behindRosterId, margin,
+  teams: [{ rosterId, team, seed, points }] } | null
 ```
 
 #### What each field means
@@ -157,6 +164,19 @@ preview-cover: { kind, post, week, leagueName, roundName, underway, headline,
 - `label` on a game is core's name for its stakes, such as `championship`, `third place` or `semifinal`, or null. For a losers-bracket game it is `last place` when the league declared that its losers bracket decides last place (`LAST_PLACE`) and this is the deciding game, on `preview-cover`, `recap-cover` and in `nextRound`. It is null for every other losers-bracket game, and when `bracket` is null.
 - `nextRound` is null outside the playoffs, in the last round, in an unfinished week (nobody has advanced yet), and when the bracket could not be read. A winners-bracket game in it always has two teams; one not decided yet has `rosterId`, `team` and `seed` null. A losers-bracket game is listed only once Sleeper has filled both sides.
 - Two teams can share a name. Their games, awards and placings still carry the right `rosterId`, so tell them apart by that.
+
+#### The battle for last place
+
+Some leagues settle last place by total points: the two lowest regular-season teams add up their points over every playoff week, and the lower total finishes last (`LAST_PLACE=bottom-two-total-points`). `lastPlaceBattle` is where that stands, on both covers. The totals are the ones in the edition's prompt.
+
+- The key is always there. It is null when there is no battle: the league did not declare that rule, the week is outside the playoffs, or the bracket or the seeds could not be read.
+- `fromWeek` and `toWeek` are the first and last week that count.
+- `throughWeek` is the last week in the totals: the week before on a preview, the recap's own week on a recap. It is null in a preview of the first week.
+- `teams` has exactly two, the better seed first. `points` is the team's total through `throughWeek`, a week on a bye counted. It is null for both when there is no total yet, or when a week or a score is missing, as in a recap built before its week has any scores. It is never 0 for a score that is not known. In a recap with `notFinal` true it is the total so far.
+- `behindRosterId` is the team with the lower total, and `margin` is the gap. When the totals are level, `behindRosterId` is null and `margin` is 0. With no totals, both are null.
+- `decided` is true only on a recap of `toWeek`, with `notFinal` false and both totals known. Then `behindRosterId` finished last. When it is null there, the totals ended level and last place is not known. Never say that anyone finished last while `decided` is false.
+- `label` stays null on every losers-bracket game of such a league, on `preview-cover` and in `nextRound`, also when the two teams meet. The totals decide last place, not that game: a team can win it and still finish last.
+- `cardFacts` saved without the key gives null.
 
 #### Awards
 
@@ -206,7 +226,7 @@ What is missing:
 
 ## 4. Tests
 
-In `tests/reply-cards*.test.mjs`, `tests/card-facts.test.mjs` and `tests/edition-length.test.mjs`. The proposal's list, plus: a team in two trades, a rename between pick and result, a median league, a team named only with a number or emoji, one name inside another, a losers-bracket game, a preview already underway, a catch-up edition, a custom prompt file, and full prompts compared byte for byte with the ones from before (`tests/fixtures/full-prompts/`). For the cover and awards cards: another week's reply, a first game post with a misspelled team, an awards post that names two opponents, a reply and `cardFacts` from before 0.7.0, two teams with one name, and an unfinished week.
+In `tests/reply-cards*.test.mjs`, `tests/card-facts.test.mjs` and `tests/edition-length.test.mjs`. The proposal's list, plus: a team in two trades, a rename between pick and result, a median league, a team named only with a number or emoji, one name inside another, a losers-bracket game, a preview already underway, a catch-up edition, a custom prompt file, and full prompts compared byte for byte with the ones from before (`tests/fixtures/full-prompts/`). For the cover and awards cards: another week's reply, a first game post with a misspelled team, an awards post that names two opponents, a reply and `cardFacts` from before 0.7.0, two teams with one name, and an unfinished week. The battle for last place is in `tests/last-place-battle.test.mjs`.
 
 ## 5. What had to land first
 
@@ -218,7 +238,7 @@ All three have landed.
 
 ## 6. One sample per card kind
 
-These are what `replyCards` returns for the invented leagues in `tests/reply-cards*.test.mjs`.
+These are what `replyCards` returns for the invented leagues in `tests/reply-cards*.test.mjs` and `tests/last-place-battle.test.mjs`.
 
 A full result wraps the cards. `cards` is left empty here to save space; this reply has five:
 
@@ -402,7 +422,7 @@ A full result wraps the cards. `cards` is left empty here to save space; this re
 }
 ```
 
-The next three follow one invented 12-team league, the one in `tests/fixtures/playoff-league.mjs`, through its playoffs.
+The next four follow one invented 12-team league, the one in `tests/fixtures/playoff-league.mjs`, through its playoffs.
 
 ### recap-cover
 
@@ -473,7 +493,8 @@ The last round. The tied losers-bracket game had a recorded pick, so it is the o
     { "place": 4, "label": "4th place", "rosterId": 4, "team": "Sunday Scaries" },
     { "place": 5, "label": "5th place", "rosterId": 11, "team": "Taco Tuesday" },
     { "place": 6, "label": "6th place", "rosterId": 1, "team": "Bye Week Blues" }
-  ]
+  ],
+  "lastPlaceBattle": null
 }
 ```
 
@@ -600,6 +621,78 @@ Sleeper had filled one losers-bracket game when this was built, so the other two
     { "rosterId": 2, "team": "Punt Intended", "seed": 2, "bracket": "winners" },
     { "rosterId": 10, "team": "Hail Mary Heroes", "seed": 12, "bracket": "losers" },
     { "rosterId": 6, "team": "Kickoff Kings", "seed": 11, "bracket": "losers" }
-  ]
+  ],
+  "lastPlaceBattle": null
+}
+```
+
+### preview-cover with a last-place battle
+
+The last playoff week, in the same league with `LAST_PLACE=bottom-two-total-points`. The two teams meet, and their game still has no `label`.
+
+```json
+{
+  "kind": "preview-cover",
+  "post": 1,
+  "week": 17,
+  "leagueName": "Made-Up Playoff League",
+  "roundName": "final",
+  "underway": false,
+  "headline": "One trophy, and two teams adding up their points",
+  "games": [
+    {
+      "matchupId": 6,
+      "bracket": "winners",
+      "label": "championship",
+      "rivalry": null,
+      "teams": [
+        { "rosterId": 2, "team": "Punt Intended", "record": "10-4", "seed": 2 },
+        { "rosterId": 7, "team": "Rebuild Szn", "record": "11-3", "seed": 1 }
+      ]
+    },
+    {
+      "matchupId": 7,
+      "bracket": "winners",
+      "label": "third place",
+      "rivalry": null,
+      "teams": [
+        { "rosterId": 4, "team": "Sunday Scaries", "record": "9-5", "seed": 4 },
+        { "rosterId": 9, "team": "Bench Mob", "record": "9-5", "seed": 3 }
+      ]
+    },
+    {
+      "matchupId": 16,
+      "bracket": "losers",
+      "label": null,
+      "rivalry": null,
+      "teams": [
+        { "rosterId": 6, "team": "Kickoff Kings", "record": "4-10", "seed": 11 },
+        { "rosterId": 10, "team": "Hail Mary Heroes", "record": "2-12", "seed": 12 }
+      ]
+    },
+    {
+      "matchupId": 17,
+      "bracket": "losers",
+      "label": null,
+      "rivalry": null,
+      "teams": [
+        { "rosterId": 5, "team": "Pick Six Appeal", "record": "7-7", "seed": 7 },
+        { "rosterId": 12, "team": "Sack Lunch", "record": "6-8", "seed": 8 }
+      ]
+    }
+  ],
+  "byes": [],
+  "lastPlaceBattle": {
+    "fromWeek": 15,
+    "toWeek": 17,
+    "throughWeek": 16,
+    "decided": false,
+    "behindRosterId": 6,
+    "margin": 5.95,
+    "teams": [
+      { "rosterId": 6, "team": "Kickoff Kings", "seed": 11, "points": 155.65 },
+      { "rosterId": 10, "team": "Hail Mary Heroes", "seed": 12, "points": 161.6 }
+    ]
+  }
 }
 ```

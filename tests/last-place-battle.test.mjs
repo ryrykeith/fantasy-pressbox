@@ -23,6 +23,7 @@ import { normalizeBrackets } from '../src/sleeper/normalize.mjs';
 import { createMemoryStore } from '../src/storeCore.mjs';
 import { createFakeEspnFetch } from './fixtures/fake-espn-fetch.mjs';
 import { PUBLIC_LEAGUE_ID, SCORED_WEEK, SEASON } from './fixtures/mock-espn-league.mjs';
+import { contractSample } from './fixtures/image-card-samples.mjs';
 import {
   LEAGUE,
   LOSERS_BRACKET,
@@ -414,28 +415,164 @@ test('off, or with a losers-bracket value, there is no battle at either length',
         assert.ok(!edition.context.bracket.unknowns.some((line) => /two teams' total points/.test(line)));
       }
       const [on, off] = [await build(task, 17, { length }), await build(task, 17, { length, lastPlace: null })];
-      assert.deepEqual(on.cardFacts, off.cardFacts);
+      assert.notEqual(on.cardFacts.lastPlaceBattle, null);
+      assert.deepEqual({ ...on.cardFacts, lastPlaceBattle: null }, off.cardFacts);
     }
   }
 });
+
+const GAME_POST = {
+  preview: ([a, b]) => `WEEK 16 PREVIEW • 2/9\n\n${a.team}\nvs.\n${b.team}\n\nOne of them must win.\n\nWATCH: Nobody\n\nPREDICTION: ${a.team} 110, ${b.team} 90`,
+  recap: ([a, b]) => `WEEK 16 RECAP • 2/9\n\n${a.team} 110\n${b.team} 90\n\nHEADLINE: Done\n\nIt was close.\n\nVERDICT: Fine.`,
+};
+const AWARDS_POST = 'WEEK 16 RECAP • 8/9\n\nAWARDS\n\nEveryone gets one.\n\nVERDICT: Fine.';
+/** An invented reply to an edition: its opening and one post for each game. */
+const postsFor = (task, cardFacts, headline = 'Two weeks left') => [
+  `WEEK 16 ${task.toUpperCase()} • 1/9\n\nHEADLINE: ${headline}\n\nHere we go.`,
+  ...cardFacts.games.map((game) => GAME_POST[task](game.teams)),
+];
+const cardsFor = (task, { context, cardFacts }, posts) => replyCards(posts.join('\n\n%%%\n\n'), { task, context, cardFacts });
 
 test("the battle's own post makes no card and no note", async () => {
   const battlePost = (n, title) =>
     `WEEK 16 ${title} • ${n}/9\n\nLAST-PLACE BATTLE\n\nKickoff Kings 85.4, Hail Mary Heroes 90.1. The league adds up both teams' points over ` +
     'weeks 15–17, and the lower total finishes last. Kickoff Kings is behind by 4.7.';
-  const post = {
-    preview: ([a, b]) => `WEEK 16 PREVIEW • 2/9\n\n${a.team}\nvs.\n${b.team}\n\nOne of them must win.\n\nWATCH: Nobody\n\nPREDICTION: ${a.team} 110, ${b.team} 90`,
-    recap: ([a, b]) => `WEEK 16 RECAP • 2/9\n\n${a.team} 110\n${b.team} 90\n\nHEADLINE: Done\n\nIt was close.\n\nVERDICT: Fine.`,
-  };
   for (const task of ['preview', 'recap']) {
-    const { context, cardFacts } = await build(task, 16);
+    const edition = await build(task, 16);
     const title = task.toUpperCase();
-    const opening = `WEEK 16 ${title} • 1/9\n\nHEADLINE: Two weeks left\n\nHere we go.`;
-    const posts = [opening, ...cardFacts.games.map((game) => post[task](game.teams))];
-    const read = (all) => replyCards(all.join('\n\n%%%\n\n'), { task, context, cardFacts });
+    const posts = postsFor(task, edition.cardFacts);
+    const read = (all) => cardsFor(task, edition, all);
     const without = read(posts);
     const withBattle = read([...posts, battlePost(8, title)]);
     assert.ok(without.cards.length > 1, task);
     assert.deepEqual(withBattle, without, task);
   }
+});
+
+/* -------------------------------------------------------- the cover cards */
+
+/** The cards an invented reply to an edition makes, awards card included. */
+const cardsOf = (task, edition) => {
+  const posts = [...postsFor(task, edition.cardFacts), ...(task === 'recap' ? [AWARDS_POST] : [])];
+  return cardsFor(task, edition, posts).cards;
+};
+
+/** The battle on an edition's cover, checked against the prompt of the same edition. */
+async function coverBattle(task, week, options) {
+  const edition = await build(task, week, options);
+  const [cover] = cardsOf(task, edition);
+  assert.equal(cover.kind, `${task}-cover`);
+  assert.equal(Object.keys(cover).at(-1), 'lastPlaceBattle');
+  const battle = cover.lastPlaceBattle;
+  const told = battleOf(edition);
+  assert.equal(battle === null, told === undefined, 'a card has a battle when its prompt does');
+  if (battle) {
+    assert.deepEqual(battle.teams.map((team) => [team.team, team.seed, team.points]), told.teams.map((team) => [team.team, team.seed, team.totalPoints]));
+    assert.deepEqual([battle.throughWeek, battle.margin], [told.totalsThroughWeek, told.margin]);
+    assert.equal(battle.decided, /finished last:|ended level/.test(told.standing));
+  }
+  return battle;
+}
+
+const battleCard = (throughWeek, [a, b], rest = {}) => ({
+  fromWeek: 15,
+  toWeek: 17,
+  throughWeek,
+  decided: false,
+  behindRosterId: null,
+  margin: null,
+  ...rest,
+  teams: [
+    { rosterId: 6, team: 'Kickoff Kings', seed: 11, points: a },
+    { rosterId: 10, team: 'Hail Mary Heroes', seed: 12, points: b },
+  ],
+});
+
+test('covers: previews of the three weeks carry the totals before their own week, a bye week counted', async () => {
+  assert.deepEqual(await coverBattle('preview', 15), battleCard(null, [null, null]));
+  // Both teams had a bye in week 15.
+  assert.deepEqual(await coverBattle('preview', 16), battleCard(15, [85.4, 90.1], { behindRosterId: 6, margin: 4.7 }));
+  assert.deepEqual(await coverBattle('preview', 17), battleCard(16, [155.65, 161.6], { behindRosterId: 6, margin: 5.95 }));
+});
+
+test('covers: recaps of the three weeks count their own, and only the last is decided', async () => {
+  assert.deepEqual(await coverBattle('recap', 15), battleCard(15, [85.4, 90.1], { behindRosterId: 6, margin: 4.7 }));
+  assert.deepEqual(await coverBattle('recap', 16), battleCard(16, [155.65, 161.6], { behindRosterId: 6, margin: 5.95 }));
+  assert.deepEqual(await coverBattle('recap', 17), battleCard(17, [251.15, 252.1], { decided: true, behindRosterId: 6, margin: 0.95 }));
+});
+
+test('covers: a missing week or score gives no total and decides nothing', async () => {
+  assert.deepEqual(await coverBattle('preview', 17, { skip: [15] }), battleCard(16, [null, null]));
+  const scores = { 15: { ...SCORES[15], 6: null } };
+  assert.deepEqual(await coverBattle('recap', 17, { scores }), battleCard(17, [null, null]));
+});
+
+test('covers: level totals name nobody, before the end or at it', async () => {
+  const before = await coverBattle('preview', 17, { scores: { 16: { ...SCORES[16], 6: 76.2 } } });
+  assert.deepEqual(before, battleCard(16, [161.6, 161.6], { margin: 0 }));
+  const after = await coverBattle('recap', 17, { scores: { 17: { ...SCORES[17], 6: 96.45 } } });
+  assert.deepEqual(after, battleCard(17, [252.1, 252.1], { decided: true, margin: 0 }));
+});
+
+test('covers: an unfinished last week has the totals so far, and is not decided', async () => {
+  const options = { lastScored: 16, scores: { 17: SCORES[17] } };
+  assert.equal((await build('recap', 17, options)).cardFacts.notFinal, true);
+  assert.deepEqual(await coverBattle('recap', 17, options), battleCard(17, [251.15, 252.1], { behindRosterId: 6, margin: 0.95 }));
+});
+
+test('a recap of a week with no scores yet has no totals: 0 is not a score', async () => {
+  const none = Object.fromEntries(TEAMS.map((team) => [team.rosterId, 0]));
+  for (const week of [15, 17]) {
+    const options = { lastScored: week - 1, scores: { [week]: none } };
+    assert.deepEqual(await coverBattle('recap', week, options), battleCard(week, [null, null]));
+    const { warnings } = await build('recap', week, options);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], new RegExp(`week ${week} is not scored yet`));
+  }
+});
+
+test('covers: two teams with one name are told apart by roster id', async () => {
+  const battle = await coverBattle('recap', 16, { rename: { 6: 'Same Name', 10: 'Same Name' } });
+  assert.deepEqual(battle.teams.map((team) => [team.rosterId, team.team, team.seed]), [[6, 'Same Name', 11], [10, 'Same Name', 12]]);
+  assert.equal(battle.behindRosterId, 6);
+});
+
+test('covers: no battle is null, with the key still there', async () => {
+  for (const task of ['preview', 'recap']) {
+    for (const lastPlace of [null, LOWER, HIGHER]) assert.equal(await coverBattle(task, 17, { lastPlace }), null);
+    assert.equal(await coverBattle(task, 14, { lastScored: task === 'preview' ? 13 : 14 }), null, 'a regular-season week');
+    assert.equal(await coverBattle(task, 16, { settings: { playoff_round_type: 1 } }), null, 'a bracket that cannot be read');
+    const recordOf = (team) => ({ ...team.record, wins: team.record.wins + 1 });
+    assert.equal(await coverBattle(task, 16, { recordOf }), null, 'seeds that cannot be read');
+  }
+});
+
+test('the battle changes no other card, field or note, and labels no losers-bracket game', async () => {
+  for (const [task, week] of [['preview', 17], ['recap', 16], ['recap', 17]]) {
+    const [on, off] = [await build(task, week), await build(task, week, { lastPlace: null })];
+    const [with_, without] = [on, off].map((edition) => cardsFor(task, edition, [...postsFor(task, edition.cardFacts), AWARDS_POST]));
+    assert.deepEqual(with_.notes, without.notes);
+    const [cover, ...rest] = with_.cards;
+    assert.deepEqual({ ...cover, lastPlaceBattle: null }, without.cards[0]);
+    assert.deepEqual(rest, without.cards.slice(1));
+
+    // Facts an earlier build saved have no such key.
+    const { lastPlaceBattle: battle, ...saved } = on.cardFacts;
+    assert.notEqual(battle, null);
+    assert.deepEqual(cardsFor(task, { ...on, cardFacts: saved }, [...postsFor(task, saved), AWARDS_POST]), without);
+
+    // Kickoff Kings and Hail Mary Heroes meet in week 17.
+    const games = task === 'preview' ? cover.games : (rest.at(-1).nextRound?.games ?? []);
+    const losers = games.filter((game) => game.bracket === 'losers');
+    if (week === 17 && task === 'recap') continue;
+    assert.ok(losers.some((game) => game.teams.every((team) => [6, 10].includes(team.rosterId))));
+    assert.ok(losers.every((game) => game.label === null));
+  }
+});
+
+test("preview cover: the contract's sample with a battle", async () => {
+  const sample = contractSample('### preview-cover with a last-place battle');
+  const edition = await build('preview', 17);
+  const { cards } = cardsFor('preview', edition, postsFor('preview', edition.cardFacts, sample.headline));
+  assert.deepEqual(cards[0], sample);
 });

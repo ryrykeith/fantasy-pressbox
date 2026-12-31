@@ -580,6 +580,9 @@ function coverGames({ games, gameLabels }) {
     .sort((a, b) => place(a) - place(b));
 }
 
+/** A cover's battle for last place; null too with facts an earlier build saved without the key. */
+const battleOf = (cardFacts) => cardFacts.lastPlaceBattle ?? null;
+
 function previewCards({ posts, block, cardFacts, note }) {
   const finder = teamFinder(cardFacts.teams);
   const predictions = predictionsByGame(block, cardFacts.games, finder, note);
@@ -601,6 +604,7 @@ function previewCards({ posts, block, cardFacts, note }) {
       teams: teams.map(({ rosterId, team, record, seed }) => ({ rosterId, team, record, seed })),
     })),
     byes: cardFacts.byes,
+    lastPlaceBattle: battleOf(cardFacts),
   });
 
   return gameCards({ task: 'preview', posts, cardFacts, finder, note }, makeCover, (game, post, rest) => {
@@ -796,6 +800,7 @@ function recapCards({ posts, cardFacts, note }) {
     byes: cardFacts.byes,
     picks: cardFacts.picks,
     placings: cardFacts.placings,
+    lastPlaceBattle: battleOf(cardFacts),
   });
 
   const cards = gameCards({ task: 'recap', posts: otherPosts, cardFacts, finder, note }, makeCover, (game, post, rest) => {

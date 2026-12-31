@@ -517,6 +517,7 @@ test('covers outside the playoffs: no round, no byes, nothing next, and the keys
   );
   const preview = (await build('preview', 5)).cardFacts;
   assert.deepEqual([preview.roundName, preview.lastRound, preview.gameLabels, preview.byes], [null, null, [], []]);
+  assert.deepEqual([recap.lastPlaceBattle, preview.lastPlaceBattle], [null, null]);
   // The other two editions have no cover of this kind.
   assert.ok(!('roundName' in (await build('rankings', 4)).cardFacts));
 });

@@ -342,10 +342,11 @@ export function lastPlaceWarnings({ lastPlace, bracket, brackets, league, throug
  *
  * `throughWeek` is the last week to count: a recap's own, or the one before a
  * preview's. Every earlier week has to be settled. A recap's own week need not
- * be, and in a best ball league its score is then the best lineup so far.
+ * be, and in a best ball league its score is then the best lineup so far; until
+ * it is `played` it has none, and its zeros are not scores.
  * `seedsMissWeeks` are regular-season weeks the records leave out.
  */
-function readLastPlaceBattle({ ctx, lastPlace, bracket, week, throughWeek, seedsMissWeeks }) {
+function readLastPlaceBattle({ ctx, lastPlace, bracket, week, played, throughWeek, seedsMissWeeks }) {
   const { league, players } = ctx;
   if (!settlesByTotalPoints(lastPlace) || league.noPlayoffs) return null;
   if (!Number.isInteger(league.playoffWeekStart) || week < league.playoffWeekStart) return null;
@@ -358,7 +359,7 @@ function readLastPlaceBattle({ ctx, lastPlace, bracket, week, throughWeek, seeds
 
   const final = Number.isInteger(league.lastScoredWeek) && league.lastScoredWeek >= throughWeek;
   const weeks = settledWeeks({ ...ctx, throughWeek: week - 1 });
-  const own = throughWeek === week ? readSavedWeek({ ...ctx, week }) : null;
+  const own = throughWeek === week && played ? readSavedWeek({ ...ctx, week }) : null;
   if (own) {
     const soFar = league.bestBall && !final;
     const scored = (roster) => (soFar ? withBestLineupSoFar(roster, { slots: league.startingSlots, players }) : roster);
@@ -937,6 +938,7 @@ export async function prepareEdition({
         lastPlace: config.lastPlace,
         bracket,
         week,
+        played: weekPlayed,
         throughWeek,
         seedsMissWeeks: asOf?.missingWeeks ?? [],
       });
@@ -1468,6 +1470,7 @@ export async function prepareEdition({
         weekAnalysis,
         played: weekPlayed,
         bracket,
+        lastPlaceBattle: battle,
         rivalries,
         gradedPredictions,
         rosterIdOf: (name) => teamIdentityFor({ ...ctx, teams: teamsShown() }).rosterIdFor(name, { week }),
