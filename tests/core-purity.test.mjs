@@ -156,6 +156,7 @@ test('core exports the documented surface and nothing that fetches from ESPN', a
     'loadRootingReport', 'rootingView', 'renderRootingHtml', 'rootingBuiltAtText',
     'ROOTING_BEST_BALL_NOTE', 'planNextSeason', 'applyNextSeason', 'NextSeasonError',
     'buildSeasonSummary', 'SeasonSummaryError',
+    'keepSettledWeeks',
   ];
   assert.deepEqual(Object.keys(core).sort(), [...expected].sort());
 });
