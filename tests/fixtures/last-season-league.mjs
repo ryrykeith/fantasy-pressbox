@@ -110,10 +110,15 @@ export function secondSeasonStore({ summary = summaryOf(), ranked = true } = {})
 }
 
 /** Builds one edition of the 2026 season: `{ prompt, instructions, context, said, prepared }`. */
-export async function buildEdition({ task, week = 1, store = secondSeasonStore(), files = {}, env = '', format = 'redraft', length = 'full' }) {
+export async function buildEdition({ task, week = 1, store = secondSeasonStore(), files = {}, env = '', format = 'redraft', length = 'full', options = {} }) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'pressbox-last-season-')));
   const saved = globalThis.fetch;
   installFakeSleeper();
+  // A trade report also asks for player stats and market values. There are none
+  // here, and a plain 404 says so at once, where a failed request is retried.
+  const sleeper = globalThis.fetch;
+  globalThis.fetch = async (url) =>
+    String(url).startsWith('https://api.sleeper.app/v1/') ? sleeper(url) : new Response('', { status: 404 });
   try {
     writeFileSync(join(root, '.env'), `SLEEPER_LEAGUE_ID=${LEAGUE_ID}\nLEAGUE_SEASON=${SEASON}\nLEAGUE_FORMAT=${format}\nLEAGUE_FIRST_SEASON=2024\n${env}`);
     mkdirSync(join(root, 'config'));
@@ -124,7 +129,7 @@ export async function buildEdition({ task, week = 1, store = secondSeasonStore()
       task,
       week,
       settings: { ...config, playerCache: createMemoryPlayerCache() },
-      options: { length },
+      options: { length, ...options },
       store,
       assets: loadDiskAssets({ promptsDir: config.promptsDir }),
       log: { say: (line) => said.push(line), warn() {} },

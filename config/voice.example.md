@@ -17,8 +17,9 @@ HOW IT IS READ
 - A guide with no samples is fine, and so are samples with no guide.
 
 Choose samples you would be happy to see more of. Nothing is picked for you from
-your saved editions. Samples can be about real people: they stay in your league
-folder and in a league file you export yourself.
+your saved editions. The guide and every sample go to the AI with every prompt,
+for style only. Samples can be about real people: besides the prompts, they are
+only in your league folder and in a league file you export yourself.
 
 Run "fantasy-pressbox doctor" after editing to see that it was read.
 -->

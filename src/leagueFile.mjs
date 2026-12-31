@@ -49,7 +49,7 @@
  * config/rivalries.yml and config/storylines.yml (each null when it declares
  * none). `voice` is config/voice.md (src/voice.mjs). Rivalries, storylines and
  * a voice are the operator's own words, often about real people: they travel in
- * the file the operator exports and nowhere else.
+ * the file the operator exports and in the prompts of the editions that use them.
  *
  * What the provider said about the league (its name, detected format and
  * whether it is best ball) is not a setting: each saved week carries it, in

@@ -395,6 +395,8 @@ before(async () => {
     }),
     espnContext('recap', base, { gradedPredictions: { week: SCORED_WEEK, correct: 0, total: 0, predictions: [] } }),
     espnContext('rankings', base, { previousRankings: lastRankings }),
+    // The league declares a voice (config/voice.md).
+    espnContext('recap', base, { config: { ...CONFIG, voice: { guide: 'Dry and short.', samples: [] } } }),
     // A ranking recorded two weeks back spans the week between, read from its saved snapshot.
     espnContext('rankings', base, {
       previousRankings: { ...lastRankings, label: 'Week 2', week: SCORED_WEEK - 2 },

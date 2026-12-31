@@ -1582,18 +1582,29 @@ makes it worse.
 Punt Intended won by two points and left thirty on the bench.
 ```
 
-No edition uses it yet. For now it is checked, saved with your league, and
-carried by `export-league`, `import-league` and `migrate`.
+Every edition is then written in that voice, in any season, and the command
+prints how many characters it adds to the prompt. It is saved with your league,
+and `export-league`, `import-league` and `migrate` carry it.
 
 - **Everything before the first `## Sample` line is the guide**, up to 1,000
   characters. Each `## Sample` line starts one sample, up to 3 of them and 800
   characters each. Any other heading is part of the text around it, and anything
   inside `<!-- -->` is ignored.
 - **You choose the samples.** Nothing is picked from your saved editions.
+- **It sets the style and nothing else.** The AI is told to match the samples'
+  rhythm and attitude, to copy nothing from them, and to take no fact from them.
+  The house rules still win: real numbers only, roast decisions and not people,
+  post length and layout. Your guide wins over `tone`, and `roast_intensity`
+  still decides how hard.
 - **A mistake stops the command, naming the section** (`sample 2`) and, when it
   is too long, its length and the limit. The message never repeats your words.
-- **Your words stay yours.** A sample can be about real people, so it lives only
-  in your league folder and in a league file you export yourself.
+- **Your words go to the AI with every prompt**, the guide and all the samples,
+  whether you paste the prompt or use `--generate`. A sample can be about real
+  people, so choose ones you are happy to send. Otherwise they are only in your
+  league folder and in a league file you export yourself.
+- **If your league folder has its own `prompts/system.md`**, the AI gets your
+  voice with a short note, but not the full rules for using it. Copy the shipped
+  file again and redo your edits to get them.
 - **`doctor` says whether a voice is declared**, how long the guide is and how
   many samples there are.
 

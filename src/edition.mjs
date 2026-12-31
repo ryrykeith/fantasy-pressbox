@@ -78,6 +78,7 @@ import { findJsonBlock, splitPosts } from './validate.mjs';
 import { gradePredictions, withMovement, movementLabel } from './rankingGrades.mjs';
 import { createTeamIdentity, attachRosterIds, presentPreviousRankings, describeUnresolved } from './teamIdentity.mjs';
 import { LAST_SEASON_TASKS, readLastSeason } from './lastSeason.mjs';
+import { describeVoiceInPrompt } from './voice.mjs';
 import { describeRankingEdition, describeWeeks, rankedInEarlierSeason, rankingGap, withQuotability } from './rankingGap.mjs';
 import { AS_OF_TASKS, analysisAsOf, isPastWeek, namesAsOfWeek } from './asOfWeek.mjs';
 import { resolveRivalries } from './rivalries.mjs';
@@ -678,7 +679,10 @@ export function editionFileStem({ task, season, week, rosterId = null }) {
  * - `settings`     the league's resolved settings (the CLI's loadConfig
  *                  output); its provider is opened from them. Its `rivalries`
  *                  (src/rivalries.mjs, as declared) are resolved to roster ids
- *                  once the league's teams are known.
+ *                  once the league's teams are known. Its `voice` is the
+ *                  declared `{ guide, samples: [text] }` (src/voice.mjs; a
+ *                  league file's `settings.voice`), null or absent when there
+ *                  is none, and goes into every edition's prompt.
  * - `store`        where the league's history lives (src/storeCore.mjs).
  * - `assets`       the shipped prompts and tables (src/assets.mjs).
  * - `prospectBoardFor(draftYear)`  the league's prospect board for a class,
@@ -1465,6 +1469,10 @@ export async function prepareEdition({
   });
 
   const prompt = buildPrompt({ task, context, assets });
+  if (context.voice) {
+    const { voice, ...withoutVoice } = context;
+    say(describeVoiceInPrompt(prompt, buildPrompt({ task, context: withoutVoice, assets })));
+  }
 
   // For the image cards, never for the prompt.
   const cardFacts = CARD_TASKS.includes(task)
