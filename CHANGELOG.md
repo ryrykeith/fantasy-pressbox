@@ -5,6 +5,22 @@ also tagged `v<version>` with a GitHub release.
 
 ## Unreleased
 
+- **Added**: `fantasy-pressbox next-season <league ID>` moves a league folder to
+  its next season and keeps its history. It checks that the new league is this
+  one, renewed, shows what will change, then asks.
+  - The new league ID goes in `.env`, and `config/seasons.yml` records the ID the
+    old season came from. A season or week set in `.env` is cleared, and declared
+    eliminations are set aside as `config/guillotine.<old season>.yml`.
+    Everything in `data/` and `output/` stays as it is.
+  - `--recreated` is for a league that was made again instead of renewed, and
+    `--yes` skips the question.
+  - An ESPN league keeps its ID, so leave the ID out. Its season in `.env` moves
+    to the new one.
+- **Added**: `doctor` lists the seasons on file, with the league ID each one came
+  from.
+- **Changed**: a league file can say which league ID each earlier season came
+  from. **0.6.1 and older cannot open a file that does**: update the package
+  first. Every other league file can still be opened by them.
 - **Changed**: short recaps and previews have new labelled lines. Both open with
   a `HEADLINE:`. A recap's awards post starts with an `AWARDS` line and closes
   with a `VERDICT:`, and its bench pain award gives the points the swap would
@@ -13,6 +29,16 @@ also tagged `v<version>` with a GitHub release.
   - Two shipped prompt files changed: `weekly-preview.md` and `weekly-recap.md`.
     A league folder with its own copy of either keeps working, without the new
     lines. To get them, copy the shipped file again and redo your edits.
+- **For people building on `fantasy-pressbox/core`**: new exports
+  `planNextSeason`, which reads the new league and changes nothing,
+  `applyNextSeason`, which returns the league file moved to it, and
+  `NextSeasonError`, whose `code` says why a move is refused.
+  - **League files have schema version 2**, which adds `league.seasonIds`
+    (`{ "<season>": "<league ID>" }`). `parseLeagueFile` always returns version 2.
+    `serializeLeagueFile` writes version 1 when `seasonIds` is empty, so 0.6.1 can
+    open the file.
+  - `inspectLeague` takes `seasonIds`, and its report has `seasons`: each season
+    on file with its league ID.
 - **For people building on `fantasy-pressbox/core`**: `replyCards` makes three new
   kinds of card. No existing kind, field or note code changed. The contract, with
   a sample of each, is `docs/plans/image-cards.md`.
