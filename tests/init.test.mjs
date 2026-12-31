@@ -624,6 +624,21 @@ test('a second run that changes the draft rule backs up both files first', () =>
   assert.equal(config.rookieDraft.tankWatch.startWeek, 8);
 });
 
+test('a second run keeps LAST_PLACE, which setup never asks about', () => {
+  const workspace = tempDir();
+  assert.equal(runSetup(dynastyAnswers(), { workspace }).status, 0);
+  const envPath = join(workspace, '.env');
+  assert.equal(loadEnvFile(envPath).LAST_PLACE, '');
+  assert.equal(loadConfig({ workspaceRoot: workspace }).lastPlace, null);
+
+  writeFileSync(envPath, readFileSync(envPath, 'utf8').replace(/^LAST_PLACE=$/m, 'LAST_PLACE=bottom-two-total-points'));
+  const result = runSetup(['', '', '', '', '', '', '', '', '', '', 'y'], { workspace });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Settings saved to/);
+  assert.match(readFileSync(envPath, 'utf8'), /^LAST_PLACE=bottom-two-total-points$/m);
+  assert.equal(loadConfig({ workspaceRoot: workspace }).lastPlace, 'bottom-two-total-points');
+});
+
 test('a folder holding a different league is not taken over without asking', () => {
   const workspace = tempDir();
   writeFileSync(join(workspace, '.env'), `SLEEPER_LEAGUE_ID=${REDRAFT_ID}\n`);

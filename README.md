@@ -1083,6 +1083,22 @@ Set it for a league that was recreated rather than renewed (Sleeper sees only
 the new league) or an ESPN league (ESPN reports no earlier seasons). Setup
 shows what Sleeper says and asks.
 
+**`LAST_PLACE`** says how your league decides who finishes last. Sleeper reports
+none of it, so it is only known if you write it here. Leave it empty and nothing
+is said about last place. To choose a value: in your losers bracket, does the
+team that scores less move on, or the team that scores more? Or do your two
+lowest regular-season teams add up their points over the playoff weeks?
+
+| Value | What it means |
+|---|---|
+| `losers-bracket-lower-score-advances` | The losers bracket decides last place, and the team that scores less moves on toward it. |
+| `losers-bracket-higher-score-advances` | The same, but the team that scores more moves on. |
+| `bottom-two-total-points` | The two lowest regular-season teams add up their points over every playoff week, and the lower total finishes last. |
+
+Any other value stops the command. Setup does not ask about it, but keeps what
+you wrote. It has no effect in an ESPN league or a league with no playoffs.
+`doctor` says what is declared.
+
 ### Overriding the house style for one league
 
 Copy the file you want to change into your league folder at the same relative
@@ -1660,8 +1676,8 @@ Sleeper gives a league a new ID each season. If your folder holds earlier
 seasons, `config/seasons.yml` can say which ID each one came from, one line a
 season with the ID in quotes, such as `2025: "000000000000000001"`. The file
 carries it, and `doctor` lists the seasons on file with their IDs. Version 0.6.1
-and older can open a league file that names no earlier season's ID. They cannot
-open one that names any: update the package first.
+and older cannot open a league file that names an earlier season's ID or holds
+`LAST_PLACE`: update the package first. They can open any other.
 
 `import-league` writes a new league folder from the file; add your AI
 key to its `.env` again if you use `--generate`.

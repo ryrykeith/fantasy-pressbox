@@ -112,8 +112,8 @@ or between machines. `export-league [file]` writes one from a league folder
 the website uses.
 
 This is the current shape, version 2. A file is **written at the lowest version
-that can hold it**: with `league.seasonIds` empty it is written as version 1,
-which is this shape without the `seasonIds` key. In memory a file is always at
+that can hold it**: with `league.seasonIds` empty and no `settings.lastPlace` it
+is written as version 1, which is this shape without those keys. In memory a file is always at
 the current version, with `seasonIds` present.
 
 ```json
@@ -165,7 +165,9 @@ the current version, with `seasonIds` present.
   `firstSeason` (`LEAGUE_FIRST_SEASON`, a year; optional in the file, so a
   file written before it existed reads it as null, and not in the required
   settings keys; the cached season chain in `data/league-history/` stays out
-  of the file), `espnRoute` (`ESPN_ROUTE`), `tone` (`PRESSBOX_TONE`, else `tone` in
+  of the file), `lastPlace` (`LAST_PLACE`, one of `LAST_PLACE_VALUES`; the one
+  setting whose key is left out, not null, when it is off), `espnRoute`
+  (`ESPN_ROUTE`), `tone` (`PRESSBOX_TONE`, else `tone` in
   `editorial.yml`), `maxChars` (`POST_MAX_LENGTH`, else
   `SLEEPER_POST_MAX_LENGTH`, else `editorial.yml`), and `rankEmoji`:
   `none` when emoji are off (`INCLUDE_EMOJI`), `custom` with the table when
@@ -196,9 +198,9 @@ the current version, with `seasonIds` present.
   version 1 had no `league.seasonIds`, so it reads as an empty map. The JSON is read with `parseJsonSafely` at
   `LEAGUE_JSON_LIMITS`.
 - **Older packages.** A package that reads only version 1 (0.6.1 and older) can
-  open a file that names no earlier season's league ID, however many seasons it
-  holds, because that file is written as version 1. It refuses a file that names
-  one, which is version 2. `serializeLeagueFile` picks the version
+  open a file that names no earlier season's league ID and has no `lastPlace`,
+  however many seasons it holds, because that file is written as version 1. It
+  refuses a file with either, which is version 2. `serializeLeagueFile` picks the version
   (`atLowestVersion`) and never drops a value to reach a lower one. A new key or
   kind of history needs a version above 1, is left out while empty or unset, and
   only a file that holds it is written at that version.
@@ -334,6 +336,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/fantasycalc/client.mjs` | FantasyCalc trade values: query from the league's format and scoring, fetch, normalize. FantasyCalc field names stop here, as Sleeper's stop at `src/sleeper/` |
 | `src/eliminationReport.mjs` | The elimination ledger as `doctor` prints it |
 | `src/scoringReport.mjs` | The scoring-profile lines `doctor` prints |
+| `src/lastPlace.mjs` | How a league decides last place (`LAST_PLACE`), as the line `doctor` prints. No `node:` imports |
 | `src/inspect.mjs` | `inspectLeague` and `inspectLeagueFile`: one status report for `doctor` and the website. `format.detected` can be `guillotine` (a league Sleeper runs as Chopped); with nothing declared, the weekly editions are then the survival ones. `league.bestBall` is the provider's answer now, else the newest saved week's, else null. No `node:` imports |
 | `src/storeCore.mjs` | The store's methods (raw, snapshots, rankings, predictions, market values, tank watch, imported league, and each recorded edition's whole reply) over a back end, and `createMemoryStore`. No `node:` imports |
 | `src/leagueFile.mjs` | The league file: one versioned JSON file holding a league's history and settings, which the website and the CLI share ([The league file](#the-league-file)). Schema, validator, migration, the folder mapping both ways, and the stripping of people from saved ESPN pages. No `node:` imports |

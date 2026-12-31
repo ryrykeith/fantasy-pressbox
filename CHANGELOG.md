@@ -18,9 +18,19 @@ also tagged `v<version>` with a GitHub release.
     to the new one.
 - **Added**: `doctor` lists the seasons on file, with the league ID each one came
   from.
+- **Added**: `LAST_PLACE` in `.env` says how your league decides who finishes
+  last, which Sleeper does not report. It is off unless you set it, and `doctor`
+  says what is declared. No edition uses it yet.
+  - `losers-bracket-lower-score-advances` and
+    `losers-bracket-higher-score-advances`: the losers bracket decides it, and the
+    team that scores less, or more, moves on toward last.
+  - `bottom-two-total-points`: the two lowest regular-season teams add up their
+    points over every playoff week, and the lower total finishes last.
+  - Setup, `next-season`, `export-league` and `import-league` all keep it.
 - **Changed**: a league file can say which league ID each earlier season came
-  from. **0.6.1 and older cannot open a file that does**: update the package
-  first. Every other league file can still be opened by them.
+  from. **0.6.1 and older cannot open a file that does, or one with
+  `LAST_PLACE`**: update the package first. Every other league file can still be
+  opened by them.
 - **Changed**: short recaps and previews have new labelled lines. Both open with
   a `HEADLINE:`. A recap's awards post starts with an `AWARDS` line and closes
   with a `VERDICT:`, and its bench pain award gives the points the swap would
@@ -35,8 +45,12 @@ also tagged `v<version>` with a GitHub release.
   `NextSeasonError`, whose `code` says why a move is refused.
   - **League files have schema version 2**, which adds `league.seasonIds`
     (`{ "<season>": "<league ID>" }`). `parseLeagueFile` always returns version 2.
-    `serializeLeagueFile` writes version 1 when `seasonIds` is empty, so 0.6.1 can
-    open the file.
+    `serializeLeagueFile` writes version 1 when `seasonIds` is empty and there is
+    no `settings.lastPlace`, so 0.6.1 can open the file.
+  - **`settings.lastPlace`** in a league file is `LAST_PLACE`: one of its three
+    values. The key is left out when the setting is off, and `parseLeagueFile`
+    drops a null. The config an edition is built from calls it `lastPlace` and
+    has null when it is off: pass `settings.lastPlace ?? null`.
   - `inspectLeague` takes `seasonIds`, and its report has `seasons`: each season
     on file with its league ID.
 - **For people building on `fantasy-pressbox/core`**: `replyCards` makes three new
