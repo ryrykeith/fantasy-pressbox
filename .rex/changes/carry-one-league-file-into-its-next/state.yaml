@@ -1,11 +1,11 @@
 schema: "rex/v2"
 items:
   "1b57dd64-bdfd-46d2-b687-a2ea70791dc5":
-    lastModified: "2026-12-30T23:58:14.882Z"
+    lastModified: "2026-12-31T00:34:02.187Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "1de149b4-270d-4531-b535-694660e4f362":
     createdAt: "2026-12-30T23:58:12.810Z"
-    lastModified: "2026-12-30T23:58:15.396Z"
+    lastModified: "2026-12-31T00:34:01.459Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
   "a0ea87d3-2337-4b02-a986-28b17ca7f6fb":
     lastModified: "2026-12-30T23:58:15.396Z"
@@ -19,4 +19,7 @@ items:
     resolutionType: "code-change"
     resolutionDetail: "League file version 2 with league.seasonIds / config/seasons.yml; inspectLeague and doctor list each season's league ID. Commit 6fdf8be."
     lastModified: "2026-12-31T00:12:32.686Z"
+    lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
+  "dc1e6df9-afd1-4bef-8b43-1d4b013e26a8":
+    lastModified: "2026-12-31T00:34:01.459Z"
     lastModifiedBy: "Ryan Keith <ryan.k@endash.us>"
