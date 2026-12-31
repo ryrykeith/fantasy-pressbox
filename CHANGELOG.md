@@ -8,7 +8,15 @@ also tagged `v<version>` with a GitHub release.
 - **Added**: `cardFacts` for a preview or recap holds what the coming cover and
   awards cards need: the playoff round, byes, placings and next round's games,
   and for a recap whether the week is final, how the picks did, and each award
-  with its team's roster id. No card uses them yet.
+  with its team's roster id.
+- **Added**: `replyCards` makes a cover card from the opening post of a short
+  recap (`recap-cover`) or preview (`preview-cover`), first in `cards`. It has
+  the headline and every game of the week, also one the reply skipped, with
+  playoff byes; a recap's also has how the picks did and the final placings. No
+  other card changes. A reply with no `HEADLINE:` in its opening gets its cover
+  with `headline` null and a `missing_label` note. One that matches none of the
+  week's games gets no cover, and neither does `cardFacts` saved by an earlier
+  version.
 - **Changed**: a short recap or preview opens with a `HEADLINE:` line, and a
   short recap's awards post starts with an `AWARDS` line and closes with a
   `VERDICT:` line. In a best ball week that is not final, they go by the scores
