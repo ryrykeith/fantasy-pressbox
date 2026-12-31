@@ -168,30 +168,43 @@ for (const format of ['dynasty', 'redraft']) {
   });
 }
 
+/** The awards post's example: AWARDS alone, one line per award, then the verdict. */
+const AWARDS_LAYOUT = /WEEK <n> RECAP • 8\/8\n\nAWARDS\n\n(?:[A-Z ]+: [^\n]+\n)+\nVERDICT: <[^\n]*>\n```/;
+
 // Week 5 is scored and week 6 is next, so neither is a playoff week.
 const GAME_EDITIONS = {
   preview: {
     week: 6,
     layout: /🥇 #1 KICKOFF KINGS \(1-0\)\nvs\.\n🔥 #4 BENCH MOB \(0-1\)\n\n<body>\n\nWATCH: <[^\n]*> \/ <[^\n]*>\n\nPREDICTION: <both teams and a projected score>\n```/,
-    limits: [/\| Body \| 140 characters \| 170 characters \|/],
+    limits: [
+      /\| `HEADLINE:` in the opening \| 60 characters \| 70 characters \|/,
+      /\| Body of a matchup post \| 140 characters \| 170 characters \|/,
+    ],
     rules: [
+      /WEEK <n> PREVIEW • 1\/8\n\nHEADLINE: <one line>\n\n<body>\n```/,
+      /A line beginning `HEADLINE:` comes first, then a body/,
       /named only from the two teams' `starters`, in the order the header lists/,
       /exactly as `starters` spells\s+it, and only the name/,
       /A team with no lineup set is left out of `WATCH:`/,
       /Never drop the words that keep a fact true, such as "so far"/,
     ],
-    dropped: /KEY QUESTION|What each team did last week|HEADLINE:|VERDICT:/,
+    dropped: /KEY QUESTION|What each team did last week|VERDICT:/,
     shared: ['### Naming players', '## Playoff weeks', '## Rivalry matchups', '## Machine-readable predictions'],
   },
   recap: {
     week: 5,
     layout: /👀 USER4817 148\.62\n🥈 BENCH MOB 133\.07\n\nHEADLINE: <[^\n]*>\n\n<body>\n\nVERDICT: <[^\n]*>\n```/,
     limits: [
-      /\| `HEADLINE:` \| 25 characters \| 30 characters \|/,
-      /\| Body \| 230 characters \| 280 characters \|/,
-      /\| `VERDICT:` \| 50 characters \| 60 characters \|/,
+      /\| `HEADLINE:` in the opening \| 60 characters \| 70 characters \|/,
+      /\| `HEADLINE:` in a matchup post \| 25 characters \| 30 characters \|/,
+      /\| Body of a matchup post \| 230 characters \| 280 characters \|/,
+      /\| `VERDICT:` in a matchup post \| 50 characters \| 60 characters \|/,
+      /\| `VERDICT:` in the awards post \| 50 characters \| 60 characters \|/,
     ],
     rules: [
+      /WEEK <n> RECAP • 1\/8\n\nHEADLINE: <one line>\n\n<body>\n```/,
+      /A line beginning `HEADLINE:` comes first, then a\s+body/,
+      AWARDS_LAYOUT,
       /If you picked this game wrong, the body says so first/,
       /unless its `actual_winner` is null/,
       /state the record plainly in the opening/,
@@ -236,6 +249,53 @@ for (const [task, { week, layout, limits, rules, dropped, shared }] of Object.en
     });
   }
 }
+
+/** An edition's own instructions, with each run of whitespace as one space. */
+const taskText = (task, context) => taskPromptOnly(task, 'redraft', { assets, context }).replace(/\s+/g, ' ');
+
+test('a short recap asks for an opening headline, an AWARDS line and one closing verdict, settled or not, best ball or not', () => {
+  const HEADLINE_SO_FAR = /The headline goes by the scores so far: who leads, never who won, lost, advanced or is champion\./;
+  const VERDICT_SO_FAR = /on what this week still has to settle\. It goes by the scores so far: who leads, never who won, lost, advanced or is champion\./;
+  for (const bestBall of [{}, { bestBall: {} }]) {
+    for (const state of [{}, { weekNotFinal: {} }]) {
+      const context = { ...bestBall, ...state };
+      const name = Object.keys(context).join(' and ') || 'ordinary';
+      const unfinished = 'weekNotFinal' in context;
+
+      assert.match(taskPromptOnly('recap', 'redraft', { assets, context: { ...context, length: 'short' } }), AWARDS_LAYOUT, name);
+      const short = taskText('recap', { ...context, length: 'short' });
+      assert.match(short, /`HEADLINE:` in the opening \| 60 characters \| 70 characters/, name);
+      assert.match(short, /`VERDICT:` in the awards post \| 50 characters \| 60 characters/, name);
+      assert.match(short, /first line after the edition header is `AWARDS` and nothing else/, name);
+      assert.match(short, /`VERDICT:` comes last and is the post's one closing sentence/, name);
+      assert.match(short, /With no awards to give, the `AWARDS` line and the `VERDICT:` line still stand/, name);
+      assert.match(short, /A byes post never has an `AWARDS` line/, name);
+      assert.doesNotMatch(short, /Close with one sentence|limits are for matchup posts/, name);
+      assert.equal(HEADLINE_SO_FAR.test(short), unfinished, name);
+      assert.equal(VERDICT_SO_FAR.test(short), unfinished, name);
+      assert.equal(/SO FAR: USER4817/.test(short), unfinished, name);
+      assert.equal(/the headline is what names the champion first/.test(short), !unfinished, name);
+
+      assert.doesNotMatch(taskText('recap', context), /HEADLINE:|`AWARDS`|in the awards post|the headline/i, `full, ${name}`);
+    }
+  }
+});
+
+test('a short preview asks for an opening headline that gives no result, whatever is not final', () => {
+  for (const bestBall of [{}, { bestBall: {} }]) {
+    for (const state of [{}, { weekUnderway: {} }, { previousWeekNotFinal: {} }, { weekUnderway: {}, previousWeekNotFinal: {} }]) {
+      const context = { ...bestBall, ...state };
+      const name = Object.keys(context).join(' and ') || 'ordinary';
+      const short = taskText('preview', { ...context, length: 'short' });
+      assert.match(short, /`HEADLINE:` in the opening \| 60 characters \| 70 characters/, name);
+      assert.match(short, /The headline names no result for this week's games/, name);
+      assert.equal(/headline goes by the points so far: nobody has won or lost/.test(short), 'weekUnderway' in context, name);
+      assert.equal(/headline calls its scores "so far" or leaves them out/.test(short), 'previousWeekNotFinal' in context, name);
+
+      assert.doesNotMatch(taskText('preview', context), /headline/i, `full, ${name}`);
+    }
+  }
+});
 
 test('a short preview already begun carries the whole "week has already begun" section', () => {
   const heading = '## The week has already begun';

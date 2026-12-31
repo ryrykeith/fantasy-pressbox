@@ -8,7 +8,13 @@ also tagged `v<version>` with a GitHub release.
 - **Added**: `cardFacts` for a preview or recap holds what the coming cover and
   awards cards need: the playoff round, byes, placings and next round's games,
   and for a recap whether the week is final, how the picks did, and each award
-  with its team's roster id. No card uses them yet, and no prompt changes.
+  with its team's roster id. No card uses them yet.
+- **Changed**: a short recap or preview opens with a `HEADLINE:` line, and a
+  short recap's awards post starts with an `AWARDS` line and closes with a
+  `VERDICT:` line. In a best ball week that is not final, they go by the scores
+  so far. Full-length and iMessage prompts are the same as before.
+  - `prompts/weekly-recap.md` and `prompts/weekly-preview.md` changed. A league
+    folder with its own copy of either keeps working, without the new lines.
 
 ## 0.6.1
 

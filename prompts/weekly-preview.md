@@ -107,9 +107,19 @@ WEEK <n> PREVIEW • 1/8
    avoid 0-2, a take of yours that has already aged badly.
 <!-- end length -->
 <!-- length: short -->
-1. **Opening.** Two to four sentences on the one storyline that actually
-   matters this week — a rematch, an unbeaten team, someone trying to avoid
-   0-2, a take of yours that has already aged badly.
+1. **Opening.** A line beginning `HEADLINE:` comes first, then a body: two to
+   four sentences on the one storyline that actually matters this week — a
+   rematch, an unbeaten team, someone trying to avoid 0-2, a take of yours that
+   has already aged badly. The headline names no result for this week's games.
+<!-- if: weekUnderway -->
+   The week has begun, so the headline goes by the points so far: nobody has won
+   or lost.
+<!-- end if -->
+<!-- if: previousWeekNotFinal -->
+   Last week is not final: the headline calls its scores "so far" or leaves them
+   out.
+<!-- end if -->
+   Everything else the opening is asked to say goes in the body.
 <!-- end length -->
 2-7. **One post per matchup.** Order them from least to most interesting so
    the best game lands late.
@@ -161,7 +171,17 @@ Then, in prose and in this order:
 <!-- length: short -->
 Then a body, a line beginning `WATCH:` and a line beginning `PREDICTION:`.
 
-These are short posts with a fixed layout. Every matchup post looks like this:
+These are short posts with a fixed layout. The opening looks like this:
+
+```
+WEEK <n> PREVIEW • 1/8
+
+HEADLINE: <one line>
+
+<body>
+```
+
+Every matchup post looks like this:
 
 ```
 WEEK <n> PREVIEW • 2/8
@@ -184,15 +204,16 @@ PREDICTION: <both teams and a projected score>
 
 | Part | Aim for | Never more than |
 |---|---|---|
-| Body | 140 characters | 170 characters |
+| `HEADLINE:` in the opening | 60 characters | 70 characters |
+| Body of a matchup post | 140 characters | 170 characters |
 
-- Count spaces, punctuation and emoji. Write to the first number; the second is
-  a hard limit.
+- Count spaces, punctuation and emoji, but not the label itself. Write to the
+  first number; the second is a hard limit.
 - A label starts its own line, spelled exactly as above, and its text ends with
   that line. Leave a blank line between parts.
-- The body is one or two sentences making one argument: the best single reason
-  this game goes the way you say, or the one thing the underdog needs. Do not
-  walk through both teams' last week.
+- A matchup post's body is one or two sentences making one argument: the best
+  single reason this game goes the way you say, or the one thing the underdog
+  needs. Do not walk through both teams' last week.
 <!-- if: not bestBall -->
 - `WATCH:` gives the one player on each side who decides this game,
   named only from the two teams' `starters`, in the order the header lists the
@@ -217,8 +238,8 @@ PREDICTION: <both teams and a projected score>
   in only if it fits.
 - Never drop the words that keep a fact true, such as "so far" or the weeks a
   record covers. If they do not fit, leave the fact out.
-- The limit is for matchup posts. Keep the opening, any byes post and the picks
-  post brief, but say in them what the sections here ask for.
+- The opening's body, any byes post and the picks post have no limit of their
+  own. Keep them brief, but say in them what the sections here ask for.
 <!-- end length -->
 
 Predictions are not optional and not hedged. Pick a winner. You will be graded
