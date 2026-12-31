@@ -462,7 +462,7 @@ export function buildSeasonSummary({
         ? [...inBracket].sort((a, b) => a - b).map(ref)
         : lacks('playoff teams', start.none ? 'This league has no playoffs.' : 'No playoff bracket is on file.');
 
-    const records = regularSeasonRecords({ league, lastScoredWeek, start,snapshots, results, rawWeeks });
+    const records = regularSeasonRecords({ league, lastScoredWeek, start, snapshots, results, rawWeeks });
     summary.standings = null;
     if (records.why) lacks('standings', records.why);
     else {

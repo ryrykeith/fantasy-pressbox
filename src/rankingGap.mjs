@@ -66,7 +66,7 @@ export function rankedInEarlierSeason({ store, season }) {
   return store.historySeasons().filter((earlier) => Number(earlier) < Number(season)).findLast(wasRead) ?? null;
 }
 
-/** `[5]` → "week 5",`[5, 6]` → "weeks 5 and 6", `[1, 2, 3]` → "weeks 1, 2 and 3". */
+/** `[5]` → "week 5", `[5, 6]` → "weeks 5 and 6", `[1, 2, 3]` → "weeks 1, 2 and 3". */
 export function describeWeeks(weeks) {
   if (weeks.length === 1) return `week ${weeks[0]}`;
   return `weeks ${weeks.slice(0, -1).join(', ')} and ${weeks[weeks.length - 1]}`;
