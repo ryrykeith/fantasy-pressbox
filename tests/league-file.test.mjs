@@ -380,6 +380,132 @@ test('a league that declares no rivalries writes no config/rivalries.yml, and th
   assert.equal(newLeagueFile({ provider: 'sleeper', leagueId: FAKE_LEAGUE_ID, surface: 'web' }).settings.declared.rivalries, null);
 });
 
+/* ------------------------------------------- the league ID of each season */
+
+const OLD_ID = '111111111111111111';
+const OLDER_ID = '222222222222222222';
+
+test('a version 1 file reads with no season IDs and is written back as version 1, its history unchanged', () => {
+  const { seasonIds, ...league } = newLeagueFile({ surface: 'cli', leagueId: FAKE_LEAGUE_ID }).league;
+  assert.deepEqual(seasonIds, {});
+  const rankings = { 'week-3': { season: '2025', label: 'week-3', week: 3, rankings: [] } };
+  const v1 = {
+    ...newLeagueFile({ surface: 'cli', leagueId: FAKE_LEAGUE_ID }),
+    schemaVersion: 1,
+    league,
+    seasons: { 2025: { rankings }, 2026: { rankings: {} } },
+  };
+  const read = parseLeagueFile(JSON.stringify(v1));
+  assert.deepEqual(read.league, { ...league, seasonIds: {} });
+  assert.deepEqual(read.seasons['2025'].rankings, rankings);
+  const written = JSON.parse(serializeLeagueFile(read));
+  assert.equal(written.schemaVersion, 1);
+  assert.deepEqual(written.league, league);
+  assert.deepEqual(written.seasons['2025'].rankings, rankings);
+
+  refused(() => validateLeagueFile({ ...v1, league: { ...league, seasonIds: { 2025: OLD_ID } } }), 'league.seasonIds', /version 1/);
+  refused(() => validateLeagueFile({ ...v1, league: 'none' }), 'league', /must be a table/);
+});
+
+/** A file with a week of history in each of two seasons. */
+function twoSeasonFile(seasonIds) {
+  const file = newLeagueFile({ surface: 'cli', leagueId: FAKE_LEAGUE_ID, writtenAt: '2026-10-12T18:00:00.000Z' });
+  const rankings = (season) => ({ rankings: { 'week-3': { season, label: 'week-3', week: 3, rankings: [] } } });
+  return validateLeagueFile({
+    ...file,
+    league: { ...file.league, seasonIds },
+    seasons: { 2025: rankings('2025'), 2026: rankings('2026') },
+  });
+}
+
+test('a file with no earlier season IDs is written as version 1, with exactly the keys version 1 allows', () => {
+  const file = twoSeasonFile({});
+  assert.equal(file.schemaVersion, LEAGUE_FILE_SCHEMA_VERSION);
+  const text = serializeLeagueFile(file);
+  const written = JSON.parse(text);
+  assert.equal(written.schemaVersion, 1);
+  assert.deepEqual(Object.keys(written), ['schemaVersion', 'kind', 'writtenBy', 'writtenAt', 'league', 'settings', 'seasons']);
+  assert.deepEqual(Object.keys(written.league), ['provider', 'leagueId']);
+  assert.deepEqual(written.seasons, file.seasons);
+  assert.deepEqual(parseLeagueFile(text), file);
+  assert.deepEqual(file.league.seasonIds, {}, 'the file in memory is not changed');
+});
+
+test('a file with an earlier season ID is written as version 2 and keeps it', () => {
+  const file = twoSeasonFile({ 2025: OLD_ID });
+  const text = serializeLeagueFile(file);
+  const written = JSON.parse(text);
+  assert.equal(written.schemaVersion, 2);
+  assert.deepEqual(written.league.seasonIds, { 2025: OLD_ID });
+  assert.deepEqual(parseLeagueFile(text), file);
+});
+
+test('a bad season, a bad ID and one ID under two seasons are refused, naming the field', () => {
+  const file = newLeagueFile({ surface: 'cli', leagueId: FAKE_LEAGUE_ID });
+  const read = (seasonIds, settings = {}) => () =>
+    parseLeagueFile(
+      JSON.stringify({ ...file, league: { ...file.league, seasonIds }, settings: { ...file.settings, ...settings } }),
+    );
+  refused(read([OLD_ID]), 'league.seasonIds', /must be a table/);
+  refused(read({ 25: OLD_ID }), 'league.seasonIds.25', /not a season/);
+  refused(read({ 2025: 'abc' }), 'league.seasonIds.2025', /1 to 20 digits/);
+  refused(read({ 2025: '1'.repeat(21) }), 'league.seasonIds.2025', /1 to 20 digits/);
+  refused(read({ 2025: null }), 'league.seasonIds.2025', /1 to 20 digits/);
+  refused(read({ 2024: OLD_ID, 2025: OLD_ID }), 'league.seasonIds.2025', /same league ID as 2024/);
+  refused(read({ 2025: FAKE_LEAGUE_ID }), 'league.seasonIds.2025', /current league ID/);
+  refused(read({ 2026: OLD_ID }, { season: '2026' }), 'league.seasonIds.2026', /current season/);
+  assert.deepEqual(read({ 2024: OLDER_ID, 2025: OLD_ID })().league.seasonIds, { 2024: OLDER_ID, 2025: OLD_ID });
+});
+
+test('config/seasons.yml is refused by its file name, and an ID without quotes is never read as a number', () => {
+  const env = { path: '.env', text: `SLEEPER_LEAGUE_ID=${FAKE_LEAGUE_ID}\n` };
+  const from = (text) => () => leagueFileFromWorkspace([env, { path: 'config/seasons.yml', text }], { surface: 'cli' });
+  const said = (message) => (error) => {
+    assert.equal(error.message, message);
+    return true;
+  };
+  const unquoted = 'Could not read config/seasons.yml: 2025 must be a league ID of 1 to 20 digits, in quotes';
+  assert.throws(from(`2025: ${OLD_ID}\n`), said(unquoted));
+  assert.throws(from(`- "${OLD_ID}"\n`), said('Could not read config/seasons.yml: must be a table of season to league ID'));
+  assert.deepEqual(from('# nothing yet\n')().leagueFile.league.seasonIds, {});
+
+  // A command reading the folder refuses it the same way.
+  const root = tempDir('pressbox-seasons-');
+  mkdirSync(join(root, 'config'));
+  writeFileSync(join(root, '.env'), env.text);
+  writeFileSync(join(root, 'config', 'seasons.yml'), `2025: ${OLD_ID}\n`);
+  assert.throws(() => loadConfig({ workspaceRoot: root }), said(unquoted));
+});
+
+test('config/seasons.yml and a two-season history survive export-league and import-league', () => {
+  const root = tempDir('pressbox-seasons-');
+  const ranking = (season) => `${JSON.stringify({ season, label: 'week-3', week: 3, rankings: [] }, null, 2)}\n`;
+  const files = {
+    '.env': `SLEEPER_LEAGUE_ID=${FAKE_LEAGUE_ID}\n`,
+    'config/seasons.yml': `2024: "${OLDER_ID}"\n2025: "${OLD_ID}"\n`,
+    'data/rankings/2025/week-3.json': ranking('2025'),
+    'data/rankings/2026/week-3.json': ranking('2026'),
+  };
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  const exportPath = join(tempDir('pressbox-seasons-out-'), 'league.json');
+  const exported = ok(runCli(root, ['export-league', exportPath]));
+  assert.doesNotMatch(exported.said, /Not read/);
+  assert.deepEqual(parseLeagueFile(readFileSync(exportPath, 'utf8')).league.seasonIds, { 2024: OLDER_ID, 2025: OLD_ID });
+
+  const copy = join(tempDir('pressbox-seasons-copy-'), 'league');
+  ok(runCli(copy, ['import-league', exportPath]));
+  assert.equal(readFileSync(join(copy, 'config', 'seasons.yml'), 'utf8'), files['config/seasons.yml']);
+  assert.deepEqual(filesIn(join(copy, 'data')), filesIn(join(root, 'data')));
+  assert.deepEqual(loadConfig({ workspaceRoot: copy }).seasonIds, { 2024: OLDER_ID, 2025: OLD_ID });
+
+  // A league that declares none writes no file.
+  const none = newLeagueFile({ surface: 'cli', leagueId: FAKE_LEAGUE_ID });
+  assert.ok(!workspaceFromLeagueFile(none).some((file) => file.path === 'config/seasons.yml'));
+});
+
 test('a league file with a bad rivalry is refused, naming the field and never echoing the note', () => {
   const file = (rivalries) => {
     const base = newLeagueFile({ provider: 'sleeper', leagueId: FAKE_LEAGUE_ID, surface: 'web' });

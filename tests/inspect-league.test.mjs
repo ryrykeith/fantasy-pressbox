@@ -312,6 +312,81 @@ test('ESPN import: a saved league page for another league is a mismatch', () => 
   assert.ok(report.problems.some((p) => p.code === 'league-mismatch'));
 });
 
+/* --------------------------------------------- the league ID of each season */
+
+const OLDEST_ID = '222222222222222222';
+
+/** A store with one week saved in each season; 2024 has only a ranking. */
+function threeSeasons() {
+  const store = createMemoryStore();
+  store.saveRankings('2024', 'week-3', { ...ranking(3), season: '2024' });
+  store.saveSnapshot('2025', 3, snapshot(3, { season: '2025' }));
+  store.saveSnapshot(SEASON, 2, snapshot(2));
+  // A cache is not history.
+  store.saveLeagueHistory('2023', { leagueId: OLDEST_ID });
+  return store;
+}
+
+test('every season on file is listed with its league ID, or as not known', () => {
+  const report = inspectLeague({ ...base, store: threeSeasons(), seasonIds: { 2025: OTHER_ID } });
+  assert.deepEqual(report.seasons, [
+    { season: '2024', leagueId: null, from: null },
+    { season: '2025', leagueId: OTHER_ID, from: 'declared' },
+    { season: SEASON, leagueId: ID, from: 'current' },
+  ]);
+  const lines = describeInspection(report).seasons;
+  assert.match(lines[0], /Seasons on file\s+2024: league ID not known$/);
+  assert.match(lines[1], new RegExp(`2025: league ${OTHER_ID} \\(declared\\)$`));
+  assert.match(lines[2], new RegExp(`${SEASON}: league ${ID} \\(the ID now\\)$`));
+  assert.deepEqual(inspectLeague({ ...base, store: createMemoryStore() }).seasons, []);
+});
+
+test('the ID now is never given to an earlier season', () => {
+  const idsOf = (options) => inspectLeague({ ...base, store: threeSeasons(), ...options }).seasons.map((s) => s.leagueId);
+  // The provider says the league has moved on to a season with nothing saved yet.
+  const live = { league: { id: ID, name: 'Mid Table Lounge', season: '2027' }, week: 1, source: 'Sleeper' };
+  assert.deepEqual(idsOf({ season: '2027', live }), [null, null, null]);
+  // The newest season on file is declared to have come from another ID.
+  assert.deepEqual(idsOf({ seasonIds: { 2026: OTHER_ID } }), [null, null, OTHER_ID]);
+  // Reporting on an earlier season does not make it the current one.
+  assert.deepEqual(idsOf({ season: '2025' }), [null, null, ID]);
+});
+
+test('an earlier season whose ID is declared is no mismatch, and one that disagrees still is', () => {
+  const mismatches = (id, seasonIds) =>
+    inspectLeague({
+      ...base,
+      season: '2025',
+      seasonIds,
+      store: threeSeasons(),
+      live: { league: { id, name: 'Mid Table Lounge', season: '2025' }, week: 3, source: 'Sleeper' },
+    }).problems.filter((p) => p.code === 'league-mismatch');
+  assert.deepEqual(mismatches(OTHER_ID, { 2025: OTHER_ID }), []);
+  assert.equal(mismatches(OTHER_ID, {}).length, 1);
+  const [wrong] = mismatches(OLDEST_ID, { 2025: OTHER_ID });
+  assert.match(wrong.message, new RegExp(`Season 2025.*${OTHER_ID}.*${OLDEST_ID}`));
+});
+
+test('a saved ESPN page names its own season\'s league', () => {
+  const store = espnStore({ leaguePeriod: 3, weeks: [{ week: 3, period: 3 }] });
+  const page = store.loadImportedLeague(SEASON);
+  store.saveImportedLeague('2025', page);
+  assert.deepEqual(
+    inspectLeague({ ...ESPN, store }).seasons,
+    ['2025', SEASON].map((season) => ({ season, leagueId: String(page.leagueId), from: 'saved page' })),
+  );
+});
+
+test('a league file reports the seasons it carries', () => {
+  const blank = newLeagueFile({ provider: 'sleeper', leagueId: ID, surface: 'web' });
+  const file = validateLeagueFile({
+    ...blank,
+    league: { ...blank.league, seasonIds: { 2025: OTHER_ID } },
+    seasons: { 2025: { snapshots: { 'week-3': snapshot(3, { season: '2025' }) } }, [SEASON]: { snapshots: { 'week-2': snapshot(2) } } },
+  });
+  assert.deepEqual(inspectLeagueFile(file).seasons.map((s) => s.leagueId), [OTHER_ID, ID]);
+});
+
 /* ---------------------------------------------------------------- doctor */
 
 const CLI = join(PACKAGE_ROOT, 'src', 'cli.mjs');
@@ -355,6 +430,7 @@ test('doctor prints the status report for a league folder', () => {
   assert.equal(result.status, 0, result.said);
   assert.match(result.said, /Current week\s+\d+ \(from /, 'online, the week is the provider\'s');
   assert.match(result.said, /Last week\s+week \d+/);
+  assert.match(result.said, new RegExp(`Seasons on file\\s+2026: league ${ID} \\(the ID now\\)`));
   assert.match(result.said, /Grading\s+cannot grade: no predictions were recorded for week 1/);
   // The fake league is in week 2, and week 2's preview was recorded above.
   assert.match(result.said, /Not yet recorded\s+week 2: rankings\n/);

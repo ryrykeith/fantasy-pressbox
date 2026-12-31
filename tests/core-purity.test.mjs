@@ -154,7 +154,7 @@ test('core exports the documented surface and nothing that fetches from ESPN', a
     'staleLeagueNotice', 'espnImportLinks', 'EspnImportError', 'EspnStaleLeagueError',
     'EspnShapeError', 'weightsFromOrder', 'buildRootingReport', 'findManagerLeagues', 'leagueTeams',
     'loadRootingReport', 'rootingView', 'renderRootingHtml', 'rootingBuiltAtText',
-    'ROOTING_BEST_BALL_NOTE',
+    'ROOTING_BEST_BALL_NOTE', 'planNextSeason', 'applyNextSeason', 'NextSeasonError',
   ];
   assert.deepEqual(Object.keys(core).sort(), [...expected].sort());
 });

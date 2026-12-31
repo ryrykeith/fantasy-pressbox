@@ -345,6 +345,8 @@ export const espnProvider = Object.freeze({
     // league gets no bracket at all rather than an empty one.
     brackets: false,
   }),
+  // A league has one ID for every season; the season is asked for beside it.
+  keepsLeagueId: true,
   // FantasyCalc's espnId (task 6.1 keys market values by it).
   playerIdSpace: 'espn',
 
@@ -435,6 +437,36 @@ export const espnProvider = Object.freeze({
    */
   readSavedPages({ store, season }) {
     return savedPagesReport({ store, season });
+  },
+
+  /**
+   * What moving a league from `season` to `nextSeason` has to know
+   * (src/nextSeason.mjs), in the shape sleeperProvider answers in. Read from
+   * saved pages alone, on either route: ESPN is never asked. `current` and
+   * `next` are null when that season's league page is not saved. The same ID
+   * is the same league; no source shows ESPN linking two.
+   */
+  async lookupNextSeason({ store, leagueId, season, nextLeagueId, nextSeason, declaredFormatType = null }) {
+    const read = (id, year) => {
+      const saved = store.loadImportedLeague(year);
+      if (!saved?.body || String(saved.leagueId) !== id) return null;
+      const bundles = savedBundlesOf({ store, season: year });
+      const latest = latestScoringPeriod({ league: saved.body, bundles, seen: saved.seenScoringPeriod ?? null });
+      const body = leagueAsOf(saved.body, latest);
+      return {
+        league: normalizeLeague({ mSettings: body, mDraftDetail: body }, { leagueId: id, declaredFormatType }),
+        teams: normalizeTeams({ mTeam: body, mRoster: body, mSettings: body }),
+      };
+    };
+    const link =
+      nextLeagueId === leagueId
+        ? { status: 'linked', reason: null, skipped: [] }
+        : {
+            status: 'not-linked',
+            reason: `${DISPLAY_NAME} keeps a league's ID from season to season, and ${nextLeagueId} is not league ${leagueId}.`,
+            skipped: [],
+          };
+    return { current: read(leagueId, season), next: read(nextLeagueId, nextSeason), link, firstSeason: null };
   },
 
   /** The week the saved pages put the league in, or null when nothing is imported. */

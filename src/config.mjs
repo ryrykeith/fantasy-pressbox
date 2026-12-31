@@ -46,6 +46,7 @@ import { loadAssets } from './assets.mjs';
 import { createDiskPlayerCache } from './diskPlayerCache.mjs';
 import { parseProspectBoard } from './prospectBoard.mjs';
 import { parseRivalries } from './rivalries.mjs';
+import { SEASONS_FILE, parseSeasonIds } from './leagueFile.mjs';
 import {
   firstSet,
   leagueSettingsFromEnv,
@@ -272,6 +273,7 @@ export function loadConfig({
   guillotinePath = join(workspaceConfigDir(workspaceRoot), 'guillotine.yml'),
   rookieDraftPath = join(workspaceConfigDir(workspaceRoot), 'rookie-draft.yml'),
   rivalriesPath = join(workspaceConfigDir(workspaceRoot), 'rivalries.yml'),
+  seasonsPath = join(workspaceRoot, SEASONS_FILE),
   workspaceEditorialPath = join(workspaceConfigDir(workspaceRoot), 'editorial.yml'),
   workspaceRankingsPath = join(workspaceConfigDir(workspaceRoot), 'rankings.yml'),
   workspacePromptsPath = workspacePromptsDir(workspaceRoot),
@@ -324,6 +326,7 @@ export function loadConfig({
       rookieDraft: existsSync(rookieDraftPath) ? rookieDraftPath : null,
       guillotine: existsSync(guillotinePath) ? guillotinePath : null,
       rivalries: existsSync(rivalriesPath) ? rivalriesPath : null,
+      seasons: existsSync(seasonsPath) ? seasonsPath : null,
       editorialOverride,
       rankingsOverride,
     },
@@ -374,6 +377,9 @@ export function loadConfig({
     // once the league is open, so prepareEdition resolves them to roster ids.
     // Read here as text and kept out of resolveSettings, which stays pure.
     rivalries: readRivalries(rivalriesPath),
+    // The league ID each earlier season came from, `{ '<season>': '<league ID>' }`
+    // (config/seasons.yml); {} when there is none.
+    seasonIds: parseSeasonIds(existsSync(seasonsPath) ? readFileSync(seasonsPath, 'utf8') : null),
   };
 }
 

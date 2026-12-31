@@ -47,7 +47,7 @@ Two directories, never confused (`src/config.mjs`):
 | Root | What lives there | At run time |
 |---|---|---|
 | `PACKAGE_ROOT` (from `import.meta.url`) | `prompts/`, the `config/editorial.yml` and `config/rankings.yml` defaults, `config/bye-weeks.<season>.yml`, `config/prospects.example.yml`, empty `rookie-draft.yml` / `guillotine.yml` / `rivalries.yml` templates | read only |
-| workspace (`config.workspaceRoot`) | one league's `.env`, its `config/rookie-draft.yml`, `config/guillotine.yml`, `config/rivalries.yml`, `config/prospects.<year>.yml`, and `data/` and `output/` | read and written |
+| workspace (`config.workspaceRoot`) | one league's `.env`, its `config/rookie-draft.yml`, `config/guillotine.yml`, `config/rivalries.yml`, `config/seasons.yml`, `config/prospects.<year>.yml`, and `data/` and `output/` | read and written |
 
 The workspace is chosen by `resolveWorkspaceRoot`: `--workspace <folder>`, then
 `PRESSBOX_WORKSPACE`, then the working directory. It cannot come from `.env`,
@@ -111,13 +111,18 @@ or between machines. `export-league [file]` writes one from a league folder
 <file>` turns one into a league folder. Both go through the same validator
 the website uses.
 
+This is the current shape, version 2. A file is **written at the lowest version
+that can hold it**: with `league.seasonIds` empty it is written as version 1,
+which is this shape without the `seasonIds` key. In memory a file is always at
+the current version, with `seasonIds` present.
+
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "kind": "fantasy-pressbox.league",
   "writtenBy": { "package": "fantasy-pressbox", "version": "0.2.0", "surface": "cli" },
   "writtenAt": "2026-10-14T18:00:00.000Z",
-  "league": { "provider": "sleeper", "leagueId": "000000000000000000" },
+  "league": { "provider": "sleeper", "leagueId": "000000000000000002", "seasonIds": { "2025": "000000000000000001" } },
   "settings": {
     "displayName": "Taco Tuesday League", "format": null, "season": null, "week": null,
     "firstSeason": null, "espnRoute": null, "tone": null, "roastIntensity": null, "postFormat": "sleeper",
@@ -141,6 +146,18 @@ the website uses.
   `data/` files byte for byte. `editions` holds each recorded reply's whole
   text (`week-<n>-<task>`), which `record` and `--generate` save from
   0.2.0; history recorded before then has none.
+- **Each season can name its league ID.** Sleeper gives a league a new ID every
+  season. `league.leagueId` is the ID now; `league.seasonIds` holds the ID each
+  other season came from, and is `config/seasons.yml` in a league folder: one
+  `2025: "000000000000000001"` line a season, the ID in quotes. It is declared,
+  so it outlives the `data/league-history/` cache. A bad season, a bad ID, one ID
+  under two seasons, the current ID and the declared current season are refused.
+  `inspectLeague` lists every season on file with its ID. Offline, the ID now is
+  taken for the newest season's, unless that season or a later one is declared;
+  any other undeclared season is "not known". ESPN keeps a league's ID
+  (`keepsLeagueId` on the provider), so there every season came from the one ID,
+  unless a saved league page names another or the league was made again under a
+  new one.
 - **A setting is what the folder declares**, null when it declares nothing so
   the package default applies. From `.env`: `displayName`
   (`LEAGUE_DISPLAY_NAME`), `format` (`LEAGUE_FORMAT`), `season`
@@ -161,8 +178,7 @@ the website uses.
 - **What the provider said about the league is not a setting.** Its name, its
   detected format and whether it is best ball are in each saved week
   (`snapshots["week-3"].league`), and `inspectLeague` reads them from the newest
-  one. So best ball needed no new key, and an older package can still read the
-  file. A file whose weeks do not say reads as not known (`bestBall: null`).
+  one. So best ball needed no new key. A file whose weeks do not say reads as not known (`bestBall: null`).
 - **The folder is read through an allowlist** (`leagueFileFromWorkspace`): from
   `.env` only `LEAGUE_FILE_ENV_KEYS`, every other line dropped before its value
   is read; the config files above; `data/<kind>/<YYYY>/<name>.json`. Everything
@@ -176,9 +192,16 @@ the website uses.
 - **Refused, naming the field:** an unknown top-level key, settings key, `kind`
   or kind of history; a malformed entry (`seasons.2026.rankings.week-3.rankings
   must be a list`); a schema version newer than the package reads, in plain
-  words ("Update the package"). An older version is migrated (`MIGRATIONS`;
-  there is none yet). The JSON is read with `parseJsonSafely` at
+  words ("Update the package"). An older version is migrated (`MIGRATIONS`):
+  version 1 had no `league.seasonIds`, so it reads as an empty map. The JSON is read with `parseJsonSafely` at
   `LEAGUE_JSON_LIMITS`.
+- **Older packages.** A package that reads only version 1 (0.6.1 and older) can
+  open a file that names no earlier season's league ID, however many seasons it
+  holds, because that file is written as version 1. It refuses a file that names
+  one, which is version 2. `serializeLeagueFile` picks the version
+  (`atLowestVersion`) and never drops a value to reach a lower one. A new key or
+  kind of history needs a version above 1, is left out while empty or unset, and
+  only a file that holds it is written at that version.
 - **Written unindented, raw bundles included.** One invented 12-team, 17-week
   dynasty season (`node scripts/measure-league-file.mjs`, 2026-10-14) is
   2,614 KB with its raw bundles and 2,402 KB without (6,501 and 5,904 KB
@@ -189,6 +212,42 @@ the website uses.
   `PRESSBOX_WORKSPACE`, then the current folder), creating it if needed. It
   refuses a folder that is already a league, the package folder, and any file
   that already exists; the `.env` is written last.
+
+### Moving to the next season
+
+`src/nextSeason.mjs` moves a league file to the league's next season. Core
+exports it, so the website and the command line take the same step.
+
+`planNextSeason({ file, leagueId })` reads the new league and changes nothing.
+It refuses, in `plan.refusal`, a new season that is not later than the one on
+file, and a league whose chain of `previous_league_id` does not reach the ID on
+file. Only `recreated: true`, the operator's word that the league was made again
+from scratch, goes past the second. It reports, and does not refuse: weeks with
+no settled snapshot, rosters whose manager (Sleeper's `owner_id`) changed, and
+declared rivalries to look at again. `plan.notes` says each in words both
+surfaces print.
+
+`applyNextSeason({ file, plan })` gives back a new file. Every season's history
+is as it was. The old ID goes into `league.seasonIds`, and `settings.season`,
+`settings.week` and the declared eliminations are cleared. Nothing reads a past
+season's declared eliminations: each saved guillotine week carries its own
+ledger. A recreated league with no `firstSeason` gets the oldest season known,
+because its new chain starts again.
+
+An ESPN league keeps its ID, so only `settings.season` changes. ESPN is never
+asked: the plan reads saved pages, and says to import the new season's. On
+`ESPN_ROUTE=fetch` the caller passes the league it opened as `opened`.
+
+`next-season` in `src/cli.mjs` does this to a league folder, through
+`src/nextSeasonFolder.mjs`. Unsettled weeks stop it, or are caught up through the
+old ID first. It then writes only what differs between the two league files, in
+this order: a line in `config/seasons.yml`; `config/guillotine.yml` renamed to
+`guillotine.<season>.yml` when it declares eliminations; and `.env` last, which
+is what moves the folder. Until then the folder is on the old league, so running
+the command again finishes an interrupted move. `folderChanges` reads the edited
+text back and refuses unless it gives exactly the planned settings. A key set in
+the shell would override the new `.env`, so that is refused too. An ESPN folder
+whose season has nothing saved yet was just moved, and is not moved again.
 
 ### Workspace overrides
 
@@ -204,7 +263,7 @@ A workspace may adjust the shipped defaults without copying the package:
   either through `renderFormatBlocks`, so an override's `<!-- format: -->`
   blocks resolve exactly as the shipped prompt's do.
 - League-specific files (`.env`, `rookie-draft.yml`, `guillotine.yml`,
-  `rivalries.yml`, `prospects.<year>.yml`) are never layered: they come from the workspace only.
+  `rivalries.yml`, `seasons.yml`, `prospects.<year>.yml`) are never layered: they come from the workspace only.
 - When the workspace is the package folder there is nothing to override, so none
   is reported.
 
@@ -218,7 +277,7 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 |---|---|
 | `src/lib/yaml.mjs` | A small YAML reader, so `config/` needs no dependency, and `stringifyYaml`, which writes only what the reader reads back as the same value (import-league's config files) |
 | `src/lib/safeInput.mjs` | The rules every parser applies to text a stranger could hand it: refuse keys named `__proto__`, `constructor` or `prototype`, and enforce size, nesting-depth and string-length limits (`CONFIG_LIMITS` for settings, `LEAGUE_JSON_LIMITS` for league JSON). `parseJsonSafely` and `safeJsonReviver` read league JSON; the YAML reader and `deepMerge` use the same checks. Refusals name the file and field, never a value; a key named to find the field is cut to 40 characters with control characters removed (`shownText`), and a message passed on from another parser has every long or unprintable text of the file it read replaced the same way (`fileTexts`, `withoutFileText`, then the `boundFileText` backstop), so a league file cannot write its own refusal. The CLI's messages about a person's own files are unchanged, except that a list of unknown keys, or a value a prospect board refusal names, is cut at 40 characters there too. No `node:` imports |
-| `src/lib/envText.mjs` | `.env` parsing, so secrets need no dependency, and `parseEnvAllowlist`, which drops every key but the allowed ones before reading its value. No `node:` imports |
+| `src/lib/envText.mjs` | `.env` parsing, so secrets need no dependency, and `parseEnvAllowlist`, which drops every key but the allowed ones before reading its value. `setEnvValue` changes one key and leaves every other line as it is. No `node:` imports |
 | `src/lib/env.mjs` | Reads a `.env` file from disk through `envText.mjs`, under any real environment variable |
 | `src/version.mjs` | The package's name and version as code, for the browser; a test holds them to `package.json` |
 | `src/config.mjs` | The CLI half of settings: reads flags, `.env` and `config/*.yml` from disk and hands them to `resolveSettings` (`src/settings.mjs`); owns the package root and the workspace root (above) |
@@ -278,6 +337,8 @@ workspace prompt whose name matches no shipped prompt (it would never be read).
 | `src/inspect.mjs` | `inspectLeague` and `inspectLeagueFile`: one status report for `doctor` and the website. `format.detected` can be `guillotine` (a league Sleeper runs as Chopped); with nothing declared, the weekly editions are then the survival ones. `league.bestBall` is the provider's answer now, else the newest saved week's, else null. No `node:` imports |
 | `src/storeCore.mjs` | The store's methods (raw, snapshots, rankings, predictions, market values, tank watch, imported league, and each recorded edition's whole reply) over a back end, and `createMemoryStore`. No `node:` imports |
 | `src/leagueFile.mjs` | The league file: one versioned JSON file holding a league's history and settings, which the website and the CLI share ([The league file](#the-league-file)). Schema, validator, migration, the folder mapping both ways, and the stripping of people from saved ESPN pages. No `node:` imports |
+| `src/nextSeason.mjs` | `planNextSeason` and `applyNextSeason`: a league file moved to the league's next season ([Moving to the next season](#moving-to-the-next-season)). No `node:` imports |
+| `src/nextSeasonFolder.mjs` | The disk half of `next-season`: what a move changes in a league folder, and writing it, the `.env` last |
 | `src/leagueFolder.mjs` | The disk half of `export-league` and `import-league`: reads a league folder's files (only those the mapping reads) and writes a league file's folder without overwriting anything |
 | `src/store.mjs` | The file back end: `createStore({ dataDir })`, data/<kind>/<season>/<file>.json. The CLI makes it and passes it to `openLeague`; the pipeline never makes a store |
 | `src/rankingGrades.mjs` | Ranking movement and prediction grading. Pure, no `node:` imports |
@@ -1517,7 +1578,10 @@ A platform is a directory next to `src/sleeper/` (ESPN's is `src/espn/`, the sec
 holding a client, a normalizer and a `provider.mjs`. The provider is an object
 with the shape of `sleeperProvider` in `src/sleeper/provider.mjs`:
 
-- `name`, `displayName`, `experimental`, `capabilities`, `playerIdSpace`;
+- `name`, `displayName`, `experimental`, `capabilities`, `playerIdSpace`, and
+  `keepsLeagueId` (whether a league has one ID for every season);
+- `lookupNextSeason(...)`, what `src/nextSeason.mjs` has to know about two
+  seasons of a league;
 - `fromConfig(config)`, an instance for the league in the config, which refuses
   a missing league ID by naming the fix; `forClient(client, ...)`, an instance
   around an existing client; and `lookupLeague({ id })` for setup;
