@@ -385,7 +385,7 @@ test('a league that declares no rivalries writes no config/rivalries.yml, and th
 const OLD_ID = '111111111111111111';
 const OLDER_ID = '222222222222222222';
 
-test('a version 1 file reads with no season IDs and is written back as version 2, its history unchanged', () => {
+test('a version 1 file reads with no season IDs and is written back as version 1, its history unchanged', () => {
   const { seasonIds, ...league } = newLeagueFile({ surface: 'cli', leagueId: FAKE_LEAGUE_ID }).league;
   assert.deepEqual(seasonIds, {});
   const rankings = { 'week-3': { season: '2025', label: 'week-3', week: 3, rankings: [] } };
@@ -399,11 +399,45 @@ test('a version 1 file reads with no season IDs and is written back as version 2
   assert.deepEqual(read.league, { ...league, seasonIds: {} });
   assert.deepEqual(read.seasons['2025'].rankings, rankings);
   const written = JSON.parse(serializeLeagueFile(read));
-  assert.equal(written.schemaVersion, 2);
-  assert.deepEqual(written.league.seasonIds, {});
+  assert.equal(written.schemaVersion, 1);
+  assert.deepEqual(written.league, league);
+  assert.deepEqual(written.seasons['2025'].rankings, rankings);
 
   refused(() => validateLeagueFile({ ...v1, league: { ...league, seasonIds: { 2025: OLD_ID } } }), 'league.seasonIds', /version 1/);
   refused(() => validateLeagueFile({ ...v1, league: 'none' }), 'league', /must be a table/);
+});
+
+/** A file with a week of history in each of two seasons. */
+function twoSeasonFile(seasonIds) {
+  const file = newLeagueFile({ surface: 'cli', leagueId: FAKE_LEAGUE_ID, writtenAt: '2026-10-12T18:00:00.000Z' });
+  const rankings = (season) => ({ rankings: { 'week-3': { season, label: 'week-3', week: 3, rankings: [] } } });
+  return validateLeagueFile({
+    ...file,
+    league: { ...file.league, seasonIds },
+    seasons: { 2025: rankings('2025'), 2026: rankings('2026') },
+  });
+}
+
+test('a file with no earlier season IDs is written as version 1, with exactly the keys version 1 allows', () => {
+  const file = twoSeasonFile({});
+  assert.equal(file.schemaVersion, LEAGUE_FILE_SCHEMA_VERSION);
+  const text = serializeLeagueFile(file);
+  const written = JSON.parse(text);
+  assert.equal(written.schemaVersion, 1);
+  assert.deepEqual(Object.keys(written), ['schemaVersion', 'kind', 'writtenBy', 'writtenAt', 'league', 'settings', 'seasons']);
+  assert.deepEqual(Object.keys(written.league), ['provider', 'leagueId']);
+  assert.deepEqual(written.seasons, file.seasons);
+  assert.deepEqual(parseLeagueFile(text), file);
+  assert.deepEqual(file.league.seasonIds, {}, 'the file in memory is not changed');
+});
+
+test('a file with an earlier season ID is written as version 2 and keeps it', () => {
+  const file = twoSeasonFile({ 2025: OLD_ID });
+  const text = serializeLeagueFile(file);
+  const written = JSON.parse(text);
+  assert.equal(written.schemaVersion, 2);
+  assert.deepEqual(written.league.seasonIds, { 2025: OLD_ID });
+  assert.deepEqual(parseLeagueFile(text), file);
 });
 
 test('a bad season, a bad ID and one ID under two seasons are refused, naming the field', () => {

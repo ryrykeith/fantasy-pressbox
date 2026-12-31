@@ -1,6 +1,7 @@
 /**
  * The league file: one versioned JSON file holding a league's history and
- * settings, which the website and the command line both read and write.
+ * settings, which the website and the command line both read and write. This
+ * is its current shape, version 2:
  *
  *   {
  *     schemaVersion: 2,
@@ -15,6 +16,11 @@
  *     seasons: { <season>: { raw, import, snapshots, rankings, predictions,
  *                            market, tankWatch, editions } },
  *   }
+ *
+ * A file is written at the lowest version that can hold it, so that older
+ * releases can still open it. With `league.seasonIds` empty it is written as
+ * version 1, which is this shape without that key; otherwise as version 2.
+ * Read, either one is given at the current version, with `seasonIds` present.
  *
  * Its seasons mirror the store (src/storeCore.mjs) one to one: each history
  * kind is a store kind, and each entry is one file of it, named without
@@ -484,6 +490,17 @@ const MIGRATIONS = {
   },
 };
 
+/**
+ * A checked file as it is written: at the lowest version that can hold all of
+ * it. A later version adds its own test here, above the older ones, for
+ * whether a file needs it. A version only ever leaves out what is empty.
+ */
+function atLowestVersion(file) {
+  const { seasonIds, ...league } = file.league;
+  if (Object.keys(seasonIds).length > 0) return { ...file, schemaVersion: 2 };
+  return { ...file, schemaVersion: 1, league };
+}
+
 function migrate(value) {
   let file = value;
   while (file.schemaVersion < LEAGUE_FILE_SCHEMA_VERSION) {
@@ -689,17 +706,19 @@ export function newLeagueFile({ provider = 'sleeper', leagueId = null, surface, 
  * over LEAGUE_JSON_LIMITS.maxBytes, which parseLeagueFile and import-league
  * would refuse to read back.
  *
+ * Written at the lowest schema version that can hold it (atLowestVersion).
+ *
  * Written without indentation: indenting more than doubled a full invented
  * season (2.6 MB unindented, 6.5 MB indented; scripts/measure-league-file.mjs),
  * and the file is for carrying a league, not for reading by eye.
  */
 export function serializeLeagueFile(file) {
-  const checked = validateLeagueFile(file);
-  const memberId = findMemberId(checked);
+  const written = atLowestVersion(validateLeagueFile(file));
+  const memberId = findMemberId(written);
   if (memberId) {
     throw new LeagueFileError(memberId, 'holds a value shaped like an ESPN member ID, which a league file never carries');
   }
-  const text = `${JSON.stringify(checked)}\n`;
+  const text = `${JSON.stringify(written)}\n`;
   const bytes = utf8Length(text);
   if (bytes > LEAGUE_JSON_LIMITS.maxBytes) {
     throw new LeagueFileError(

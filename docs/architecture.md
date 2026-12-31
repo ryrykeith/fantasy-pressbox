@@ -111,6 +111,11 @@ or between machines. `export-league [file]` writes one from a league folder
 <file>` turns one into a league folder. Both go through the same validator
 the website uses.
 
+This is the current shape, version 2. A file is **written at the lowest version
+that can hold it**: with `league.seasonIds` empty it is written as version 1,
+which is this shape without the `seasonIds` key. In memory a file is always at
+the current version, with `seasonIds` present.
+
 ```json
 {
   "schemaVersion": 2,
@@ -188,6 +193,13 @@ the website uses.
   words ("Update the package"). An older version is migrated (`MIGRATIONS`):
   version 1 had no `league.seasonIds`, so it reads as an empty map. The JSON is read with `parseJsonSafely` at
   `LEAGUE_JSON_LIMITS`.
+- **Older packages.** A package that reads only version 1 (0.6.1 and older) can
+  open a file that names no earlier season's league ID, however many seasons it
+  holds, because that file is written as version 1. It refuses a file that names
+  one, which is version 2. `serializeLeagueFile` picks the version
+  (`atLowestVersion`) and never drops a value to reach a lower one. A new key or
+  kind of history needs a version above 1, is left out while empty or unset, and
+  only a file that holds it is written at that version.
 - **Written unindented, raw bundles included.** One invented 12-team, 17-week
   dynasty season (`node scripts/measure-league-file.mjs`, 2026-10-14) is
   2,614 KB with its raw bundles and 2,402 KB without (6,501 and 5,904 KB
